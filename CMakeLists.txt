@@ -1,0 +1,92 @@
+cmake_minimum_required(VERSION 3.22)
+
+project(SynthCatMasteringToolkit VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
+# ------------------------------------------------------------------ options
+option(SYNTHCAT_BUILD_VST3        "Build the VST3 plugin"                 ON)
+option(SYNTHCAT_BUILD_STANDALONE  "Build the standalone application"      OFF)
+option(SYNTHCAT_BUILD_TESTS       "Build the automated DSP test runner"   ON)
+set(SYNTHCAT_JUCE_DIR "" CACHE PATH "Path to a JUCE checkout (default: third_party/JUCE, then FetchContent)")
+
+# ------------------------------------------------------------------ JUCE
+if(SYNTHCAT_JUCE_DIR)
+    add_subdirectory("${SYNTHCAT_JUCE_DIR}" JUCE EXCLUDE_FROM_ALL)
+elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE/CMakeLists.txt")
+    add_subdirectory(third_party/JUCE JUCE EXCLUDE_FROM_ALL)
+else()
+    include(FetchContent)
+    FetchContent_Declare(JUCE
+        GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+        GIT_TAG        8.0.8
+        GIT_SHALLOW    ON)
+    FetchContent_MakeAvailable(JUCE)
+endif()
+
+# ------------------------------------------------------------------ formats
+set(SYNTHCAT_FORMATS "")
+if(SYNTHCAT_BUILD_VST3)
+    list(APPEND SYNTHCAT_FORMATS VST3)
+endif()
+if(SYNTHCAT_BUILD_STANDALONE)
+    list(APPEND SYNTHCAT_FORMATS Standalone)
+endif()
+
+juce_add_plugin(SynthCatMasteringToolkit
+    COMPANY_NAME                SynthCat
+    PLUGIN_MANUFACTURER_CODE    SyCt
+    PLUGIN_CODE                 SCmt
+    PRODUCT_NAME                "SynthCat Mastering Toolkit"
+    FORMATS                     ${SYNTHCAT_FORMATS}
+    IS_SYNTH                    FALSE
+    NEEDS_MIDI_INPUT            FALSE
+    NEEDS_MIDI_OUTPUT           FALSE
+    IS_MIDI_EFFECT              FALSE
+    EDITOR_WANTS_KEYBOARD_FOCUS FALSE
+    COPY_PLUGIN_AFTER_BUILD     FALSE
+    VST3_CATEGORIES             Fx Mastering Dynamics Analyzer)
+
+# ------------------------------------------------------------------ assets
+juce_add_binary_data(SynthCatAssets SOURCES Source/Resources/synthcat_logo.png)
+set_target_properties(SynthCatAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ------------------------------------------------------------------ sources
+set(SYNTHCAT_SOURCES
+    Source/PluginProcessor.cpp
+    Source/PluginEditor.cpp
+    Source/GUI/Theme/SynthCatLookAndFeel.cpp
+    Source/GUI/Meters/PeakMeter.cpp
+    Source/GUI/Components/LabelledKnob.cpp)
+
+target_sources(SynthCatMasteringToolkit PRIVATE ${SYNTHCAT_SOURCES})
+target_include_directories(SynthCatMasteringToolkit PUBLIC Source)
+
+target_compile_definitions(SynthCatMasteringToolkit PUBLIC
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    JUCE_MODAL_LOOPS_PERMITTED=0)
+
+target_link_libraries(SynthCatMasteringToolkit
+    PRIVATE
+        SynthCatAssets
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+# ------------------------------------------------------------------ tests
+if(SYNTHCAT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(Source/Tests)
+endif()

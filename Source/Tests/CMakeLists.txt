@@ -1,0 +1,30 @@
+# Automated DSP / processor tests (JUCE UnitTest framework, no external dependencies).
+juce_add_console_app(SynthCatTests PRODUCT_NAME "SynthCatTests")
+
+target_sources(SynthCatTests PRIVATE
+    Main.cpp
+    AllocationTracker.cpp
+    ProcessorSmokeTests.cpp)
+
+target_include_directories(SynthCatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+target_compile_definitions(SynthCatTests PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JUCE_UNIT_TESTS=1)
+
+target_link_libraries(SynthCatTests PRIVATE
+    SynthCatMasteringToolkit
+    juce::juce_audio_utils
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags)
+
+# Count heap allocations made on the audio path (Linux/glibc, GNU ld only).
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_definitions(SynthCatTests PRIVATE SYNTHCAT_TRACK_ALLOCATIONS=1)
+    target_link_options(SynthCatTests PRIVATE
+        -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free)
+endif()
+
+add_test(NAME SynthCatTests COMMAND SynthCatTests)

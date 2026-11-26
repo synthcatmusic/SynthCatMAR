@@ -1,0 +1,426 @@
+#include <cmath>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "AllocationTracker.h"
+#include "PluginProcessor.h"
+
+namespace
+{
+    namespace pid = synthcat::params::id;
+
+    constexpr double kRates[]      = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
+    constexpr int    kBlockSizes[] = { 1, 7, 64, 480, 512, 2048, 4096, 5000, 10000 };
+    constexpr double kPi           = 3.14159265358979323846;
+
+    juce::AudioBuffer<float> makeSine (int channels, int numSamples, double sr, double freq, float amp)
+    {
+        juce::AudioBuffer<float> b (channels, numSamples);
+        for (int ch = 0; ch < channels; ++ch)
+            for (int i = 0; i < numSamples; ++i)
+                b.setSample (ch, i, amp * (float) std::sin (2.0 * kPi * freq * (double) i / sr));
+        return b;
+    }
+
+    juce::AudioBuffer<float> makeDC (int channels, int numSamples, float value)
+    {
+        juce::AudioBuffer<float> b (channels, numSamples);
+        for (int ch = 0; ch < channels; ++ch)
+            juce::FloatVectorOperations::fill (b.getWritePointer (ch), value, numSamples);
+        return b;
+    }
+
+    struct Rig
+    {
+        SynthCatProcessor proc;
+
+        Rig (double sr, int block, int channels, bool prepare = true)
+        {
+            const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
+            juce::AudioProcessor::BusesLayout layout;
+            layout.inputBuses.add (set);
+            layout.outputBuses.add (set);
+            proc.setBusesLayout (layout);
+            proc.setRateAndBufferSizeDetails (sr, block);
+            if (prepare)
+                proc.prepareToPlay (sr, block);
+        }
+
+        void setDb (const char* id, float db)
+        {
+            auto* p = proc.apvts.getParameter (id);
+            p->setValueNotifyingHost (p->convertTo0to1 (db));
+        }
+
+        void setBypass (bool on) { proc.apvts.getParameter (pid::globalBypass)->setValueNotifyingHost (on ? 1.0f : 0.0f); }
+        float raw (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); }
+    };
+
+    void processRange (SynthCatProcessor& p, juce::AudioBuffer<float>& buf, int start, int num, int block)
+    {
+        juce::MidiBuffer midi;
+        for (int pos = 0; pos < num; pos += block)
+        {
+            const int n = juce::jmin (block, num - pos);
+            juce::AudioBuffer<float> view (buf.getArrayOfWritePointers(), buf.getNumChannels(), start + pos, n);
+            p.processBlock (view, midi);
+        }
+    }
+
+    float rms (const juce::AudioBuffer<float>& b, int ch, int start, int num)
+    {
+        double sum = 0.0;
+        const float* d = b.getReadPointer (ch, start);
+        for (int i = 0; i < num; ++i)
+            sum += (double) d[i] * d[i];
+        return (float) std::sqrt (sum / num);
+    }
+
+    float maxAbsDiff (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
+    {
+        float m = 0.0f;
+        for (int ch = 0; ch < a.getNumChannels(); ++ch)
+            for (int i = 0; i < a.getNumSamples(); ++i)
+                m = juce::jmax (m, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+        return m;
+    }
+
+    float maxStep (const juce::AudioBuffer<float>& b, int ch)
+    {
+        float m = 0.0f;
+        for (int i = 1; i < b.getNumSamples(); ++i)
+            m = juce::jmax (m, std::abs (b.getSample (ch, i) - b.getSample (ch, i - 1)));
+        return m;
+    }
+
+    bool allFinite (const juce::AudioBuffer<float>& b)
+    {
+        for (int ch = 0; ch < b.getNumChannels(); ++ch)
+            for (int i = 0; i < b.getNumSamples(); ++i)
+                if (! std::isfinite (b.getSample (ch, i)))
+                    return false;
+        return true;
+    }
+}
+
+class ProcessorSmokeTests final : public juce::UnitTest
+{
+public:
+    ProcessorSmokeTests() : juce::UnitTest ("Phase 1: processor skeleton", "SynthCat") {}
+
+    void runTest() override
+    {
+        testMetadataAndLayouts();
+        testUnityIsBitExact();
+        testGainAccuracy();
+        testGainRampIsSmooth();
+        testBypassIsClickFree();
+        testMonoAndChannelIndependence();
+        testSilenceLowLevelAndDenormals();
+        testBlockSizeIndependence();
+        testStatePersistence();
+        testAllocationTrackerWorks();
+        testNoAllocationInProcessBlock();
+    }
+
+private:
+    void testMetadataAndLayouts()
+    {
+        beginTest ("Metadata, parameters and bus layouts");
+        Rig rig (48000.0, 512, 2);
+
+        expectEquals (rig.proc.getLatencySamples(), 0);               // Phase 1 has no latency source
+        expectEquals (rig.proc.getParameters().size(), 3);
+        expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
+
+        using Layout = juce::AudioProcessor::BusesLayout;
+        const auto make = [] (juce::AudioChannelSet in, juce::AudioChannelSet out)
+        {
+            Layout l; l.inputBuses.add (in); l.outputBuses.add (out); return l;
+        };
+        expect (rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo())));
+        expect (rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::mono(), juce::AudioChannelSet::mono())));
+        expect (! rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::mono(), juce::AudioChannelSet::stereo())));
+        expect (! rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::create5point1(), juce::AudioChannelSet::create5point1())));
+    }
+
+    void testUnityIsBitExact()
+    {
+        beginTest ("Unity gain is bit-exact for all sample rates, block sizes and channel counts");
+        int failures = 0;
+
+        for (double sr : kRates)
+            for (int block : kBlockSizes)
+                for (int channels : { 1, 2 })
+                {
+                    Rig rig (sr, block, channels);
+                    const auto in = makeSine (channels, (int) (sr * 0.25), sr, 997.0, 0.5f);
+                    auto out = in;
+                    processRange (rig.proc, out, 0, out.getNumSamples(), block);
+
+                    if (maxAbsDiff (in, out) != 0.0f)
+                    {
+                        ++failures;
+                        logMessage ("  mismatch at sr=" + juce::String (sr) + " block=" + juce::String (block)
+                                    + " ch=" + juce::String (channels));
+                    }
+                }
+
+        expectEquals (failures, 0);
+    }
+
+    void testGainAccuracy()
+    {
+        beginTest ("Input/output gain accuracy (+12 dB in, -6 dB out = +6.0000 dB)");
+        for (double sr : kRates)
+        {
+            Rig rig (sr, 512, 2);
+            rig.setDb (pid::inputGain, 12.0f);
+            rig.setDb (pid::outputGain, -6.0f);
+
+            const int n = (int) (sr * 0.5), tail = (int) (sr * 0.1);
+            const auto in = makeSine (2, n, sr, 1000.0, 0.25f);
+            auto out = in;
+            processRange (rig.proc, out, 0, n, 512);
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const float ratioDb = juce::Decibels::gainToDecibels (rms (out, ch, n - tail, tail) / rms (in, ch, n - tail, tail));
+                expectWithinAbsoluteError (ratioDb, 6.0f, 0.001f, "sr=" + juce::String (sr) + " ch=" + juce::String (ch));
+            }
+        }
+    }
+
+    void testGainRampIsSmooth()
+    {
+        beginTest ("Gain changes are ramped (no zipper noise) and land exactly on target");
+        for (double sr : kRates)
+        {
+            Rig rig (sr, 64, 1);
+            rig.setDb (pid::inputGain, 12.0f);
+
+            auto buf = makeDC (1, (int) (sr * 0.2), 0.1f);
+            processRange (rig.proc, buf, 0, buf.getNumSamples(), 64);
+
+            const float target = 0.1f * juce::Decibels::decibelsToGain (12.0f);
+            expect (maxStep (buf, 0) < 2.0e-3f, "step too large at sr=" + juce::String (sr));
+            expectWithinAbsoluteError (buf.getSample (0, buf.getNumSamples() - 1), target, 1.0e-5f);
+
+            bool monotonic = true;
+            for (int i = 1; i < buf.getNumSamples(); ++i)
+                monotonic = monotonic && buf.getSample (0, i) >= buf.getSample (0, i - 1);
+            expect (monotonic, "ramp must be monotonic at sr=" + juce::String (sr));
+        }
+    }
+
+    void testBypassIsClickFree()
+    {
+        beginTest ("Global bypass crossfades without clicks and is transparent when settled");
+        for (double sr : kRates)
+        {
+            Rig rig (sr, 256, 2);
+            rig.setDb (pid::inputGain, 12.0f);               // wet = 4x louder than dry, so a hard switch would be obvious
+
+            const int n = (int) (sr * 0.6);
+            const auto in = makeSine (2, n, sr, 1000.0, 0.5f);
+            auto out = in;
+
+            const int seg1 = (int) (sr * 0.2), seg2 = (int) (sr * 0.2);
+            processRange (rig.proc, out, 0, seg1, 256);                       // processed (+12 dB)
+            rig.setBypass (true);
+            processRange (rig.proc, out, seg1, seg2, 256);                    // fade to dry
+            rig.setBypass (false);
+            processRange (rig.proc, out, seg1 + seg2, n - seg1 - seg2, 256);  // fade back to processed
+
+            const float naturalMaxSlope = (float) (2.0 * kPi * 1000.0 / sr) * 2.0f;   // 2.0 = wet amplitude
+            for (int ch = 0; ch < 2; ++ch)
+                expect (maxStep (out, ch) < naturalMaxSlope * 1.3f,
+                        "click detected at sr=" + juce::String (sr) + " step=" + juce::String (maxStep (out, ch)));
+
+            // Bypassed and settled: output must equal the input exactly.
+            Rig rig2 (sr, 256, 2);
+            rig2.setDb (pid::inputGain, 12.0f);
+            rig2.setBypass (true);
+            auto out2 = in;
+            processRange (rig2.proc, out2, 0, n, 256);
+            float settledDiff = 0.0f;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = (int) (sr * 0.1); i < n; ++i)
+                    settledDiff = juce::jmax (settledDiff, std::abs (out2.getSample (ch, i) - in.getSample (ch, i)));
+            expectEquals (settledDiff, 0.0f);
+        }
+    }
+
+    void testMonoAndChannelIndependence()
+    {
+        beginTest ("Mono operation and channel independence");
+        {
+            Rig rig (48000.0, 512, 1);
+            rig.setDb (pid::inputGain, 6.0f);
+            const auto in = makeSine (1, 24000, 48000.0, 1000.0, 0.25f);
+            auto out = in;
+            processRange (rig.proc, out, 0, 24000, 512);
+            expectWithinAbsoluteError (juce::Decibels::gainToDecibels (rms (out, 0, 12000, 12000) / rms (in, 0, 12000, 12000)),
+                                       6.0f, 0.001f);
+        }
+        {
+            Rig rig (48000.0, 512, 2);
+            rig.setDb (pid::inputGain, 6.0f);
+            auto buf = makeSine (2, 24000, 48000.0, 1000.0, 0.25f);
+            buf.clear (1, 0, 24000);                                   // right channel silent
+            processRange (rig.proc, buf, 0, 24000, 512);
+            expectEquals (buf.getMagnitude (1, 0, 24000), 0.0f);        // nothing may leak into silent channel
+            expect (buf.getMagnitude (0, 0, 24000) > 0.4f);
+        }
+    }
+
+    void testSilenceLowLevelAndDenormals()
+    {
+        beginTest ("Silence, very low-level and denormal input stay finite and clean");
+        Rig rig (48000.0, 512, 2);
+        rig.setDb (pid::inputGain, 24.0f);
+        rig.setDb (pid::outputGain, 24.0f);
+
+        auto silence = makeDC (2, 48000, 0.0f);
+        processRange (rig.proc, silence, 0, 48000, 512);
+        expectEquals (silence.getMagnitude (0, 48000), 0.0f);
+
+        auto denormals = makeDC (2, 48000, 1.0e-40f);                  // subnormal float
+        processRange (rig.proc, denormals, 0, 48000, 512);
+        expect (allFinite (denormals));
+        expect (denormals.getMagnitude (0, 48000) < 1.0e-30f);
+
+        auto tiny = makeDC (2, 48000, 1.0e-12f);                       // -240 dBFS
+        processRange (rig.proc, tiny, 0, 48000, 512);
+        expect (allFinite (tiny));
+        expectWithinAbsoluteError (tiny.getSample (0, 47999), 1.0e-12f * juce::Decibels::decibelsToGain (48.0f), 1.0e-9f);
+    }
+
+    void testBlockSizeIndependence()
+    {
+        beginTest ("Output does not depend on the host block size");
+        const double sr = 48000.0;
+        const auto in = makeSine (2, 48000, sr, 440.0, 0.3f);
+
+        auto reference = in;
+        {
+            Rig rig (sr, 512, 2);
+            rig.setDb (pid::inputGain, 9.0f);
+            rig.setBypass (false);
+            processRange (rig.proc, reference, 0, 48000, 512);
+        }
+
+        for (int block : kBlockSizes)
+        {
+            Rig rig (sr, block, 2);
+            rig.setDb (pid::inputGain, 9.0f);
+            auto out = in;
+            processRange (rig.proc, out, 0, 48000, block);
+            expect (maxAbsDiff (reference, out) <= 1.0e-7f, "block=" + juce::String (block));
+        }
+    }
+
+    void testStatePersistence()
+    {
+        beginTest ("State save/restore, including restore-before-prepare and corrupt data");
+
+        Rig a (48000.0, 512, 2);
+        a.setDb (pid::inputGain, 3.5f);
+        a.setDb (pid::outputGain, -7.2f);
+        a.setBypass (true);
+
+        juce::MemoryBlock blob;
+        a.proc.getStateInformation (blob);
+        expect (blob.getSize() > 0);
+
+        Rig b (48000.0, 512, 2, false);                                 // host: setState, then prepareToPlay
+        b.proc.setStateInformation (blob.getData(), (int) blob.getSize());
+        b.proc.prepareToPlay (48000.0, 512);
+
+        expectWithinAbsoluteError (b.raw (pid::inputGain), 3.5f, 1.0e-4f);
+        expectWithinAbsoluteError (b.raw (pid::outputGain), -7.2f, 1.0e-4f);
+        expect (b.raw (pid::globalBypass) >= 0.5f);
+
+        // After restore the very first sample must already use restored values (no ramp from defaults).
+        Rig c (48000.0, 512, 2, false);
+        c.setDb (pid::inputGain, 6.0f);
+        juce::MemoryBlock blobC;
+        c.proc.getStateInformation (blobC);
+        Rig d (48000.0, 512, 2, false);
+        d.proc.setStateInformation (blobC.getData(), (int) blobC.getSize());
+        d.proc.prepareToPlay (48000.0, 512);
+        auto buf = makeDC (2, 64, 0.1f);
+        processRange (d.proc, buf, 0, 64, 64);
+        expectWithinAbsoluteError (buf.getSample (0, 0), 0.1f * juce::Decibels::decibelsToGain (6.0f), 1.0e-6f);
+
+        // Garbage / foreign state must not crash or alter parameters.
+        const char garbage[] = "this is not a valid state blob";
+        d.proc.setStateInformation (garbage, (int) sizeof (garbage));
+        d.proc.setStateInformation (garbage, 0);
+        juce::MemoryBlock foreign;
+        juce::XmlElement other ("SOMETHING_ELSE");
+        juce::AudioProcessor::copyXmlToBinary (other, foreign);
+        d.proc.setStateInformation (foreign.getData(), (int) foreign.getSize());
+        expectWithinAbsoluteError (d.raw (pid::inputGain), 6.0f, 1.0e-4f);
+    }
+
+    void testAllocationTrackerWorks()
+    {
+        beginTest ("Allocation tracker self-check (it must actually detect allocations)");
+        if (! synthcat::test::trackingAvailable())
+        {
+            logMessage ("  skipped: allocation tracking only available on Linux builds");
+            return;
+        }
+
+        long viaNew = 0, viaHeapBlock = 0;
+        {
+            synthcat::test::ScopedAllocationCounter counter;
+            auto* p = new float[256];
+            p[0] = 1.0f;
+            delete[] p;
+            viaNew = counter.finish();
+        }
+        {
+            synthcat::test::ScopedAllocationCounter counter;
+            juce::AudioBuffer<float> b (2, 512);                 // JUCE HeapBlock -> malloc
+            b.clear();
+            viaHeapBlock = counter.finish();
+        }
+        expect (viaNew > 0, "operator new was not counted");
+        expect (viaHeapBlock > 0, "JUCE heap allocation (malloc) was not counted");
+    }
+
+    void testNoAllocationInProcessBlock()
+    {
+        beginTest ("processBlock performs no heap allocation (ramping and steady state)");
+        if (! synthcat::test::trackingAvailable())
+        {
+            logMessage ("  skipped: allocation tracking only available on Linux builds");
+            return;
+        }
+
+        for (int block : { 1, 64, 512, 4096, 10000 })       // 10000 > kMaxChunk exercises chunking
+        {
+            Rig rig (48000.0, 512, 2);
+            auto buf = makeSine (2, 20000, 48000.0, 1000.0, 0.3f);
+            juce::MidiBuffer midi;
+
+            rig.setDb (pid::inputGain, 6.0f);
+            rig.setBypass (true);
+
+            long allocations = 0;
+            {
+                synthcat::test::ScopedAllocationCounter counter;
+                for (int pos = 0; pos < 20000; pos += block)
+                {
+                    juce::AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, pos, juce::jmin (block, 20000 - pos));
+                    rig.proc.processBlock (view, midi);
+                }
+                allocations = counter.finish();
+            }
+            expectEquals (allocations, 0L, "allocations at block=" + juce::String (block));
+        }
+    }
+};
+
+static ProcessorSmokeTests processorSmokeTests;
