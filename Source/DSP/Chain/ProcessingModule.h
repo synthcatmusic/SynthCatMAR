@@ -1,0 +1,43 @@
+#pragma once
+
+#include <juce_core/juce_core.h>
+
+namespace synthcat::dsp
+{
+    /** Where a module may sit in the chain.
+        First / Last modules are anchored: they always occupy the start / end of the chain
+        and cannot be reordered by the user (e.g. input gain, true-peak limiter, output gain).
+        If several modules share an anchor they keep their registration order. */
+    enum class Anchor { None, First, Last };
+
+    struct ModuleInfo
+    {
+        /** Stable identifier. [a-z0-9_]+ only. Saved in presets and host state: NEVER rename. */
+        juce::String id;
+        juce::String displayName;
+        Anchor anchor = Anchor::None;
+        /** If false the chain never bypasses this module (e.g. the gain stages). */
+        bool bypassable = true;
+    };
+
+    /** A real-time DSP unit that processes audio in place.
+
+        Contract (enforced by ModuleChain, relied upon by every module):
+          - prepare() runs on the message thread and may allocate. After it returns,
+            getLatencySamples() must stay constant until the next prepare().
+          - process()/reset() run on the audio thread: no allocation, no locks, no I/O.
+          - process() receives at most ModuleChain::kMaxChunk samples per call and must give
+            identical results regardless of how a stream is split into calls.
+          - The module must tolerate being processed while bypassed ("warm bypass"): the chain
+            keeps feeding it so that un-bypassing never starts from a cold state. */
+    class ProcessingModule
+    {
+    public:
+        virtual ~ProcessingModule() = default;
+
+        virtual void prepare (double sampleRate, int maxBlockSize, int numChannels) = 0;
+        virtual void reset() noexcept = 0;
+        virtual void process (float* const* channels, int numChannels, int numSamples) noexcept = 0;
+        virtual int  getLatencySamples() const noexcept { return 0; }
+    };
+}

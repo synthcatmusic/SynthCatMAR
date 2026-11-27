@@ -1,20 +1,15 @@
 #pragma once
 
-#include <array>
 #include <juce_audio_processors/juce_audio_processors.h>
-#include <juce_dsp/juce_dsp.h>
 
+#include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
 #include "Parameters.h"
 
 class SynthCatProcessor final : public juce::AudioProcessor
 {
 public:
-    /** Processing is done in fixed-size chunks so that no scratch memory ever depends on
-        the host's block size. Hosts may legally send blocks larger than the size they
-        announced in prepareToPlay(). */
-    static constexpr int kMaxChunk    = 2048;
-    static constexpr int kMaxChannels = 2;
+    static constexpr int kMaxChannels = synthcat::dsp::ModuleChain::kMaxChannels;
 
     SynthCatProcessor();
     ~SynthCatProcessor() override = default;
@@ -53,22 +48,18 @@ public:
     /** Sample-peak mailboxes read by the GUI (lock-free). */
     synthcat::dsp::AtomicPeak inputPeak, outputPeak;
 
+    /** The module chain. Modules must be added before prepareToPlay(); the plugin registers its own
+        in the constructor, tests may add probe modules. */
+    synthcat::dsp::ModuleChain& getChain() noexcept { return chain; }
+
 private:
     static BusesProperties makeBuses();
-    void processChunk (juce::AudioBuffer<float>& buffer, int startSample, int numSamples, int numChannels) noexcept;
 
     juce::AudioParameterBool*  bypassParameter = nullptr;
     std::atomic<float>*        inputGainDb  = nullptr;
     std::atomic<float>*        outputGainDb = nullptr;
 
-    using GainSmoother = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative>;
-    using MixSmoother  = juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear>;
-    GainSmoother inputGain, outputGain;
-    MixSmoother  bypassMix;                       // 0 = processed, 1 = bypassed (dry)
-
-    juce::AudioBuffer<float> dryBuffer { kMaxChannels, kMaxChunk };   // allocated once, here
-    std::array<float, kMaxChunk> gainRamp {}, mixRamp {};
-
+    synthcat::dsp::ModuleChain chain;
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)

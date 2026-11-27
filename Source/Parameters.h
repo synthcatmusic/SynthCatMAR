@@ -13,8 +13,12 @@ namespace synthcat::params
         inline constexpr const char* outputGain   = "output_gain";
     }
 
+    /** Naming scheme for parameters added by later phases (never rename, never reuse):
+          module parameter   <module_id>_<name>      e.g. "limiter_ceiling"
+          module bypass      <module_id>_bypass      (automatable bool, >= 0.5 = bypassed)
+        The module processing ORDER is not an automatable parameter; it is stored in the CHAIN node of
+        the plugin state (see State/PluginState.h). The state format version lives there too. */
     inline constexpr int   kParameterVersion = 1;
-    inline constexpr int   kStateVersion     = 1;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 

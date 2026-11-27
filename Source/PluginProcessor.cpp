@@ -1,11 +1,7 @@
 #include "PluginProcessor.h"
+#include "DSP/Chain/GainModule.h"
 #include "PluginEditor.h"
-
-namespace
-{
-    constexpr double kSmoothingSeconds = 0.020;
-
-}
+#include "State/PluginState.h"
 
 SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
 {
@@ -19,12 +15,21 @@ SynthCatProcessor::SynthCatProcessor()
       apvts (*this, nullptr, "SYNTHCAT_STATE", synthcat::params::createLayout())
 {
     namespace pid = synthcat::params::id;
+    using synthcat::dsp::Anchor;
+    using synthcat::dsp::GainModule;
 
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (pid::globalBypass));
     inputGainDb     = apvts.getRawParameterValue (pid::inputGain);
     outputGainDb    = apvts.getRawParameterValue (pid::outputGain);
 
     jassert (bypassParameter != nullptr && inputGainDb != nullptr && outputGainDb != nullptr);
+
+    // Module IDs are part of the saved state: never rename them.
+    // Phase 2 ships only the two anchored gain stages. Further modules (saturation, dynamics,
+    // limiter, ...) are registered here as they are implemented in later phases.
+    chain.addModule ({ "input_gain",  "Input Gain",  Anchor::First, false }, std::make_unique<GainModule> (inputGainDb));
+    chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
+    chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
 }
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -40,18 +45,8 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
-    const auto toGain = [] (float db) { return juce::Decibels::decibelsToGain (db); };
-
-    inputGain.reset  (sampleRate, kSmoothingSeconds);
-    outputGain.reset (sampleRate, kSmoothingSeconds);
-    bypassMix.reset  (sampleRate, kSmoothingSeconds);
-
-    // Start exactly at the current parameter values (important after state restore).
-    inputGain.setCurrentAndTargetValue  (toGain (inputGainDb->load()));
-    outputGain.setCurrentAndTargetValue (toGain (outputGainDb->load()));
-    bypassMix.setCurrentAndTargetValue  (bypassParameter->get() ? 1.0f : 0.0f);
-
-    dryBuffer.clear();
+    chain.prepare (sampleRate, juce::jlimit (1, kMaxChannels, getTotalNumInputChannels()));
+    setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
 }
 
@@ -68,60 +63,16 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     if (! prepared || numChannels == 0 || totalSamples == 0)
         return;                                         // pass-through until the host prepares us
 
-    inputGain.setTargetValue  (juce::Decibels::decibelsToGain (inputGainDb->load()));
-    outputGain.setTargetValue (juce::Decibels::decibelsToGain (outputGainDb->load()));
-    bypassMix.setTargetValue  (bypassParameter->get() ? 1.0f : 0.0f);
-
-    for (int pos = 0; pos < totalSamples; pos += kMaxChunk)
-        processChunk (buffer, pos, juce::jmin (kMaxChunk, totalSamples - pos), numChannels);
-}
-
-void SynthCatProcessor::processChunk (juce::AudioBuffer<float>& buffer, int start, int n, int numChannels) noexcept
-{
     float inPeak = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
-        inPeak = juce::jmax (inPeak, buffer.getMagnitude (ch, start, n));
+        inPeak = juce::jmax (inPeak, buffer.getMagnitude (ch, 0, totalSamples));
     inputPeak.update (inPeak);
 
-    const bool smoothing = inputGain.isSmoothing() || outputGain.isSmoothing() || bypassMix.isSmoothing();
-
-    if (! smoothing)
-    {
-        // Steady state: no per-sample work, and unity gain leaves the audio bit-exact.
-        const float gain = inputGain.getTargetValue() * outputGain.getTargetValue();
-        const bool  bypassed = bypassMix.getTargetValue() >= 0.5f;
-
-        if (! bypassed && ! juce::exactlyEqual (gain, 1.0f))
-            for (int ch = 0; ch < numChannels; ++ch)
-                buffer.applyGain (ch, start, n, gain);
-    }
-    else
-    {
-        for (int ch = 0; ch < numChannels; ++ch)
-            dryBuffer.copyFrom (ch, 0, buffer, ch, start, n);
-
-        for (int i = 0; i < n; ++i)
-        {
-            gainRamp[(size_t) i] = inputGain.getNextValue() * outputGain.getNextValue();
-            mixRamp[(size_t) i]  = bypassMix.getNextValue();
-        }
-
-        for (int ch = 0; ch < numChannels; ++ch)
-        {
-            const float* dry = dryBuffer.getReadPointer (ch);
-            float* out       = buffer.getWritePointer (ch, start);
-
-            for (int i = 0; i < n; ++i)
-            {
-                const float mix = mixRamp[(size_t) i];
-                out[i] = dry[i] * mix + (dry[i] * gainRamp[(size_t) i]) * (1.0f - mix);
-            }
-        }
-    }
+    chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples);
 
     float outPeak = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
-        outPeak = juce::jmax (outPeak, buffer.getMagnitude (ch, start, n));
+        outPeak = juce::jmax (outPeak, buffer.getMagnitude (ch, 0, totalSamples));
     outputPeak.update (outPeak);
 }
 
@@ -132,18 +83,25 @@ juce::AudioProcessorEditor* SynthCatProcessor::createEditor()
 
 void SynthCatProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    auto state = apvts.copyState();
-    state.setProperty ("stateVersion", synthcat::params::kStateVersion, nullptr);
-
-    if (auto xml = state.createXml())
+    if (auto xml = synthcat::state::serialise (apvts.copyState(), chain.getRequestedOrder()))
         copyXmlToBinary (*xml, destData);
 }
 
 void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr)
+        return;
+
+    auto parsed = synthcat::state::parse (*xml, apvts.state.getType());
+    if (! parsed.has_value())
+        return;
+
+    apvts.replaceState (parsed->parameters);
+
+    // A missing CHAIN node (state from 0.1.0) restores the default order. Unknown, duplicate or
+    // missing ids and anchor violations are repaired inside restoreOrder().
+    chain.restoreOrder (parsed->hasChainOrder ? parsed->chainOrder : juce::StringArray());
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

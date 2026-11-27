@@ -1,0 +1,237 @@
+#include <memory>
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "PluginProcessor.h"
+#include "State/PluginState.h"
+#include "SynthCatTest.h"
+#include "TestModules.h"
+#include "TestUtils.h"
+
+namespace
+{
+    using namespace synthcat::test;
+    namespace pid = synthcat::params::id;
+
+    /** A processor with two extra free modules (x, y) between the anchored gain stages. */
+    struct StateRig
+    {
+        SynthCatProcessor proc;
+
+        explicit StateRig (bool prepare = true, bool withExtraModules = true)
+        {
+            if (withExtraModules)
+            {
+                proc.getChain().addModule ({ "x", "X", synthcat::dsp::Anchor::None, true }, std::make_unique<ScaleModule> (2.0f));
+                proc.getChain().addModule ({ "y", "Y", synthcat::dsp::Anchor::None, true }, std::make_unique<OffsetModule> (0.3f));
+            }
+            proc.setRateAndBufferSizeDetails (48000.0, 512);
+            if (prepare)
+                proc.prepareToPlay (48000.0, 512);
+        }
+
+        float raw (const char* id) { return proc.apvts.getRawParameterValue (id)->load(); }
+
+        void load (const juce::XmlElement& xml)
+        {
+            juce::MemoryBlock blob;
+            juce::AudioProcessor::copyXmlToBinary (xml, blob);
+            proc.setStateInformation (blob.getData(), (int) blob.getSize());
+        }
+
+        std::unique_ptr<juce::XmlElement> save()
+        {
+            juce::MemoryBlock blob;
+            proc.getStateInformation (blob);
+            return juce::AudioProcessor::getXmlFromBinary (blob.getData(), (int) blob.getSize());
+        }
+    };
+
+    std::unique_ptr<juce::XmlElement> parseXml (const char* text) { return juce::XmlDocument::parse (text); }
+}
+
+class StateTests final : public synthcat::test::SynthCatTest
+{
+public:
+    StateTests() : SynthCatTest ("Phase 2: parameters and versioned state") {}
+
+    void runTest() override
+    {
+        testFrozenParameterIds();
+        testVersion1StateLoads();
+        testVersion2RoundTrip();
+        testNewerVersionLoadsBestEffort();
+        testInvalidOrderIsRepaired();
+        testOrderRestoredWhilePlaying();
+    }
+
+private:
+    void testFrozenParameterIds()
+    {
+        begin ("Parameter IDs, ranges, defaults and version hints are frozen");
+        StateRig rig;
+        auto& apvts = rig.proc.apvts;
+
+        struct Expected { const char* id; bool isBool; float min, max, def; };
+        const Expected frozen[] = {
+            { pid::globalBypass, true,   0.0f,   1.0f, 0.0f },
+            { pid::inputGain,    false, -24.0f, 24.0f, 0.0f },
+            { pid::outputGain,   false, -24.0f, 24.0f, 0.0f },
+        };
+
+        for (auto& e : frozen)
+        {
+            auto* p = apvts.getParameter (e.id);
+            expect (p != nullptr, juce::String ("missing parameter ") + e.id);
+            if (p == nullptr) continue;
+
+            if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+                expect (withId->paramID == juce::String (e.id), juce::String ("paramID mismatch for ") + e.id);
+
+            const auto& range = apvts.getParameterRange (e.id);
+            expectWithinAbsoluteError (range.start, e.min, 1.0e-6f, juce::String (e.id) + " min");
+            expectWithinAbsoluteError (range.end,   e.max, 1.0e-6f, juce::String (e.id) + " max");
+            expectWithinAbsoluteError (range.convertFrom0to1 (p->getDefaultValue()), e.def, 1.0e-6f, juce::String (e.id) + " default");
+            expect ((dynamic_cast<juce::AudioParameterBool*> (p) != nullptr) == e.isBool, juce::String (e.id) + " type");
+            expectEquals (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->getVersionHint(), synthcat::params::kParameterVersion);
+        }
+        expect (rig.proc.getBypassParameter() == apvts.getParameter (pid::globalBypass), "host bypass parameter");
+        expectEquals (synthcat::state::kCurrentVersion, 2);
+    }
+
+    void testVersion1StateLoads()
+    {
+        begin ("State written by plugin 0.1.0 (version 1, no CHAIN node) still loads");
+        auto xml = parseXml ("<SYNTHCAT_STATE stateVersion=\"1\">"
+                             "<PARAM id=\"input_gain\" value=\"3.5\"/>"
+                             "<PARAM id=\"output_gain\" value=\"-7.2\"/>"
+                             "<PARAM id=\"global_bypass\" value=\"1\"/>"
+                             "</SYNTHCAT_STATE>");
+        expect (xml != nullptr);
+
+        StateRig rig (false);
+        rig.load (*xml);
+        rig.proc.prepareToPlay (48000.0, 512);
+        expectWithinAbsoluteError (rig.raw (pid::inputGain), 3.5f, 1.0e-4f);
+        expectWithinAbsoluteError (rig.raw (pid::outputGain), -7.2f, 1.0e-4f);
+        expect (rig.raw (pid::globalBypass) >= 0.5f);
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "x", "y", "output_gain" },
+                "missing CHAIN node must leave the default order");
+
+        // Exactly what 0.1.0 wrote: the APVTS tree with stateVersion = 1.
+        StateRig fresh;
+        fresh.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (fresh.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (9.0f));
+        auto legacy = fresh.proc.apvts.copyState();
+        legacy.setProperty ("stateVersion", 1, nullptr);
+        auto legacyXml = legacy.createXml();
+        expect (legacyXml != nullptr);
+
+        StateRig target (false);
+        target.load (*legacyXml);
+        expectWithinAbsoluteError (target.raw (pid::inputGain), 9.0f, 1.0e-4f);
+    }
+
+    void testVersion2RoundTrip()
+    {
+        begin ("Version 2 state round-trips parameters and module order");
+        StateRig a;
+        a.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (a.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (-4.5f));
+        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "output_gain" }));
+
+        auto xml = a.save();
+        expect (xml != nullptr);
+        if (xml == nullptr) return;
+
+        expectEquals (xml->getIntAttribute ("stateVersion"), 2);
+        auto* chain = xml->getChildByName ("CHAIN");
+        expect (chain != nullptr, "CHAIN node missing");
+        if (chain != nullptr)
+            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,output_gain"));
+
+        StateRig b (false);
+        b.load (*xml);
+        b.proc.prepareToPlay (48000.0, 512);
+        expectWithinAbsoluteError (b.raw (pid::inputGain), -4.5f, 1.0e-4f);
+        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "output_gain" });
+        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "output_gain" },
+                "restore before prepare must adopt the order without a transition");
+    }
+
+    void testNewerVersionLoadsBestEffort()
+    {
+        begin ("State from a newer version loads what it understands and ignores the rest");
+        auto xml = parseXml ("<SYNTHCAT_STATE stateVersion=\"99\" futureAttribute=\"hello\">"
+                             "<PARAM id=\"input_gain\" value=\"6\"/>"
+                             "<PARAM id=\"some_future_param\" value=\"0.5\"/>"
+                             "<FUTURE_THING a=\"1\"><NESTED/></FUTURE_THING>"
+                             "<CHAIN order=\"output_gain,zzz,y,x,y,input_gain\" extra=\"1\"/>"
+                             "</SYNTHCAT_STATE>");
+        expect (xml != nullptr);
+
+        StateRig rig;
+        rig.load (*xml);
+        expectWithinAbsoluteError (rig.raw (pid::inputGain), 6.0f, 1.0e-4f);
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "output_gain" },
+                "unknown id dropped, duplicate dropped, anchors restored");
+
+        auto parsed = synthcat::state::parse (*xml, "SYNTHCAT_STATE");
+        expect (parsed.has_value() && parsed->fromNewerVersion && ! parsed->migrated);
+    }
+
+    void testInvalidOrderIsRepaired()
+    {
+        begin ("Corrupt, empty and foreign state never crash and never leave an invalid order");
+        StateRig rig;
+        const char* orders[] = { "", ",,,", "x", "y,x,y,x,x", "output_gain,input_gain", "nonsense" };
+        for (auto* o : orders)
+        {
+            juce::XmlElement xml ("SYNTHCAT_STATE");
+            xml.setAttribute ("stateVersion", 2);
+            auto* chain = xml.createNewChildElement ("CHAIN");
+            chain->setAttribute ("order", o);
+            rig.load (xml);
+
+            const auto order = rig.proc.getChain().getRequestedOrder();
+            expectEquals (order.size(), 4, juce::String ("order '") + o + "'");
+            expect (order[0] == "input_gain" && order[3] == "output_gain", juce::String ("anchors for '") + o + "'");
+            expect (rig.proc.getChain().sanitiseOrder (order) == order, "result must be a fixed point of sanitise");
+        }
+
+        const char garbage[] = "definitely not a state blob";
+        rig.proc.setStateInformation (garbage, (int) sizeof (garbage));
+        rig.proc.setStateInformation (garbage, 0);
+        juce::XmlElement foreign ("SOMETHING_ELSE");
+        rig.load (foreign);
+        expect (rig.proc.getChain().getRequestedOrder().size() == 4);
+    }
+
+    void testOrderRestoredWhilePlaying()
+    {
+        begin ("Restoring a state with a different order while audio runs transitions cleanly");
+        StateRig rig;                                            // x = *2, y = +0.3
+        auto buf = dc (2, 48000, 0.5f);
+        juce::MidiBuffer midi;
+        const auto run = [&] (int start, int num)
+        {
+            for (int pos = 0; pos < num; pos += 480)
+            {
+                juce::AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, start + pos, juce::jmin (480, num - pos));
+                rig.proc.processBlock (view, midi);
+            }
+        };
+
+        run (0, 9600);
+        expectWithinAbsoluteError (buf.getSample (0, 9599), 0.5f * 2.0f + 0.3f, 1.0e-5f);         // x -> y
+
+        juce::XmlElement xml ("SYNTHCAT_STATE");
+        xml.setAttribute ("stateVersion", 2);
+        xml.createNewChildElement ("CHAIN")->setAttribute ("order", "input_gain,y,x,output_gain");
+        rig.load (xml);
+
+        run (9600, 38400);
+        expectWithinAbsoluteError (buf.getSample (0, 47999), (0.5f + 0.3f) * 2.0f, 1.0e-5f);      // y -> x
+        expect (minValue (buf, 0) >= 0.5f - 1.0e-5f, "signal must never fall below the dry level");
+        expect (maxStep (buf, 0) < 0.003f);
+    }
+};
+
+static StateTests stateTests;

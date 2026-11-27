@@ -18,3 +18,19 @@ jobs:
         with:
           name: SynthCat-VST3-win64
           path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/
+
+  # EXPERIMENTAL (added in 0.2.0, unverified): runs the tests against the Debug CRT so that the
+  # allocation tracker can hook *every* allocation (_CrtSetAllocHook), including malloc-based ones.
+  # The Release job above only sees operator new. continue-on-error keeps this job from ever
+  # failing the workflow while it is being validated.
+  windows-tests-debug-crt:
+    runs-on: windows-2022
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-debug -G "Visual Studio 17 2022" -A x64
+      - name: Build tests (Debug)
+        run: cmake --build build-debug --config Debug --target SynthCatTests --parallel
+      - name: Run tests (Debug CRT, full allocation coverage expected)
+        run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe

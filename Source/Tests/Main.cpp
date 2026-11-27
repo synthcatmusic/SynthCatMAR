@@ -1,6 +1,13 @@
 #include <iostream>
+#include <string>
+#include <vector>
+
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
+
+#include "AllocationTracker.h"
+#include "RunnerPolicy.h"
+#include "SynthCatTest.h"
 
 namespace
 {
@@ -10,28 +17,73 @@ namespace
     };
 }
 
-// Runs only the project's own tests (category "SynthCat"), not JUCE's built-in self-tests.
-// Pass a different category name as argv[1] to run something else (e.g. "JUCE" internals).
+/** Usage: SynthCatTests [category] [--fail-on-skip]
+    Runs only the project's own tests (category "SynthCat") unless another category is named.
+    Exit codes: 0 ok | 1 failed checks | 2 no tests / no assertions / silent test | 3 skips with --fail-on-skip. */
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
 
-    const juce::String category = argc > 1 ? juce::String (argv[1]) : juce::String ("SynthCat");
+    juce::String category = "SynthCat";
+    bool failOnSkip = false;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const juce::String arg (argv[i]);
+        if (arg == "--fail-on-skip")
+            failOnSkip = true;
+        else if (arg.startsWith ("--"))
+        {
+            std::cerr << "Unknown option: " << arg << std::endl;
+            return 2;
+        }
+        else
+            category = arg;
+    }
+
+    std::cout << "Allocation tracking: " << synthcat::test::allocationCoverageDescription() << std::endl;
 
     ConsoleRunner runner;
     runner.setAssertOnFailure (false);
     runner.runTestsInCategory (category);
 
-    int passes = 0, failures = 0;
-    std::cout << "\n==== Summary (category: " << category << ") ====" << std::endl;
+    std::vector<synthcat::test::Outcome> outcomes;
     for (int i = 0; i < runner.getNumResults(); ++i)
     {
         const auto* r = runner.getResult (i);
-        passes   += r->passes;
-        failures += r->failures;
-        std::cout << (r->failures == 0 ? "[ OK ] " : "[FAIL] ") << r->unitTestName << " / " << r->subcategoryName
-                  << "  (" << r->passes << " checks passed, " << r->failures << " failed)" << std::endl;
+        outcomes.push_back ({ r->unitTestName, r->subcategoryName, r->passes, r->failures });
     }
-    std::cout << "\nTotal: " << passes << " checks passed, " << failures << " failed" << std::endl;
-    return failures == 0 ? 0 : 1;
+
+    const auto& skips = synthcat::test::skipRegistry();
+    const auto verdict = synthcat::test::evaluate (outcomes, skips, failOnSkip);
+
+    std::cout << "\n==== Summary (category: " << category << ") ====" << std::endl;
+    for (auto& o : outcomes)
+    {
+        bool wasSkipped = false;
+        for (auto& s : skips)
+            wasSkipped = wasSkipped || (s.test == o.test && s.subtest == o.subtest);
+
+        const char* tag = o.failures > 0                         ? "[FAIL] "
+                        : (o.passes == 0 && wasSkipped)          ? "[SKIP] "
+                        : (o.passes == 0)                        ? "[NONE] "
+                                                                 : "[ OK ] ";
+        std::cout << tag << o.test << " / " << o.subtest
+                  << "  (" << o.passes << " passed, " << o.failures << " failed)" << std::endl;
+    }
+
+    if (! skips.empty())
+    {
+        std::cout << "\nSkipped tests (NOT run):" << std::endl;
+        for (auto& s : skips)
+            std::cout << "  - " << s.test << " / " << s.subtest << ": " << s.reason << std::endl;
+    }
+
+    for (auto& p : verdict.problems)
+        std::cout << "PROBLEM: " << p << std::endl;
+
+    std::cout << "\nTests: " << verdict.testsRun << "   Checks passed: " << verdict.checksPassed
+              << "   failed: " << verdict.checksFailed << "   Skipped: " << verdict.skipped << std::endl;
+    std::cout << (verdict.passed ? "RESULT: PASS" : "RESULT: FAIL") << " (exit code " << verdict.exitCode << ")" << std::endl;
+    return verdict.exitCode;
 }

@@ -3,6 +3,8 @@
 
 #include "AllocationTracker.h"
 #include "PluginProcessor.h"
+#include "SynthCatTest.h"
+#include "TestModules.h"
 
 namespace
 {
@@ -102,10 +104,10 @@ namespace
     }
 }
 
-class ProcessorSmokeTests final : public juce::UnitTest
+class ProcessorSmokeTests final : public synthcat::test::SynthCatTest
 {
 public:
-    ProcessorSmokeTests() : juce::UnitTest ("Phase 1: processor skeleton", "SynthCat") {}
+    ProcessorSmokeTests() : SynthCatTest ("Phase 1: processor skeleton (regression)") {}
 
     void runTest() override
     {
@@ -118,6 +120,7 @@ public:
         testSilenceLowLevelAndDenormals();
         testBlockSizeIndependence();
         testStatePersistence();
+        testHostLatencyAndGlobalBypassAlignment();
         testAllocationTrackerWorks();
         testNoAllocationInProcessBlock();
     }
@@ -125,7 +128,7 @@ public:
 private:
     void testMetadataAndLayouts()
     {
-        beginTest ("Metadata, parameters and bus layouts");
+        begin ("Metadata, parameters and bus layouts");
         Rig rig (48000.0, 512, 2);
 
         expectEquals (rig.proc.getLatencySamples(), 0);               // Phase 1 has no latency source
@@ -145,7 +148,7 @@ private:
 
     void testUnityIsBitExact()
     {
-        beginTest ("Unity gain is bit-exact for all sample rates, block sizes and channel counts");
+        begin ("Unity gain is bit-exact for all sample rates, block sizes and channel counts");
         int failures = 0;
 
         for (double sr : kRates)
@@ -170,7 +173,7 @@ private:
 
     void testGainAccuracy()
     {
-        beginTest ("Input/output gain accuracy (+12 dB in, -6 dB out = +6.0000 dB)");
+        begin ("Input/output gain accuracy (+12 dB in, -6 dB out = +6.0000 dB)");
         for (double sr : kRates)
         {
             Rig rig (sr, 512, 2);
@@ -192,7 +195,7 @@ private:
 
     void testGainRampIsSmooth()
     {
-        beginTest ("Gain changes are ramped (no zipper noise) and land exactly on target");
+        begin ("Gain changes are ramped (no zipper noise) and land exactly on target");
         for (double sr : kRates)
         {
             Rig rig (sr, 64, 1);
@@ -214,7 +217,7 @@ private:
 
     void testBypassIsClickFree()
     {
-        beginTest ("Global bypass crossfades without clicks and is transparent when settled");
+        begin ("Global bypass crossfades without clicks and is transparent when settled");
         for (double sr : kRates)
         {
             Rig rig (sr, 256, 2);
@@ -252,7 +255,7 @@ private:
 
     void testMonoAndChannelIndependence()
     {
-        beginTest ("Mono operation and channel independence");
+        begin ("Mono operation and channel independence");
         {
             Rig rig (48000.0, 512, 1);
             rig.setDb (pid::inputGain, 6.0f);
@@ -275,7 +278,7 @@ private:
 
     void testSilenceLowLevelAndDenormals()
     {
-        beginTest ("Silence, very low-level and denormal input stay finite and clean");
+        begin ("Silence, very low-level and denormal input stay finite and clean");
         Rig rig (48000.0, 512, 2);
         rig.setDb (pid::inputGain, 24.0f);
         rig.setDb (pid::outputGain, 24.0f);
@@ -297,7 +300,7 @@ private:
 
     void testBlockSizeIndependence()
     {
-        beginTest ("Output does not depend on the host block size");
+        begin ("Output does not depend on the host block size");
         const double sr = 48000.0;
         const auto in = makeSine (2, 48000, sr, 440.0, 0.3f);
 
@@ -321,7 +324,7 @@ private:
 
     void testStatePersistence()
     {
-        beginTest ("State save/restore, including restore-before-prepare and corrupt data");
+        begin ("State save/restore, including restore-before-prepare and corrupt data");
 
         Rig a (48000.0, 512, 2);
         a.setDb (pid::inputGain, 3.5f);
@@ -363,12 +366,43 @@ private:
         expectWithinAbsoluteError (d.raw (pid::inputGain), 6.0f, 1.0e-4f);
     }
 
+    void testHostLatencyAndGlobalBypassAlignment()
+    {
+        begin ("Host latency is reported and global bypass stays time-aligned (Phase 2)");
+        for (double sr : kRates)
+        {
+            Rig rig (sr, 512, 2, false);
+            rig.proc.getChain().addModule ({ "probe_delay", "Probe", synthcat::dsp::Anchor::None, true },
+                                           std::make_unique<synthcat::test::DelayScaleModule> (64, 0.5f));
+            rig.proc.prepareToPlay (sr, 512);
+            expectEquals (rig.proc.getLatencySamples(), 64, "reported latency at sr=" + juce::String (sr));
+
+            const int at = (int) (sr * 0.1), total = at + 1000;
+
+            auto active = makeDC (2, total, 0.0f);
+            for (int ch = 0; ch < 2; ++ch) active.setSample (ch, at, 1.0f);
+            processRange (rig.proc, active, 0, total, 512);
+            expectWithinAbsoluteError (active.getSample (0, at + 64), 0.5f, 1.0e-6f, "active: processed impulse");
+
+            rig.setBypass (true);
+            auto bypassed = makeDC (2, total, 0.0f);
+            for (int ch = 0; ch < 2; ++ch) bypassed.setSample (ch, at, 1.0f);
+            processRange (rig.proc, bypassed, 0, total, 512);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                expectWithinAbsoluteError (bypassed.getSample (ch, at + 64), 1.0f, 1.0e-6f, "bypassed: impulse delayed by the chain latency");
+                expectEquals (bypassed.getSample (ch, at), 0.0f, "bypassed: nothing at the undelayed position");
+            }
+            expectEquals (rig.proc.getLatencySamples(), 64, "latency must not change with bypass");
+        }
+    }
+
     void testAllocationTrackerWorks()
     {
-        beginTest ("Allocation tracker self-check (it must actually detect allocations)");
+        begin ("Allocation tracker self-check (it must actually detect allocations)");
         if (! synthcat::test::trackingAvailable())
         {
-            logMessage ("  skipped: allocation tracking only available on Linux builds");
+            skip ("allocation tracking is not available on this platform/build");
             return;
         }
 
@@ -386,16 +420,20 @@ private:
             b.clear();
             viaHeapBlock = counter.finish();
         }
+        logMessage ("  coverage: " + juce::String (synthcat::test::allocationCoverageDescription()));
         expect (viaNew > 0, "operator new was not counted");
-        expect (viaHeapBlock > 0, "JUCE heap allocation (malloc) was not counted");
+        if (synthcat::test::allocationCoverage() == synthcat::test::AllocCoverage::Full)
+            expect (viaHeapBlock > 0, "JUCE heap allocation (malloc) was not counted");
+        else
+            logMessage ("  note: malloc-based allocations are not visible in this build (partial coverage)");
     }
 
     void testNoAllocationInProcessBlock()
     {
-        beginTest ("processBlock performs no heap allocation (ramping and steady state)");
+        begin ("processBlock performs no heap allocation (ramping and steady state)");
         if (! synthcat::test::trackingAvailable())
         {
-            logMessage ("  skipped: allocation tracking only available on Linux builds");
+            skip ("allocation tracking is not available on this platform/build");
             return;
         }
 

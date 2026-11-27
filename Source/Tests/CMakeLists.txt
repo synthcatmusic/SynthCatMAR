@@ -4,7 +4,11 @@ juce_add_console_app(SynthCatTests PRODUCT_NAME "SynthCatTests")
 target_sources(SynthCatTests PRIVATE
     Main.cpp
     AllocationTracker.cpp
-    ProcessorSmokeTests.cpp)
+    RunnerPolicy.cpp
+    RunnerPolicyTests.cpp
+    ProcessorSmokeTests.cpp
+    ChainTests.cpp
+    StateTests.cpp)
 
 target_include_directories(SynthCatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
@@ -20,9 +24,9 @@ target_link_libraries(SynthCatTests PRIVATE
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
 
-# Count heap allocations made on the audio path (Linux/glibc, GNU ld only).
+# Allocation tracking strategy is selected in AllocationTracker.cpp per platform.
+# Linux/glibc: wrap malloc-family calls at link time (GNU ld).
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    target_compile_definitions(SynthCatTests PRIVATE SYNTHCAT_TRACK_ALLOCATIONS=1)
     target_link_options(SynthCatTests PRIVATE
         -Wl,--wrap=malloc -Wl,--wrap=calloc -Wl,--wrap=realloc -Wl,--wrap=free)
 endif()
