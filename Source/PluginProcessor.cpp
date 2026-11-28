@@ -21,8 +21,11 @@ SynthCatProcessor::SynthCatProcessor()
     bypassParameter = dynamic_cast<juce::AudioParameterBool*> (apvts.getParameter (pid::globalBypass));
     inputGainDb     = apvts.getRawParameterValue (pid::inputGain);
     outputGainDb    = apvts.getRawParameterValue (pid::outputGain);
+    meterOverThreshold = apvts.getRawParameterValue (pid::meterOverThreshold);
+    meterAutoReset     = apvts.getRawParameterValue (pid::meterAutoReset);
 
-    jassert (bypassParameter != nullptr && inputGainDb != nullptr && outputGainDb != nullptr);
+    jassert (bypassParameter != nullptr && inputGainDb != nullptr && outputGainDb != nullptr
+            && meterOverThreshold != nullptr && meterAutoReset != nullptr);
 
     // Module IDs are part of the saved state: never rename them.
     // Phase 2 ships only the two anchored gain stages. Further modules (saturation, dynamics,
@@ -45,7 +48,9 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
-    chain.prepare (sampleRate, juce::jlimit (1, kMaxChannels, getTotalNumInputChannels()));
+    const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
+    chain.prepare (sampleRate, channels);
+    metering.prepare (sampleRate, channels);
     setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
 }
@@ -69,6 +74,18 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     inputPeak.update (inPeak);
 
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples);
+
+    // Metering: strictly read-only analysis of what leaves the plugin.
+    metering.setOverThresholdDb (meterOverThreshold->load (std::memory_order_relaxed));
+    if (auto* playHead = getPlayHead())
+        if (const auto position = playHead->getPosition())
+        {
+            const bool playing = position->getIsPlaying();
+            if (playing && ! wasPlaying && meterAutoReset->load (std::memory_order_relaxed) >= 0.5f)
+                metering.requestReset();
+            wasPlaying = playing;
+        }
+    metering.process (buffer.getArrayOfReadPointers(), numChannels, totalSamples);
 
     float outPeak = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
@@ -98,6 +115,13 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     apvts.replaceState (parsed->parameters);
+
+    // Parameters that the saved state does not contain (state written by an older version, e.g. the metering
+    // controls added in 0.3.0) go back to their defaults instead of keeping whatever the live instance had.
+    for (auto* p : getParameters())
+        if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+            if (! parsed->parameters.getChildWithProperty ("id", withId->paramID).isValid())
+                p->setValueNotifyingHost (p->getDefaultValue());
 
     // A missing CHAIN node (state from 0.1.0) restores the default order. Unknown, duplicate or
     // missing ids and anchor violations are repaired inside restoreOrder().

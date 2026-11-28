@@ -8,7 +8,13 @@ target_sources(SynthCatTests PRIVATE
     RunnerPolicyTests.cpp
     ProcessorSmokeTests.cpp
     ChainTests.cpp
-    StateTests.cpp)
+    StateTests.cpp
+    LoudnessMeterTests.cpp
+    TruePeakTests.cpp
+    MeteringEngineTests.cpp
+    MeteringProcessorTests.cpp
+    EditorRenderTests.cpp
+    EbuOfficialFilesTests.cpp)
 
 target_include_directories(SynthCatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 

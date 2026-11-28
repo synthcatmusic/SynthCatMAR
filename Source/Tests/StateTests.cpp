@@ -71,11 +71,13 @@ private:
         StateRig rig;
         auto& apvts = rig.proc.apvts;
 
-        struct Expected { const char* id; bool isBool; float min, max, def; };
+        struct Expected { const char* id; bool isBool; float min, max, def; int versionHint; };
         const Expected frozen[] = {
-            { pid::globalBypass, true,   0.0f,   1.0f, 0.0f },
-            { pid::inputGain,    false, -24.0f, 24.0f, 0.0f },
-            { pid::outputGain,   false, -24.0f, 24.0f, 0.0f },
+            { pid::globalBypass,       true,   0.0f,   1.0f, 0.0f, 1 },      // 0.1.0
+            { pid::inputGain,          false, -24.0f, 24.0f, 0.0f, 1 },
+            { pid::outputGain,         false, -24.0f, 24.0f, 0.0f, 1 },
+            { pid::meterOverThreshold, false,  -6.0f,  0.0f, 0.0f, 2 },      // 0.3.0
+            { pid::meterAutoReset,     true,    0.0f,  1.0f, 0.0f, 2 },
         };
 
         for (auto& e : frozen)
@@ -92,7 +94,7 @@ private:
             expectWithinAbsoluteError (range.end,   e.max, 1.0e-6f, juce::String (e.id) + " max");
             expectWithinAbsoluteError (range.convertFrom0to1 (p->getDefaultValue()), e.def, 1.0e-6f, juce::String (e.id) + " default");
             expect ((dynamic_cast<juce::AudioParameterBool*> (p) != nullptr) == e.isBool, juce::String (e.id) + " type");
-            expectEquals (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->getVersionHint(), synthcat::params::kParameterVersion);
+            expectEquals (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->getVersionHint(), e.versionHint, juce::String (e.id) + " version hint");
         }
         expect (rig.proc.getBypassParameter() == apvts.getParameter (pid::globalBypass), "host bypass parameter");
         expectEquals (synthcat::state::kCurrentVersion, 2);

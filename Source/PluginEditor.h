@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "GUI/Components/LabelledKnob.h"
+#include "GUI/Meters/LoudnessPanel.h"
 #include "GUI/Meters/PeakMeter.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
@@ -16,7 +17,12 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    /** For tests / screenshots. */
+    void refreshMetersNow() { loudnessPanel.refreshNow(); }
+
 private:
+    struct Layout { juce::Rectangle<int> header, left, right, footer; };
+    Layout computeLayout() const;
     void timerCallback() override;
 
     SynthCatProcessor& processor;
@@ -26,6 +32,7 @@ private:
 
     synthcat::gui::LabelledKnob inputKnob, outputKnob;
     synthcat::gui::PeakMeter    inputMeter, outputMeter;
+    synthcat::gui::LoudnessPanel loudnessPanel;
 
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;

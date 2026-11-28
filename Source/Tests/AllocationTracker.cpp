@@ -90,7 +90,7 @@ namespace
     {
         if (allocType == _HOOK_ALLOC || allocType == _HOOK_REALLOC)
             note();
-        return 1;                                   // always let the allocation proceed
+        return 1;                                      // always let the allocation proceed (1 == TRUE; TRUE needs <windows.h>, not included here)
     }
 
     const bool hookInstalled = (_CrtSetAllocHook (allocHook), true);
