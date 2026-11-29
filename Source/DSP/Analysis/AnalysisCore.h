@@ -4,6 +4,7 @@
 #include <cmath>
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace synthcat::dsp
@@ -47,6 +48,23 @@ namespace synthcat::dsp
         return result;
     }
 
+    enum class AnalysisWindow : std::uint32_t { Hann = 0, Hamming = 1, BlackmanHarris = 2, Rectangular = 3 };
+
+    inline bool validAnalysisWindow (AnalysisWindow type) noexcept
+    { return static_cast<std::uint32_t> (type) <= 3u; }
+
+    inline const char* analysisWindowName (AnalysisWindow type) noexcept
+    {
+        switch (type)
+        {
+            case AnalysisWindow::Hann: return "Hann";
+            case AnalysisWindow::Hamming: return "Hamming";
+            case AnalysisWindow::BlackmanHarris: return "Blackman-Harris";
+            case AnalysisWindow::Rectangular: return "Rectangular";
+        }
+        return "Unknown";
+    }
+
     // Single-consumer FFT workspace. Prepare and analyse off the audio callback.
     // Output is one-sided peak-amplitude dBFS, not power density or band loudness.
     class SpectrumAnalysis
@@ -55,16 +73,25 @@ namespace synthcat::dsp
         static constexpr double floorDb = -160.0;
         static constexpr double pi = 3.1415926535897932384626433832795;
 
-        bool prepare (std::size_t size, double sampleRate)
+        bool prepare (std::size_t size, double sampleRate, AnalysisWindow type = AnalysisWindow::Hann)
         {
             if (size < 1024 || size > 32768 || (size & (size-1)) != 0
-                || !std::isfinite (sampleRate) || sampleRate <= 0.0) return false;
+                || !std::isfinite (sampleRate) || sampleRate <= 0.0 || !validAnalysisWindow (type)) return false;
             window.resize (size); workspace.resize (size); roots.resize (size/2);
             bins.resize (size/2+1);
             double sum = 0.0;
             for (std::size_t i = 0; i < size; ++i)
             {
-                window[i] = 0.5 - 0.5 * std::cos (2.0*pi*static_cast<double> (i)/static_cast<double> (size));
+                const double phase = 2.0*pi*static_cast<double> (i)/static_cast<double> (size);
+                switch (type)
+                {
+                    case AnalysisWindow::Hann: window[i] = 0.5 - 0.5*std::cos (phase); break;
+                    case AnalysisWindow::Hamming: window[i] = 0.54 - 0.46*std::cos (phase); break;
+                    case AnalysisWindow::BlackmanHarris:
+                        window[i] = 0.35875 - 0.48829*std::cos (phase)
+                            + 0.14128*std::cos (2.0*phase) - 0.01168*std::cos (3.0*phase); break;
+                    case AnalysisWindow::Rectangular: window[i] = 1.0; break;
+                }
                 sum += window[i];
             }
             for (std::size_t i = 0; i < size/2; ++i)

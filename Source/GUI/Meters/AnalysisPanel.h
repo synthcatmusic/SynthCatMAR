@@ -29,7 +29,7 @@ namespace synthcat::gui
         double lastFrameMs = 0.0;
         juce::TextButton smooth { "SMOOTH" }, hold { "PEAK HOLD" }, reset { "RESET PEAK" }, trails { "TRAILS" };
         juce::TextButton scopeButton { "STEREO" };
-        juce::ComboBox source, fftSize, octave, sensitivity;
+        juce::ComboBox source, fftSize, octave, sensitivity, window;
         std::unique_ptr<synthcat::dsp::ScopeHistory> history = std::make_unique<synthcat::dsp::ScopeHistory>();
         synthcat::dsp::OctaveSmoother octaveSmoother;
     };

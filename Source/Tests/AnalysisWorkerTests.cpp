@@ -101,6 +101,14 @@ namespace
         do { worker.readSnapshot (frame); if (frame.valid && frame.length == 2048) break; std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
         while (std::chrono::steady_clock::now() < until);
         check (frame.valid && frame.length == 2048 && !frame.smoothed, "worker publishes new size without restart");
+        check (!worker.requestConfiguration (2048, false, static_cast<AnalysisWindow> (4)), "worker rejects invalid window");
+        check (worker.requestConfiguration (2048, false, AnalysisWindow::BlackmanHarris), "change window without restart");
+        worker.begin (x.data(), nullptr, 4096); worker.finish (x.data(), nullptr, 4096);
+        until = std::chrono::steady_clock::now()+std::chrono::seconds (5);
+        do { worker.readSnapshot (frame); if (frame.valid && frame.window == AnalysisWindow::BlackmanHarris) break; std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        while (std::chrono::steady_clock::now() < until);
+        check (frame.valid && frame.window == AnalysisWindow::BlackmanHarris && frame.length == 2048, "window selection reaches snapshot");
+        check (std::abs (frame.spectrum[0][0]+6.0206f) < 0.001f, "window change preserves DC calibration");
         worker.stop();
     }
 }

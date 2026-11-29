@@ -61,7 +61,7 @@ public:
 
     /** Latest analysis frame: single message-thread reader only. */
     bool readAnalysisSnapshot (synthcat::dsp::AnalysisFrame& frame) noexcept { return analysis->readSnapshot (frame); }
-    bool requestAnalysisConfiguration (std::uint32_t size, bool smooth) noexcept { return analysis->requestConfiguration (size, smooth); }
+    bool requestAnalysisConfiguration (std::uint32_t size, bool smooth, synthcat::dsp::AnalysisWindow window = synthcat::dsp::AnalysisWindow::Hann) noexcept { return analysis->requestConfiguration (size, smooth, window); }
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
 

@@ -27,6 +27,12 @@ namespace synthcat::gui
             fftSize.addItem (juce::String (n), n);
         fftSize.setSelectedId (static_cast<int> (config & 0xffffu), juce::dontSendNotification);
         fftSize.setTooltip ("FFT length in samples. Larger windows resolve closer frequencies at the cost of slower time response.");
+        for (auto type : { synthcat::dsp::AnalysisWindow::Hann, synthcat::dsp::AnalysisWindow::Hamming,
+                           synthcat::dsp::AnalysisWindow::BlackmanHarris, synthcat::dsp::AnalysisWindow::Rectangular })
+            window.addItem (synthcat::dsp::analysisWindowName (type), 1+static_cast<int> (type));
+        window.setSelectedId (1+static_cast<int> (synthcat::dsp::AnalysisWorker::windowFromConfig (config)), juce::dontSendNotification);
+        window.setTooltip ("FFT window. Amplitude is normalized for coherent gain; leakage and bandwidth differ. No audio changes.");
+        addAndMakeVisible (window);
         smooth.setClickingTogglesState (true);
         smooth.setToggleState ((config & synthcat::dsp::AnalysisWorker::smoothBit) != 0, juce::dontSendNotification);
         smooth.setTooltip ("150 ms exponential averaging of bin power; does not change audio.");
@@ -35,10 +41,12 @@ namespace synthcat::gui
         reset.setTooltip ("Reset spectral peak hold on the next analysed frame.");
         auto configure = [this]
         {
-            processor.requestAnalysisConfiguration (static_cast<std::uint32_t> (fftSize.getSelectedId()), smooth.getToggleState());
+            processor.requestAnalysisConfiguration (static_cast<std::uint32_t> (fftSize.getSelectedId()), smooth.getToggleState(),
+                static_cast<synthcat::dsp::AnalysisWindow> (window.getSelectedId()-1));
             repaint();
         };
         fftSize.onChange = configure;
+        window.onChange = configure;
         smooth.onClick = configure;
         hold.onClick = [this] { repaint(); };
         reset.onClick = [this] { processor.resetAnalysisPeaks(); };
@@ -83,6 +91,8 @@ namespace synthcat::gui
         source.setBounds (top.removeFromRight (88));
         top.removeFromRight (6);
         fftSize.setBounds (top.removeFromRight (88));
+        top.removeFromRight (6);
+        window.setBounds (top.removeFromRight (128));
         area.removeFromTop (6);
         auto controls = area.removeFromTop (28);
         if (scopeButton.getToggleState())
@@ -113,6 +123,7 @@ namespace synthcat::gui
         smooth.setVisible (!visible); hold.setVisible (!visible);
         reset.setVisible (!visible); octave.setVisible (!visible);
         sensitivity.setVisible (visible); trails.setVisible (visible);
+        window.setVisible (!visible);
         if (visible && source.getSelectedId() == 3)
             source.setSelectedId (1, juce::dontSendNotification);
         source.setItemEnabled (3, !visible);
@@ -229,12 +240,13 @@ namespace synthcat::gui
         const auto oldLength = frame.length;
         const auto oldRate = frame.sampleRate;
         const bool oldSmooth = frame.smoothed;
+        const auto oldWindow = frame.window;
         const bool fresh = processor.readAnalysisSnapshot (frame);
         if (fresh)
         {
             lastFrameMs = juce::Time::getMillisecondCounterHiRes();
             if (!frame.valid || frame.endPosition <= oldEnd || frame.dropped != oldDrops
-                || frame.length != oldLength || frame.sampleRate != oldRate || frame.smoothed != oldSmooth)
+                || frame.length != oldLength || frame.sampleRate != oldRate || frame.smoothed != oldSmooth || frame.window != oldWindow)
                 history->clear();
             if (scopeButton.getToggleState() && hasLiveFrame())
                 history->push (source.getSelectedId() == 2 ? frame.preScope : frame.postScope, lastFrameMs);
@@ -248,6 +260,7 @@ namespace synthcat::gui
         const auto config = processor.analysisConfiguration();
         return frame.valid && frame.sampleRate > 0.0 && frame.length == (config & 0xffffu)
             && frame.smoothed == ((config & synthcat::dsp::AnalysisWorker::smoothBit) != 0)
+            && frame.window == synthcat::dsp::AnalysisWorker::windowFromConfig (config)
             && juce::Time::getMillisecondCounterHiRes() - lastFrameMs < 500.0;
     }
 
@@ -260,7 +273,7 @@ namespace synthcat::gui
         g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
         auto area = getLocalBounds().reduced (12);
         auto header = area.removeFromTop (34);
-        header.removeFromRight (188);
+        header.removeFromRight (scopeButton.getToggleState() ? 188 : 322);
         area.removeFromTop (34);
         g.setColour (t::text);
         g.setFont (juce::Font (juce::FontOptions (15.0f)));
@@ -268,9 +281,9 @@ namespace synthcat::gui
         const auto rate = processor.getSampleRate();
         const auto length = processor.analysisConfiguration() & 0xffffu;
         const double binHz = rate > 0.0 && length != 0 ? rate/static_cast<double> (length) : 0.0;
-        g.drawText (stereoView ? juce::String ("STEREO / MID-SIDE") :
+        g.drawFittedText (stereoView ? juce::String ("STEREO / MID-SIDE") :
                     juce::String ("SPECTRUM / BIN ") + (binHz > 0.0 ? juce::String (binHz, 2)+" Hz" : "--"),
-                    header, juce::Justification::centredLeft);
+                    header, juce::Justification::centredLeft, 1, 0.65f);
         auto footer = area.removeFromBottom (22);
         auto stats = area.removeFromBottom (76);
         area.removeFromBottom (8);
@@ -406,7 +419,8 @@ namespace synthcat::gui
         g.setColour (t::electricBlue); g.drawText (both ? "POST R" : "R", footer.removeFromLeft (both ? 43 : 18), juce::Justification::centredLeft);
         g.setColour (t::textDim);
         g.drawText (juce::String (smooth.getToggleState() ? "Avg dBFS" : "Peak dBFS")
-                    + " / Hann / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (frame.dropped))
+                    + " / " + juce::String (synthcat::dsp::analysisWindowName (synthcat::dsp::AnalysisWorker::windowFromConfig (processor.analysisConfiguration())))
+                    + " / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (frame.dropped))
                     + (hold.getToggleState() ? " / Hold raw" : ""), footer, juce::Justification::centredLeft);
     }
 }

@@ -36,6 +36,44 @@ namespace
             check (std::all_of (bins.begin(), bins.end(), [](double v) { return v == SpectrumAnalysis::floorDb; }), "silence and NaN sanitization");
             check (!fft.analyse (x.data(), n-1), "reject incomplete frame");
         }
+        // Independent direct DFT for an off-bin sinusoid, plus amplitude/DC/Nyquist checks.
+        for (auto window : { AnalysisWindow::Hann, AnalysisWindow::Hamming,
+                             AnalysisWindow::BlackmanHarris, AnalysisWindow::Rectangular })
+        {
+            for (auto n : { 1024u, 4096u, 32768u })
+            {
+                check (fft.prepare (n, 44100, window), "prepare selected window");
+                std::vector<float> x (n);
+                const std::size_t k = n/16;
+                for (std::size_t i = 0; i < n; ++i)
+                    x[i] = static_cast<float> (0.25*std::sin (2.0*SpectrumAnalysis::pi*static_cast<double> (k*i)/n));
+                fft.analyse (x.data(), n);
+                check (std::abs (fft.magnitudesDb()[k]+12.041199826) < 1e-5, "window coherent amplitude");
+                std::fill (x.begin(), x.end(), 0.25f); fft.analyse (x.data(), n);
+                check (std::abs (fft.magnitudesDb()[0]+12.041199826) < 1e-5, "window DC");
+                for (std::size_t i = 0; i < n; ++i) x[i] = i%2 == 0 ? 0.25f : -0.25f;
+                fft.analyse (x.data(), n);
+                check (std::abs (fft.magnitudesDb()[n/2]+12.041199826) < 1e-5, "window Nyquist");
+                double sum = 0.0, re = 0.0, im = 0.0;
+                for (std::size_t i = 0; i < n; ++i)
+                {
+                    const double p = 2.0*SpectrumAnalysis::pi*static_cast<double> (i)/n;
+                    x[i] = static_cast<float> (0.25*std::sin (p*(static_cast<double> (k)+0.37)));
+                    const double c = std::cos (p);
+                    const double weight = window == AnalysisWindow::Hann ? (1.0-c)/2.0
+                        : window == AnalysisWindow::Hamming ? 0.54-0.46*c
+                        : window == AnalysisWindow::BlackmanHarris ? 0.35875-0.48829*c+0.14128*(2*c*c-1)-0.01168*(4*c*c*c-3*c)
+                        : 1.0;
+                    sum += weight;
+                    re += weight*x[i]*std::cos (p*static_cast<double> (k));
+                    im -= weight*x[i]*std::sin (p*static_cast<double> (k));
+                }
+                fft.analyse (x.data(), n);
+                const double ref = 20.0*std::log10 (2.0*std::hypot (re, im)/sum);
+                check (std::abs (fft.magnitudesDb()[k]-ref) < 1e-7, "off-bin direct DFT reference");
+            }
+        }
+        check (!fft.prepare (1024, 48000, static_cast<AnalysisWindow> (4)), "invalid window rejected");
         const float l[] = {1, -1, 1, -1}, r[] = {-1, 1, -1, 1};
         const float q[] = {1, 1, -1, -1}, zero[] = {0, 0, 0, 0};
         const auto mono = analyseStereo (l, nullptr, 4);

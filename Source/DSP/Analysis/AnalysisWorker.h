@@ -21,6 +21,7 @@ namespace synthcat::dsp
         std::uint64_t endPosition = 0, dropped = 0;
         double sampleRate = 0.0;
         std::uint32_t length = fftSize;
+        AnalysisWindow window = AnalysisWindow::Hann;
         bool valid = false, smoothed = false;
     };
 
@@ -32,19 +33,19 @@ namespace synthcat::dsp
     class AnalysisAssembler
     {
     public:
-        bool prepare (double sampleRate, std::uint32_t size = AnalysisFrame::fftSize, bool smooth = false)
+        bool prepare (double sampleRate, std::uint32_t size = AnalysisFrame::fftSize, bool smooth = false, AnalysisWindow window = AnalysisWindow::Hann)
         {
             rate = sampleRate;
             // Reserve the largest transform once; later resize operations retain capacity.
             if (!fft.prepare (AnalysisFrame::maxFftSize, rate)) return false;
-            return configure (size, smooth);
+            return configure (size, smooth, window);
         }
 
-        bool configure (std::uint32_t size, bool smooth)
+        bool configure (std::uint32_t size, bool smooth, AnalysisWindow window = AnalysisWindow::Hann)
         {
-            if (!validAnalysisSize (size) || !fft.prepare (size, rate)) return false;
+            if (!validAnalysisSize (size) || !fft.prepare (size, rate, window)) return false;
             filled = 0; next = 0; havePosition = false;
-            frame.length = size; frame.smoothed = smooth; frame.sampleRate = rate;
+            frame.length = size; frame.smoothed = smooth; frame.sampleRate = rate; frame.window = window;
             frame.valid = false; frame.endPosition = 0; frame.dropped = 0;
             averageReady = false; peakReady = false;
             alpha = std::exp (-static_cast<double> (size/2)/(rate*0.15));
@@ -114,14 +115,16 @@ namespace synthcat::dsp
     class AnalysisWorker
     {
     public:
-        static constexpr std::uint32_t smoothBit = 1u << 16;
+        static constexpr std::uint32_t smoothBit = 1u << 16, windowShift = 17;
+        static AnalysisWindow windowFromConfig (std::uint32_t config) noexcept
+        { return static_cast<AnalysisWindow> ((config >> windowShift) & 3u); }
         ~AnalysisWorker() { stop(); }
 
         bool prepare (double sampleRate)
         {
             stop();
             const auto config = configuration();
-            if (!assembler.prepare (sampleRate, config & 0xffffu, (config & smoothBit) != 0) || !capture.prepare()) return false;
+            if (!assembler.prepare (sampleRate, config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config)) || !capture.prepare()) return false;
             running.store (true, std::memory_order_relaxed);
             try { worker = std::thread ([this, config] { run (config); }); }
             catch (const std::system_error&) { running.store (false, std::memory_order_relaxed); return false; }
@@ -137,10 +140,10 @@ namespace synthcat::dsp
             invalidate();
         }
 
-        bool requestConfiguration (std::uint32_t size, bool smooth) noexcept
+        bool requestConfiguration (std::uint32_t size, bool smooth, AnalysisWindow window = AnalysisWindow::Hann) noexcept
         {
-            if (!validAnalysisSize (size)) return false;
-            requested.store (size | (smooth ? smoothBit : 0u), std::memory_order_release);
+            if (!validAnalysisSize (size) || !validAnalysisWindow (window)) return false;
+            requested.store (size | (smooth ? smoothBit : 0u) | (static_cast<std::uint32_t> (window) << windowShift), std::memory_order_release);
             return true;
         }
         std::uint32_t configuration() const noexcept { return requested.load (std::memory_order_acquire); }
@@ -158,7 +161,7 @@ namespace synthcat::dsp
             auto& out = mailbox.beginWrite();
             out.valid = false; out.sampleRate = 0.0; out.endPosition = 0; out.dropped = 0;
             const auto config = configuration();
-            out.length = config & 0xffffu; out.smoothed = (config & smoothBit) != 0;
+            out.length = config & 0xffffu; out.smoothed = (config & smoothBit) != 0; out.window = windowFromConfig (config);
             mailbox.publish();
         }
 
@@ -171,7 +174,7 @@ namespace synthcat::dsp
                 const auto config = configuration();
                 if (config != activeConfig)
                 {
-                    assembler.configure (config & 0xffffu, (config & smoothBit) != 0);
+                    assembler.configure (config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config));
                     activeConfig = config;
                     invalidate();
                 }
