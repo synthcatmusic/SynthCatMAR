@@ -143,6 +143,11 @@ public:
         auto* panel = e->findChildWithID ("saturation_panel");
         expect (panel != nullptr && panel->isVisible());
         if (panel == nullptr) return;
+        auto* satPanel = dynamic_cast<synthcat::gui::SaturationPanel*> (panel);
+        expect (satPanel != nullptr);
+        if (satPanel == nullptr) return;
+        expect (satPanel->previewTimerIntervalMs() > 0 && satPanel->previewTimerIntervalMs() <= 17,
+                "Saturation has its own nominal 60 Hz refresh schedule");
         namespace pid = synthcat::params::id;
         auto* drive = dynamic_cast<juce::Slider*> (panel->findChildWithID (pid::saturationDrive));
         auto* mix = dynamic_cast<juce::Slider*> (panel->findChildWithID (pid::saturationMix));
@@ -198,6 +203,10 @@ public:
         }
         e->setSaturationVisible (false);
         expect (!panel->isVisible());
+        expectEquals (satPanel->previewTimerIntervalMs(), 0, "Hidden saturation tab stops its timer");
+        e->setSaturationVisible (true);
+        expect (satPanel->previewTimerIntervalMs() > 0);
+        e->setSaturationVisible (false);
         e->setAnalysisVisible (true);
         expect (!panel->isVisible());
         e->setAnalysisVisible (false);

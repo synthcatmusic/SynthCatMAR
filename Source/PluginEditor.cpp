@@ -101,7 +101,6 @@ void SynthCatEditor::timerCallback()
 {
     if (!saturationVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
-    if (saturationVisible) saturationPanel.refreshNow();
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);

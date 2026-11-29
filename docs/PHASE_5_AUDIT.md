@@ -10,3 +10,6 @@ Review: all four curves, fixed-factor FIR, controls, DC/compensation, composite 
 Validation added: 72 combinations (six base rates, three factors, four models), finite output, partition equality and silent other channel; extreme finite two regressions; prepared factor vs changed request and release lifecycle; editor factor status. New tests not yet run locally, CI pending. Existing Build #35 does not validate these changes.
 
 Release gates still open: new CI, DAW checks including factor reprepare and automation, reference compensation integration or explicit scope deferral, live switching policy, CPU profiling particularly warm bypass and x8/192 kHz, rate/frequency/amplitude alias matrix, state and tail tests. No v0.5.0 release or merge. Preserve main.
+
+## Owner feedback: lag while turning saturation knobs
+Source confirms the previous refresh was driven by the editor's 4 Hz timer (250 ms nominal interval). Dedicated nominal 60 Hz preview scheduling (about 16-17 ms), cached DFT basis and transfer points, plot-only invalidation and hidden-tab stop/hidden-editor guard implemented. Existing audio smoothing remains 20 ms; not an audio-latency fix. Offscreen tests check timer interval and lifecycle, not wall-clock GUI responsiveness. CI and FL Studio retest pending.

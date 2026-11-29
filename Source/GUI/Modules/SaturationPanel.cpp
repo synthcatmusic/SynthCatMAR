@@ -20,6 +20,34 @@ namespace synthcat::gui
             "Output gain applied to the combined dry and wet signal."
         };
         constexpr double pi = 3.14159265358979323846;
+        constexpr std::size_t referenceSize = 256;
+        constexpr std::size_t harmonicCount = 9;
+        // Immutable basis shared by editor instances. Constructed only on the
+        // message thread at first preview, never in the audio callback.
+        struct ReferenceBasis
+        {
+            std::array<double, referenceSize> input {};
+            std::array<std::array<double, harmonicCount>, referenceSize> cosine {}, sine {};
+            ReferenceBasis()
+            {
+                for (std::size_t i = 0; i < referenceSize; ++i)
+                {
+                    const double p = 2*pi*static_cast<double> (i)/referenceSize;
+                    input[i] = .5*std::sin (p);
+                    for (std::size_t h = 0; h < harmonicCount; ++h)
+                    {
+                        const double angle = p*static_cast<double> (h+1);
+                        cosine[i][h] = std::cos (angle);
+                        sine[i][h] = std::sin (angle);
+                    }
+                }
+            }
+        };
+        const ReferenceBasis& referenceBasis()
+        {
+            static const ReferenceBasis basis;
+            return basis;
+        }
         void setupLabel (juce::Label& l, const juce::String& text, bool strong = false)
         {
             l.setText (text, juce::dontSendNotification);
@@ -71,6 +99,22 @@ namespace synthcat::gui
                 k.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
         }
         refreshNow();
+    }
+
+    void SaturationPanel::visibilityChanged()
+    {
+        if (isVisible())
+        {
+            refreshNow();
+            startTimerHz (60);
+        }
+        else stopTimer();
+    }
+
+    void SaturationPanel::timerCallback()
+    {
+        // Hosts can hide the entire editor without changing the selected tab.
+        if (isShowing()) refreshNow();
     }
 
     void SaturationPanel::resized()
@@ -130,23 +174,25 @@ namespace synthcat::gui
         controls.prepare (48000, { values[0], values[1]/100., values[2]/100., values[3]/100., values[4] });
         frame = controls.advance();
         previewModel = static_cast<synthcat::dsp::SaturationModel> (static_cast<unsigned> (juce::jlimit (0.0f, 3.0f, values[5])+.5f));
-        // A coherent reference sine (peak 0.5). No live samples or audio-thread work.
-        constexpr int n = 256;
-        std::array<double, 9> re {}, im {};
-        for (int i = 0; i < n; ++i)
+        // Cache transfer points and reuse a precomputed DFT basis. Identical
+        // reference signal and harmonic bins; no repeated trig per frame.
+        for (std::size_t i = 0; i < transferCurve.size(); ++i)
+            transferCurve[i] = preview (-1+2.*static_cast<double> (i)/(transferCurve.size()-1));
+        const auto& basis = referenceBasis();
+        std::array<double, harmonicCount> re {}, im {};
+        for (std::size_t i = 0; i < referenceSize; ++i)
         {
-            const double p = 2*pi*i/n, y = preview (.5*std::sin (p));
+            const double y = preview (basis.input[i]);
             for (std::size_t h = 0; h < re.size(); ++h)
             {
-                const double angle = p*static_cast<double> (h+1);
-                re[h] += y*std::cos (angle); im[h] -= y*std::sin (angle);
+                re[h] += y*basis.cosine[i][h]; im[h] -= y*basis.sine[i][h];
             }
         }
         const double fundamental = std::hypot (re[0], im[0]);
         for (std::size_t h = 0; h < harmonics.size(); ++h)
             harmonics[h] = fundamental > 1e-12 ? juce::jlimit (-100.0, 0.0,
                 20*std::log10 (std::max (1e-5, std::hypot (re[h], im[h])/fundamental))) : -100.0;
-        repaint();
+        repaint (plotArea);
     }
 
     void SaturationPanel::paint (juce::Graphics& g)
@@ -176,7 +222,7 @@ namespace synthcat::gui
         if (l.getHeight() < 10 || r.getHeight() < 10) return;
         g.setColour (t::background); g.fillRoundedRectangle (l, 4); g.fillRoundedRectangle (r, 4);
         // Include both endpoints of the monotonic static transfer, avoiding Tube clipping in the plot.
-        const double scale = std::max ({1.0, std::abs (preview (-1)), std::abs (preview (1))});
+        const double scale = std::max ({1.0, std::abs (transferCurve.front()), std::abs (transferCurve.back())});
         const auto xcoord = [&](double x){return l.getCentreX()+static_cast<float> (x*l.getWidth()/2);};
         const auto ycoord = [&](double y){return l.getCentreY()-static_cast<float> (y/scale*l.getHeight()/2);};
         g.setColour (t::panelEdge); g.drawHorizontalLine (juce::roundToInt (l.getCentreY()), l.getX(), l.getRight());
@@ -186,11 +232,11 @@ namespace synthcat::gui
             juce::Graphics::ScopedSaveState save (g);
             g.reduceClipRegion (l.toNearestInt());
             juce::Path line;
-            for (int i = 0; i <= 192; ++i)
+            for (std::size_t i = 0; i < transferCurve.size(); ++i)
             {
-                const double x = -1+2.*i/192;
-                if (i == 0) line.startNewSubPath (xcoord(x), ycoord(preview(x)));
-                else line.lineTo (xcoord(x), ycoord(preview(x)));
+                const double x = -1+2.*static_cast<double> (i)/(transferCurve.size()-1);
+                if (i == 0) line.startNewSubPath (xcoord(x), ycoord(transferCurve[i]));
+                else line.lineTo (xcoord(x), ycoord(transferCurve[i]));
             }
             g.setColour (t::cyan); g.strokePath (line, juce::PathStrokeType (2));
         }

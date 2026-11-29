@@ -8,13 +8,17 @@
 namespace synthcat::gui
 {
     // Message-thread-only controls and static target-parameter preview.
-    class SaturationPanel final : public juce::Component
+    class SaturationPanel final : public juce::Component, private juce::Timer
     {
     public:
         explicit SaturationPanel (juce::AudioProcessorValueTreeState&, const std::atomic<unsigned>&);
+        ~SaturationPanel() override { stopTimer(); }
+        void visibilityChanged() override;
         void resized() override;
         void paint (juce::Graphics&) override;
         void refreshNow();
+        // Deterministic offscreen lifecycle checks (not a frame-rate benchmark).
+        int previewTimerIntervalMs() const noexcept { return isTimerRunning() ? getTimerInterval() : 0; }
 
     private:
         using State = juce::AudioProcessorValueTreeState;
@@ -34,6 +38,8 @@ namespace synthcat::gui
         synthcat::dsp::SaturationFrame frame;
         synthcat::dsp::SaturationModel previewModel = synthcat::dsp::SaturationModel::Tube;
         std::array<double, 9> harmonics {};
+        std::array<double, 193> transferCurve {};
+        void timerCallback() override;
         juce::Rectangle<int> plotArea;
         double preview (double x) const noexcept;
         void drawPreview (juce::Graphics&);
