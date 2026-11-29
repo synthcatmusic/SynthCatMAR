@@ -10,6 +10,10 @@ public:
 
     void runTest() override
     {
+        begin ("Processor does not embed the large FFT workspace");
+        expect (sizeof (SynthCatProcessor) < sizeof (synthcat::dsp::AnalysisWorker),
+                "Keep FFT storage off the processor stack; check multi-instance Debug CRT regression");
+
         begin ("Read-only PRE/POST capture through processor and release");
         SynthCatProcessor proc;
         proc.setRateAndBufferSizeDetails (48000.0, 257);

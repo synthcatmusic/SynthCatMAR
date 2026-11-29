@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <memory>
 
 #include "DSP/Analysis/AnalysisWorker.h"
 #include "DSP/Chain/ModuleChain.h"
@@ -59,7 +60,7 @@ public:
     synthcat::dsp::MeteringEngine& getMetering() noexcept { return metering; }
 
     /** Latest analysis frame: single message-thread reader only. */
-    bool readAnalysisSnapshot (synthcat::dsp::AnalysisFrame& frame) noexcept { return analysis.readSnapshot (frame); }
+    bool readAnalysisSnapshot (synthcat::dsp::AnalysisFrame& frame) noexcept { return analysis->readSnapshot (frame); }
 
 private:
     static BusesProperties makeBuses();
@@ -74,7 +75,9 @@ private:
 
     synthcat::dsp::ModuleChain chain;
     synthcat::dsp::MeteringEngine metering;
-    synthcat::dsp::AnalysisWorker analysis;
+    // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
+    // Ownership is established once in construction and never changes during processing.
+    std::unique_ptr<synthcat::dsp::AnalysisWorker> analysis = std::make_unique<synthcat::dsp::AnalysisWorker>();
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)
