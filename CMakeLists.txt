@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SynthCatMasteringToolkit VERSION 0.3.0 LANGUAGES C CXX)
+project(SynthCatMasteringToolkit VERSION 0.4.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -71,6 +71,7 @@ set(SYNTHCAT_SOURCES
     Source/DSP/TruePeakMeter/TruePeakInterpolator.cpp
     Source/DSP/Metering/MeteringEngine.cpp
     Source/GUI/Meters/LoudnessPanel.cpp
+    Source/GUI/Meters/AnalysisPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp
@@ -78,6 +79,20 @@ set(SYNTHCAT_SOURCES
 
 target_sources(SynthCatMasteringToolkit PRIVATE ${SYNTHCAT_SOURCES})
 target_include_directories(SynthCatMasteringToolkit PUBLIC Source)
+
+# Embed the checked-out Git revision, or explicitly mark unversioned source archives.
+find_package(Git QUIET)
+set(SYNTHCAT_BUILD_REVISION "unknown")
+if(Git_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        RESULT_VARIABLE revision_result OUTPUT_VARIABLE revision_text
+        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(revision_result EQUAL 0 AND revision_text MATCHES "^[0-9a-f]+$")
+        set(SYNTHCAT_BUILD_REVISION "${revision_text}")
+    endif()
+endif()
+target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0

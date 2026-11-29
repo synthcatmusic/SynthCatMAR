@@ -14,6 +14,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       inputMeter  (p.inputPeak,  "IN"),
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),
+      analysisPanel (p),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -32,10 +33,31 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
                                 (juce::Component*) &bypassButton, (juce::Component*) &latencyLabel })
         addAndMakeVisible (c);
 
+    addChildComponent (analysisPanel);
+    addAndMakeVisible (analysisViewButton);
+    monitorSelector.addItem ("Stereo", 1);
+    monitorSelector.addItem ("Mid solo", 2);
+    monitorSelector.addItem ("Side solo", 3);
+    monitorSelector.setSelectedId (1, juce::dontSendNotification);
+    monitorSelector.setTooltip ("Temporary audible monitor. Mid=(L+R)/2 or Side=(L-R)/2, both in dual mono. All meters show the master before audition. Return to Stereo before exporting.");
+    monitorSelector.onChange = [this]
+    {
+        processor.setMonitorMode (static_cast<SynthCatProcessor::MonitorMode> (monitorSelector.getSelectedId()-1));
+        timerCallback();
+    };
+    addAndMakeVisible (monitorSelector);
+    monitorWarning.setFont (juce::Font (juce::FontOptions (11.0f)));
+    monitorWarning.setColour (juce::Label::textColourId, t::warning);
+    monitorWarning.setJustificationType (juce::Justification::centredLeft);
+    monitorWarning.setTooltip ("Audition changes the audible signal. Host-declared offline rendering disables it, but real-time exports may not be detectable.");
+    addAndMakeVisible (monitorWarning);
+    analysisViewButton.setTooltip ("Switch between loudness and spectral/stereo analysis.");
+    analysisViewButton.onClick = [this] { setAnalysisVisible (!analysisPanel.isVisible()); };
     setResizeLimits (880, 560, 1800, 1100);
     setResizable (true, true);
     setSize (1000, 580);
 
+    applyAnalysisVisible (processor.getAnalysisVisible());
     timerCallback();
     startTimerHz (4);
 }
@@ -43,11 +65,33 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 SynthCatEditor::~SynthCatEditor()
 {
     stopTimer();
+    processor.setMonitorMode (SynthCatProcessor::MonitorMode::Stereo);
     setLookAndFeel (nullptr);
+}
+
+void SynthCatEditor::setAnalysisVisible (bool visible)
+{
+    processor.setAnalysisVisible (visible);
+    applyAnalysisVisible (visible);
+}
+
+void SynthCatEditor::applyAnalysisVisible (bool visible)
+{
+    loudnessPanel.setVisible (!visible);
+    analysisPanel.setVisible (visible);
+    analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
+    if (visible) analysisPanel.refreshNow();
 }
 
 void SynthCatEditor::timerCallback()
 {
+    if (analysisPanel.isVisible() != processor.getAnalysisVisible())
+        applyAnalysisVisible (processor.getAnalysisVisible());
+    const auto mode = processor.getMonitorMode();
+    const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
+    monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
+    monitorSelector.setEnabled (!bypassButton.getToggleState() && processor.getTotalNumInputChannels() == 2);
+    monitorWarning.setText (audition ? "AUDITION ON - METERS PRE-MONITOR" : "MONITOR", juce::dontSendNotification);
     const int latency = processor.getLatencySamples();
     const double sr = processor.getSampleRate();
     const double ms = sr > 0.0 ? 1000.0 * latency / sr : 0.0;
@@ -90,6 +134,13 @@ void SynthCatEditor::paint (juce::Graphics& g)
     g.drawText ("MASTERING TOOLKIT", logoArea.getRight() + 12, l.header.getY(), 260, l.header.getHeight(),
                 juce::Justification::centredLeft);
 
+    // Build provenance is derived at configure time, not hardcoded to a past commit.
+    auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (120).reduced (8, 0);
+    g.setColour (t::textDim);
+    g.setFont (juce::Font (juce::FontOptions (11.0f)));
+    g.drawFittedText (juce::String ("v") + JucePlugin_VersionString + " / " + SYNTHCAT_BUILD_REVISION,
+                      buildArea, juce::Justification::centredRight, 1, 0.7f);
+
     // panel behind the gain controls and level meters
     g.setColour (t::panel);
     g.fillRoundedRectangle (l.left.toFloat(), 8.0f);
@@ -103,7 +154,13 @@ void SynthCatEditor::resized()
 
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
-    latencyLabel.setBounds (l.footer.reduced (20, 0));
+    auto footer = l.footer.reduced (20, 0);
+    analysisViewButton.setBounds (footer.removeFromRight (120).reduced (0, 2));
+    footer.removeFromRight (8);
+    monitorSelector.setBounds (footer.removeFromRight (122).reduced (0, 1));
+    footer.removeFromRight (8);
+    latencyLabel.setBounds (footer.removeFromLeft (210));
+    monitorWarning.setBounds (footer);
 
     auto left = l.left.reduced (12);
     const int meterWidth = juce::jlimit (28, 44, left.getWidth() / 7);
@@ -115,4 +172,5 @@ void SynthCatEditor::resized()
     outputKnob.setBounds (left.reduced (4));
 
     loudnessPanel.setBounds (l.right);
+    analysisPanel.setBounds (l.right);
 }

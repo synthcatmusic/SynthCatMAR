@@ -51,11 +51,13 @@ namespace synthcat::dsp
     // ===================================================================== configuration
     int ModuleChain::addModule (ModuleInfo info, std::unique_ptr<ProcessingModule> module)
     {
-        jassert (! prepared);
-        jassert (module != nullptr);
-        jassert ((int) slots.size() < kMaxModules);
-        jassert (info.id.isNotEmpty() && info.id.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_"));
-        jassert (findModule (info.id) < 0);                 // ids must be unique
+        // A 17th module would overflow activeOrder and shift a uint64_t by 64 bits.
+        // Reject malformed registrations in Release as well as Debug.
+        if (prepared || module == nullptr || slots.size() >= static_cast<std::size_t> (kMaxModules)
+            || info.id.isEmpty() || !info.id.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_")
+            || findModule (info.id) >= 0
+            || (info.anchor != Anchor::None && info.anchor != Anchor::First && info.anchor != Anchor::Last))
+            return -1;
 
         auto slot = std::make_unique<Slot>();
         slot->info   = std::move (info);

@@ -1,4 +1,6 @@
 #include <cstdlib>
+#include <chrono>
+#include <thread>
 #include <memory>
 #include <set>
 
@@ -78,6 +80,63 @@ public:
                     juce::PNGImageFormat().writeImageToStream (image, *stream);
             }
         }
+        begin ("Spectrum view receives actual processor frame and renders");
+        proc.releaseResources();
+        proc.prepareToPlay (48000.0, 480);
+        juce::AudioBuffer<float> tone (2, 4096);
+        for (int i = 0; i < tone.getNumSamples(); ++i)
+        {
+            const auto x = static_cast<float> (0.5 * std::sin (2.0 * synthcat::dsp::SpectrumAnalysis::pi * static_cast<double> (i%16)/16.0));
+            tone.setSample (0, i, x); tone.setSample (1, i, -x);
+        }
+        for (int pos = 0; pos < tone.getNumSamples(); pos += 480)
+        {
+            juce::AudioBuffer<float> view (tone.getArrayOfWritePointers(), 2, pos, std::min (480, tone.getNumSamples()-pos));
+            proc.processBlock (view, midi);
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+        auto* e = dynamic_cast<SynthCatEditor*> (editor.get());
+        expect (e != nullptr);
+        if (e == nullptr) return;
+        e->setSize (1000, 580);
+        e->setAnalysisVisible (true);
+        const auto deadline = std::chrono::steady_clock::now()+std::chrono::seconds (5);
+        while (!e->analysisHasLiveFrame() && std::chrono::steady_clock::now() < deadline)
+        {
+            e->refreshMetersNow();
+            std::this_thread::sleep_for (std::chrono::milliseconds (2));
+        }
+        expect (e->analysisHasLiveFrame(), "spectrum must receive real frame");
+        auto image = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+        expectEquals (image.getWidth(), 1000);
+        expectEquals (image.getHeight(), 580);
+        if (dir != nullptr)
+        {
+            const juce::File out { juce::String (dir) };
+            out.createDirectory();
+            auto file = out.getChildFile ("editor_spectrum_1000x580.png");
+            file.deleteFile();
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                juce::PNGImageFormat().writeImageToStream (image, *stream);
+        }
+        begin ("Stereo vectorscope receives actual antiphase frame and renders");
+        e->setStereoViewVisible (true);
+        e->setSize (880, 560);
+        e->refreshMetersNow();
+        expect (e->analysisHasLiveFrame(), "scope uses live processor snapshot");
+        auto scopeImage = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+        expectEquals (scopeImage.getWidth(), 880);
+        expectEquals (scopeImage.getHeight(), 560);
+        if (dir != nullptr)
+        {
+            const juce::File out { juce::String (dir) };
+            auto file = out.getChildFile ("editor_vectorscope_880x560.png");
+            file.deleteFile();
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                juce::PNGImageFormat().writeImageToStream (scopeImage, *stream);
+        }
+        e->setStereoViewVisible (false);
+        e->setAnalysisVisible (false);
     }
 };
 

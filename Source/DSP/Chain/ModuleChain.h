@@ -46,7 +46,8 @@ namespace synthcat::dsp
 
         // ---- configuration (message thread, before prepare) ------------------------------
         /** Registers a module; returns its slot index. Default order = registration order with
-            anchors applied. */
+            anchors applied. Returns -1 for invalid registrations (including after prepare),
+            without changing the registered chain. Configuration calls still require quiescent audio. */
         int  addModule (ModuleInfo info, std::unique_ptr<ProcessingModule> module);
 
         /** Per-module bypass driven by an atomic (e.g. an APVTS raw parameter, >= 0.5 = bypassed). */

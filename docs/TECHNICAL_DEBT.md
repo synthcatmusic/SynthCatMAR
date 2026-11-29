@@ -1,0 +1,12 @@
+# Known technical debt
+
+- True peak may underestimate near Nyquist (Codex observed residual -1.385 dB in a synthetic sweep); 192 kHz and above use sample peak. Resolve or establish conservative bounds before Phase 6 makes ceiling guarantees.
+- Exact integrated gating uses a finite 65536-entry reserve, approximately 4.2 MB per instance; approximation is flagged after exhaustion. Validate long sessions and memory scaling.
+- EBU download returns HTTP 403 from hosted runners. Local original-corpus audit passed 118 comparisons on 64 WAVs for the corrected DSP; six files outside that audit scope. Full external Windows validation remains separate.
+- Windows Release allocation tracking is partial; Debug CRT and Linux tracking have different coverage. Tests are evidence only for exercised scenarios.
+- Preserve the Phase 2 documented reorder transition through dry audio and evaluate audibility/latency when real processors are introduced.
+- Phase 4 Build #24 passed both routine Windows suites; owner observed operation in FL Studio. Version-bump CI and owner review pending. See [audit](PHASE_4_AUDIT.md) and [release gate](PHASE_4_RELEASE.md).
+- FFT edge-bin amplitude caveat (especially Blackman-Harris); no PSD or calibrated band-level claim. Full GUI CPU, high-rate maximum-size BOTH/averaging performance, multi-instance RAM and long-session profiling remain unmeasured on Windows. The worker currently also runs with the editor hidden and during offline renders.
+- Host-declared offline audition guard tested in automated scenarios and observed in FL Studio; real-time exports and other host lifecycle behavior are not universally detectable. Select Stereo before export. REAPER/Ableton host verification and pluginval/validator coverage remain open.
+- Full-plugin sanitizers, broader lifecycle/concurrent state tests, malformed-state fuzzing and third-party dependency/security review remain open; the isolated transfer sanitizer results do not cover the whole plugin.
+- FIR tail measurement for finite files, LRA histogram quantization and nonstandard rates remain documented in MEASUREMENT.md.

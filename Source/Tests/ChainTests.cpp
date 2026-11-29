@@ -58,6 +58,7 @@ public:
 
     void runTest() override
     {
+        testRegistrationGuards();
         testEmptyChainPassThrough();
         testOrderChangesResult();
         testAnchorsAndInvalidOrders();
@@ -76,6 +77,37 @@ public:
 
 private:
     // ------------------------------------------------------------------------------------------
+    void testRegistrationGuards()
+    {
+        begin ("Module registration rejects invalid inputs in Release and Debug");
+        ModuleChain chain;
+        expectEquals (chain.addModule ({ "", "empty", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        expectEquals (chain.addModule ({ "bad-id", "bad", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        expectEquals (chain.addModule ({ "null", "null", Anchor::None, true }, nullptr), -1);
+        expectEquals (chain.addModule ({ "anchor", "anchor", static_cast<Anchor> (99), true }, make<ScaleModule> (1.0f)), -1);
+        for (int i = 0; i < ModuleChain::kMaxModules; ++i)
+        {
+            const auto id = "m" + juce::String (i);
+            expectEquals (chain.addModule ({ id, id, Anchor::None, true }, make<ScaleModule> (1.0f)), i);
+        }
+        const auto order = chain.getRequestedOrder();
+        expectEquals (chain.addModule ({ "overflow", "overflow", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        expectEquals (chain.getNumModules(), ModuleChain::kMaxModules);
+        expect (chain.getRequestedOrder() == order);
+        chain.prepare (48000, 2);
+        expectEquals (chain.addModule ({ "late", "late", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        auto audio = dc (2, 128, 0.25f);
+        chain.process (audio.getArrayOfWritePointers(), 2, 128);
+        expectEquals (audio.getSample (0, 127), 0.25f);
+        expect (chain.getActiveOrder() == order);
+        ModuleChain spare;
+        expectEquals (spare.addModule ({ "dup", "dup", Anchor::None, true }, make<ScaleModule> (1.0f)), 0);
+        expectEquals (spare.addModule ({ "dup", "dup", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        spare.prepare (48000, 2);
+        expectEquals (spare.addModule ({ "late", "late", Anchor::None, true }, make<ScaleModule> (1.0f)), -1);
+        expectEquals (spare.getNumModules(), 1);
+    }
+
     void testEmptyChainPassThrough()
     {
         begin ("Empty chain is a bit-exact pass-through (global bypass on and off)");

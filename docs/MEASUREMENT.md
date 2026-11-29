@@ -1,4 +1,4 @@
-# Loudness, peak and clipping measurement (v0.3.0)
+# Loudness, peak and clipping measurement (Phase 3 DSP, retained in v0.4.0)
 
 The Linux suite compares synthetic signals with the EBU tolerances and an independent reference. The [transition audit](PHASE_3_AUDIT.md) records the externally reported Windows, FL Studio and official EBU WAV results for the baseline. The [DSP hardening report](PHASE_3_DSP_HARDENING.md) covers the subsequent Linux validation. These are engineering validation results. Formal certification is outside the scope of this project.
 
@@ -91,6 +91,9 @@ The harness expects 64 WAVs and evaluates 118 comparisons across Tech 3341 cases
 5. Integrated loudness remains unquantised until the distinct-energy budget is exhausted, at least about 109 minutes at 10 gating blocks per second. Thereafter the display marks pooled data as approximate. LRA retains its histogram gate and saturation near +40 LUFS. Small errors on the reference programme do not bound errors where a histogram changes gate membership.
 6. LRA needs 3 s to start and is flagged "settling" for the first 60 s (Tech 3341 sec. 2.4); on very short material it is not meaningful.
 7. The filter maintained <= 0.03 dB error on the four existing periodic reference signals. The original 48 kHz near-Nyquist probe now reads about 0.189 dB low. A band even closer to Nyquist still read up to 1.385 dB low in the phase sweep. At >= 192 kHz the meter reports the sample peak. A quarter-rate sine with a 45° phase then reads about 3.010 dB below the analytical peak.
-8. The loudness readout includes everything the plugin outputs, including the 20 ms global-bypass crossfade and any routing transition.
+8. Loudness measures the master before temporary Mid/Side audition, including the 20 ms global-bypass crossfade and any routing transition. In Stereo this is the normal output; during audition the audible output differs from the meters.
 9. Measurement runs whenever the host calls the plugin. Hosts that process while stopped feed silence (ignored by the gates); use `Auto-Reset On Play` or the RESET button to restart.
 10. Sample rates other than 44.1 ... 192 kHz are untested (slices are rounded to whole samples).
+
+## Phase 4 follow-up
+The independent original-corpus audit was repeated for the identical ten meter source files at Build #24: 64 WAV, 118 comparisons, zero failures. See [Phase 4 audit](PHASE_4_AUDIT.md). The regular Windows suite passed with the allowed external fixture omission; the official-file Windows job remains separate. These results are not formal certification. FFT/stereo definitions are in [ANALYSIS.md](ANALYSIS.md).

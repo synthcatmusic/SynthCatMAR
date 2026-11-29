@@ -41,3 +41,7 @@ and `std::vector` buffers that are sized once. The Linux test runner exercises t
 ## Correction history
 `return TRUE;` in the Debug-CRT allocation hook did not compile with MSVC (`TRUE` is defined in `<windows.h>`, which is not included).
 The project owner changed it to `return 1;` (commit fa29140); the fix is part of the sources since 0.3.0.
+
+## Phase 4 baseline (2026-11-29)
+Build #24 ([run 46289622611](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46289622611), commit `62f4b71e2d35a6790aab36e0d83b8d99ce4c4a07`, 2026-11-29) passed Windows x64 Release (104 tests, 4081 checks, 0 failures, 1 allowed external EBU omission) and Debug CRT (104 tests, 4082 checks, 0 failures, 1 allowed external EBU omission). Release allocation tracking is partial (operator new only); Debug uses the CRT allocation hook. The Python archive preparer passed six tests. The official-file Windows job was skipped by design. The owner reported successful FL Studio operation and supplied a screenshot bearing the audited build revision, with live spectrum and zero reported drops. The earlier audition and preference checks were owner-reported on Builds #22 and #23 respectively. This is baseline evidence, not execution of the new version-bump commit.
+The snapshot-transfer probe was separately exercised under ASan/UBSan and TSan; these tools do not establish whole-plugin allocation or real-time deadline guarantees. See [Phase 4 audit](PHASE_4_AUDIT.md).

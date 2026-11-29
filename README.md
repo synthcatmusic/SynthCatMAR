@@ -1,34 +1,36 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8 / C++17 / CMake VST3 mastering plugin. **Work in progress: Phase 3 of 12 (v0.3.0).**
-See `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/MEASUREMENT.md`, `docs/ALLOCATION_TRACKING.md` and `docs/PHASE_3_AUDIT.md`.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.4.0 — Phase 4 integration candidate.** Phase implementation is complete; the version bump awaits its own CI and owner approval before merging into main. No public release is implied.
+
+See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
 ## Status
 
-| Phase | Content | State |
-|------:|---------|-------|
-| 1 | Skeleton, parameters, gain/bypass, peak meters, GUI shell, tests | **Validated** on Windows x64 and in FL Studio (v0.1.0) |
-| 2 | Reorderable module chain, latency-compensated bypass, versioned state, stricter test runner | **Validated** on Windows x64: both CI jobs pass (commit fa29140), tested in FL Studio. **v0.2.0 is the validated baseline** |
-| 3 | BS.1770 / R 128 loudness, LRA, true peak, sample peak, RMS, crest factor, clipping counters, history, reset | Linux build and tests reproduced. External validation of Windows, FL Studio and EBU v5.0 recorded in the audit. |
-| 4-12 | Spectrum and stereo analysis, saturation, limiter, dynamics, dynamic EQ, reference/A-B/delta, full UI, presets/assistant, release | **Not started** |
+| Phase | Scope | State |
+|---:|---|---|
+| 1 | JUCE/VST3 skeleton, parameters, gain, bypass, peak meters | Consolidated v0.1.0 |
+| 2 | Modular chain, latency, state and tests | Consolidated v0.2.0 |
+| 3 | Loudness, LRA, true/sample peak, RMS, crest factor, clipping and history | Consolidated v0.3.0, with documented limitations |
+| 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Implemented and audited; v0.4.0 candidate, pending final CI and approval |
+| 5 | Four saturation models, oversampling and integration | Planned next |
+| 6–12 | Limiter, dynamics, EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
-Input gain, output gain, a click-free global bypass, input/output sample-peak bars and, new in 0.3.0, a **loudness panel** that measures the
-plugin's output: Integrated / Short-term / Momentary LUFS, Loudness Range, maxima, RMS, sample peak and true peak with hold, crest factor,
-clip and inter-sample-over counters, a 10-minute loudness history graph, RESET, AUTO-RESET ON PLAY and an adjustable OVER THRESHOLD.
-Metering is read-only and never changes the audio. It is **not** a mastering plugin yet: there is no processing module besides the two gain stages.
-Total reported latency: 0 samples.
 
-### Baseline results recorded on Ubuntu 24.04, g++ 13, JUCE 8.0.8
-- `SynthCatTests`: **82 tests, 1268 checks, 0 failures, 1 skipped.** The skipped test is the evaluation of the *official* EBU files, which were not available here (reported as SKIPPED, never as passed).
-  All 40 tests inherited from 0.1.0/0.2.0 still pass (their 888 checks became 902 because the frozen-ID table grew).
-- Loudness agrees with an independent NumPy reference to < 1e-5 LU (integrated, M, S) and 1.5e-4 LU (LRA); K-weighting reproduces the BS.1770 table to 1e-12; EBU Tech 3341/3342 cases regenerated from the specification pass at the EBU tolerances. Details and caveats: `docs/MEASUREMENT.md`.
-- Mutation check: deliberately breaking the loudness / true-peak / clipping code makes 19 tests fail.
-- Metering CPU: 0.4 - 1.1 % of one core (stereo, 44.1 - 192 kHz).
-- The editor renders off-screen (see `docs/images/editor-0.3.0-offscreen-render-linux.png`); Linux VST3 builds, exports the VST3 entry points and reports version 0.3.0.
+- Input/output gain, sample-peak bars, smooth global bypass and modular routing foundation. Reported processing latency: zero samples with the present gain-only chain.
+- Loudness panel: Integrated / Short-term / Momentary LUFS, LRA, RMS, crest factor, peak holds, clipping/ISP counters, rolling loudness history, reset, auto-reset and adjustable over threshold.
+- Spectrum: six FFT lengths (1024–32768), four periodic windows, independent PRE/POST L/R traces and BOTH overlay, logarithmic 20 Hz–20 kHz axis bounded by Nyquist, bin-spacing label, temporal power averaging, fractional-octave display smoothing and raw peak hold.
+- Stereo: normalized cross-energy correlation, side-energy width, R−L balance, M/S vectorscope, manual/automatic zoom and fading trails, negative-correlation prompt.
+- Temporary Mid or Side audition in dual mono, after the measurement taps. Stereo is the default; return to Stereo before exporting. Host-declared offline processing disables audition, but real-time exports may not be detectable.
+- Versioned state v3 saves analysis preferences, not measured history or temporary audition. Header displays configured version and Git revision.
 
-### Transition validation
-The [Phase 3 audit](docs/PHASE_3_AUDIT.md) records the external Windows, FL Studio and EBU v5.0 results attributed to PR #1, the reproduced Linux results and the remaining checks. It also documents measurement limits and the reproducible edge-case probe. The [DSP hardening report](docs/PHASE_3_DSP_HARDENING.md) records subsequent changes to integrated gating, True Peak and history publication.
+Measurement does not modify the audio. Explicit audition does. There is no saturator, compressor, limiter or EQ yet.
+
+### Validation baseline
+
+Build #24 ([run 46289622611](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46289622611), commit `62f4b71e2d35a6790aab36e0d83b8d99ce4c4a07`, 2026-11-29) passed Windows x64 Release (104 tests, 4081 checks, 0 failures, 1 allowed external EBU omission) and Debug CRT (104 tests, 4082 checks, 0 failures, 1 allowed external EBU omission). Release allocation tracking is partial (operator new only); Debug uses the CRT allocation hook. The Python archive preparer passed six tests. The official-file Windows job was skipped by design. The owner reported successful FL Studio operation and supplied a screenshot bearing the audited build revision, with live spectrum and zero reported drops. The earlier audition and preference checks were owner-reported on Builds #22 and #23 respectively. This is baseline evidence, not execution of the new version-bump commit.
+
+Independent local audit of the same metering source: 64 original EBU WAVs, 118 comparisons, zero failures. Direct DFT comparison: 144 configurations, 1152 checks, zero failures. Isolated snapshot-transfer stress passed ASan/UBSan and TSan. These are scoped engineering results, not formal certification, a full-plugin sanitizer run or proof of arbitrary-signal accuracy. See the [audit](docs/PHASE_4_AUDIT.md) and [release checklist](docs/PHASE_4_RELEASE.md).
 
 ## Build (Windows 10/11, Visual Studio 2022, CMake >= 3.22, git)
 ```
@@ -38,7 +40,7 @@ or manually:
 ```
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release --target SynthCatTests --parallel
-build\Source\Tests\SynthCatTests_artefacts\Release\SynthCatTests.exe
+build\Source\Tests\SynthCatTests_artefacts\Release\SynthCatTests.exe --fail-on-skip --allow-missing-ebu
 cmake --build build --config Release --target SynthCatMasteringToolkit_VST3 --parallel
 ```
 Output: `build\SynthCatMasteringToolkit_artefacts\Release\VST3\SynthCat Mastering Toolkit.vst3` (copy to `C:\Program Files\Common Files\VST3\`).
@@ -50,7 +52,7 @@ sudo apt install build-essential cmake ninja-build libasound2-dev libx11-dev lib
                  libxcursor-dev libxext-dev libgl-dev libfreetype-dev libcurl4-openssl-dev
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target SynthCatTests
-./build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests
+./build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests --fail-on-skip --allow-missing-ebu
 ```
 
 ## Test runner
@@ -75,18 +77,19 @@ Set `SYNTHCAT_SCREENSHOT_DIR` to save off-screen editor renders as PNG.
 ## Project layout
 ```
 Source/PluginProcessor.*        processor: chain, metering, state, latency reporting
-Source/PluginEditor.*           editor (left: gain and level meters; right: loudness panel)
+Source/PluginEditor.*           editor: gain, loudness, spectrum, stereo and temporary audition
 Source/Parameters.h             parameter IDs (frozen) and layout
 Source/DSP/Chain/               module chain (Phase 2)
 Source/DSP/LoudnessMeter/       K-weighting, gating histogram, BS.1770 / R 128 meter
 Source/DSP/TruePeakMeter/       true-peak interpolator
 Source/DSP/ClippingDetector/    clip and inter-sample-over counters
 Source/DSP/Metering/            MeteringEngine, snapshot, history
-Source/State/                   versioned state serialisation
-Source/GUI/                     theme, meters, loudness panel, components
+Source/DSP/Analysis/            FFT, paired SPSC capture, worker, stereo and audition
+Source/State/                   versioned state serialisation and display preferences
+Source/GUI/                     theme, loudness and analysis panels, components
 Source/Tests/                   runner, policy, allocation tracker, EBU bench, suites, reference data
-tools/reference/                independent reference implementation (Python)
-docs/                           ARCHITECTURE, MEASUREMENT, ALLOCATION_TRACKING, images
+tools/reference/                independent Python and standalone C++ reference probes
+docs/                           specifications, analysis, audits, validation and release checklist
 .github/workflows/build.yml     Windows CI: Release VST3, Debug CRT tests, EBU preparer; manual original-file validation
 ```
 Empty folders under `Source/DSP` and `Source/GUI` are placeholders for later phases.

@@ -26,13 +26,21 @@ namespace synthcat::dsp
         /** Reader: copies the newest published value into `out`. Returns true if it was new since the last call. */
         bool read (T& out) noexcept
         {
+            return readWith (out, [](T& dst, const T& src) noexcept { dst = src; });
+        }
+
+        // The copier runs on the sole reader while it owns the front slot.
+        // It must not retain references into that slot. No new synchronization semantics.
+        template <class Copier>
+        bool readWith (T& out, Copier copy) noexcept
+        {
             bool fresh = false;
             if (middle.load (std::memory_order_acquire) & kDirty)
             {
                 front = middle.exchange ((uint8_t) front, std::memory_order_acq_rel) & kMask;
                 fresh = true;
             }
-            out = slots[front];
+            copy (out, slots[front]);
             return fresh;
         }
 
