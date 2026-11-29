@@ -33,7 +33,8 @@ public:
                 unchanged = unchanged && buffer.getSample (0, i) == 0.5f && buffer.getSample (1, i) == -0.5f;
         }
         expect (unchanged, "analysis must not modify unity-gain audio");
-        synthcat::dsp::AnalysisFrame frame;
+        auto storage = std::make_unique<synthcat::dsp::AnalysisFrame>();
+        auto& frame = *storage;
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds (5);
         while (std::chrono::steady_clock::now() < deadline)
         {

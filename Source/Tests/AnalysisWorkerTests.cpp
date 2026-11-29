@@ -1,4 +1,5 @@
 #include "../DSP/Analysis/AnalysisWorker.h"
+#include <memory>
 
 namespace
 {
@@ -6,9 +7,11 @@ namespace
     void runWorkerChecks (Check check)
     {
         using namespace synthcat::dsp;
-        AnalysisAssembler a;
+        auto assembler = std::make_unique<AnalysisAssembler>();
+        auto& a = *assembler;
         check (a.prepare (48000), "prepare assembler");
-        AnalysisFrame frame;
+        auto storage = std::make_unique<AnalysisFrame>();
+        auto& frame = *storage;
         int publications = 0;
         auto publish = [&](const AnalysisFrame& f) { frame = f; ++publications; };
         auto push = [&](std::uint64_t pos)
@@ -33,7 +36,8 @@ namespace
         push (11095);
         check (publications == 4 && frame.valid && frame.endPosition == 11096, "fresh contiguous frame");
 
-        AnalysisWorker worker;
+        auto ownedWorker = std::make_unique<AnalysisWorker>();
+        auto& worker = *ownedWorker;
         check (worker.prepare (48000), "start worker");
         std::array<float, 4096> x {};
         x.fill (0.5f);
@@ -54,6 +58,46 @@ namespace
         check (worker.prepare (96000), "restart at new rate");
         worker.readSnapshot (frame);
         check (!frame.valid, "restart does not expose old frame");
+        worker.stop();
+
+        for (const auto size : { 1024u, 2048u, 4096u, 8192u, 16384u, 32768u })
+        {
+            check (a.configure (size, false), "configure supported size");
+            const int before = publications;
+            for (std::uint32_t i = 0; i < size; ++i) push (i);
+            check (publications == before+1 && frame.valid && frame.length == size, "exact frame length");
+            check (std::abs (frame.spectrum[0][size/16]+6.0206f) < 0.001f, "calibration at selected size");
+        }
+        check (!a.configure (3000, false), "reject invalid size");
+        check (a.configure (1024, true), "configure power smoothing");
+        auto dc = [&](std::uint64_t pos, float level) { a.push ({ pos, level, level, level, level }, 0, publish); };
+        for (std::uint64_t i = 0; i < 1024; ++i) dc (i, 1.0f);
+        check (frame.smoothed && std::abs (frame.spectrum[0][0]) < 0.001f, "first frame initializes average");
+        for (std::uint64_t i = 1024; i < 2048; ++i) dc (i, 0.0f);
+        const double alpha = std::exp (-512.0/(48000.0*0.15));
+        const double half = 0.5-1.0/1024.0; // periodic Hann sum for first half
+        const double expected = 10.0*std::log10 (alpha*(alpha+(1-alpha)*half*half));
+        check (std::abs (frame.spectrum[0][0]-expected) < 0.002, "power-domain exponential average");
+        check (std::abs (frame.peak[0][0]) < 0.001f, "raw peak retained across quiet frames");
+        a.resetPeaks();
+        for (std::uint64_t i = 2048; i < 2560; ++i) dc (i, 0.0f);
+        check (frame.peak[0][0] < -159.0f, "peak reset clears previous maximum");
+        dc (5000, 0.0f);
+        for (std::uint64_t i = 5001; i < 6024; ++i) dc (i, 0.0f);
+        check (frame.valid && frame.spectrum[0][0] < -159.0f && frame.peak[0][0] < -159.0f, "gap clears average and peaks");
+        check (!worker.requestConfiguration (3000, true), "worker rejects invalid size");
+        check (worker.requestConfiguration (1024, true) && worker.prepare (48000), "worker uses requested settings");
+        worker.begin (x.data(), nullptr, 1024); worker.finish (x.data(), nullptr, 1024);
+        auto until = std::chrono::steady_clock::now()+std::chrono::seconds (5);
+        do { worker.readSnapshot (frame); if (frame.valid) break; std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        while (std::chrono::steady_clock::now() < until);
+        check (frame.valid && frame.length == 1024 && frame.smoothed, "worker publishes selected configuration");
+        check (worker.requestConfiguration (2048, false), "change configuration while running");
+        worker.begin (x.data(), nullptr, 4096); worker.finish (x.data(), nullptr, 4096);
+        until = std::chrono::steady_clock::now()+std::chrono::seconds (5);
+        do { worker.readSnapshot (frame); if (frame.valid && frame.length == 2048) break; std::this_thread::sleep_for (std::chrono::milliseconds (2)); }
+        while (std::chrono::steady_clock::now() < until);
+        check (frame.valid && frame.length == 2048 && !frame.smoothed, "worker publishes new size without restart");
         worker.stop();
     }
 }

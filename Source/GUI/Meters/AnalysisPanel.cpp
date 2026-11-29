@@ -17,13 +17,47 @@ namespace synthcat::gui
             source.setButtonText (source.getToggleState() ? "PRE" : "POST");
             repaint();
         };
-        addAndMakeVisible (source);
+        const auto config = processor.analysisConfiguration();
+        for (int n : { 1024, 2048, 4096, 8192, 16384, 32768 })
+            fftSize.addItem (juce::String (n), n);
+        fftSize.setSelectedId (static_cast<int> (config & 0xffffu), juce::dontSendNotification);
+        fftSize.setTooltip ("FFT length in samples. Larger windows resolve closer frequencies at the cost of slower time response.");
+        smooth.setClickingTogglesState (true);
+        smooth.setToggleState ((config & synthcat::dsp::AnalysisWorker::smoothBit) != 0, juce::dontSendNotification);
+        smooth.setTooltip ("150 ms exponential averaging of bin power; does not change audio.");
+        hold.setClickingTogglesState (true);
+        hold.setTooltip ("Show the largest raw spectral value per bin since reset, gap or configuration change.");
+        reset.setTooltip ("Reset spectral peak hold on the next analysed frame.");
+        auto configure = [this]
+        {
+            processor.requestAnalysisConfiguration (static_cast<std::uint32_t> (fftSize.getSelectedId()), smooth.getToggleState());
+            repaint();
+        };
+        fftSize.onChange = configure;
+        smooth.onClick = configure;
+        hold.onClick = [this] { repaint(); };
+        reset.onClick = [this] { processor.resetAnalysisPeaks(); };
+        for (juce::Component* c : { static_cast<juce::Component*> (&source), static_cast<juce::Component*> (&fftSize),
+                                  static_cast<juce::Component*> (&smooth), static_cast<juce::Component*> (&hold),
+                                  static_cast<juce::Component*> (&reset) })
+            addAndMakeVisible (c);
         startTimerHz (25);
     }
 
     void AnalysisPanel::resized()
     {
-        source.setBounds (getLocalBounds().reduced (12).removeFromTop (28).removeFromRight (80));
+        auto area = getLocalBounds().reduced (12);
+        auto top = area.removeFromTop (28);
+        source.setBounds (top.removeFromRight (80));
+        top.removeFromRight (6);
+        fftSize.setBounds (top.removeFromRight (88));
+        area.removeFromTop (6);
+        auto controls = area.removeFromTop (28);
+        smooth.setBounds (controls.removeFromLeft (92));
+        controls.removeFromLeft (6);
+        hold.setBounds (controls.removeFromLeft (100));
+        controls.removeFromLeft (6);
+        reset.setBounds (controls.removeFromLeft (100));
     }
 
     void AnalysisPanel::timerCallback()
@@ -40,7 +74,9 @@ namespace synthcat::gui
 
     bool AnalysisPanel::hasLiveFrame() const noexcept
     {
-        return frame.valid && frame.sampleRate > 0.0
+        const auto config = processor.analysisConfiguration();
+        return frame.valid && frame.sampleRate > 0.0 && frame.length == (config & 0xffffu)
+            && frame.smoothed == ((config & synthcat::dsp::AnalysisWorker::smoothBit) != 0)
             && juce::Time::getMillisecondCounterHiRes() - lastFrameMs < 500.0;
     }
 
@@ -53,10 +89,11 @@ namespace synthcat::gui
         g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
         auto area = getLocalBounds().reduced (12);
         auto header = area.removeFromTop (34);
-        header.removeFromRight (90);
+        header.removeFromRight (182);
+        area.removeFromTop (34);
         g.setColour (t::text);
         g.setFont (juce::Font (juce::FontOptions (15.0f)));
-        g.drawText ("SPECTRUM  /  4096 FFT", header, juce::Justification::centredLeft);
+        g.drawText ("SPECTRUM / FFT", header, juce::Justification::centredLeft);
         auto footer = area.removeFromBottom (22);
         auto stats = area.removeFromBottom (76);
         area.removeFromBottom (8);
@@ -92,19 +129,40 @@ namespace synthcat::gui
             g.reduceClipRegion (plot.toNearestInt());
             for (std::size_t channel = 0; channel < 2; ++channel)
             {
-                juce::Path trace;
-                bool first = true;
-                const auto& bins = frame.spectrum[(pre ? 0u : 2u)+channel];
-                for (std::size_t k = 1; k < bins.size(); ++k)
+                const auto idx = (pre ? 0u : 2u)+channel;
+                const auto colour = channel == 0 ? t::cyan : t::electricBlue;
+                auto draw = [&](const auto& bins, bool held)
                 {
-                    const double hz = frame.sampleRate*static_cast<double> (k)/static_cast<double> (AnalysisFrame::fftSize);
-                    if (hz < 20.0 || hz > maxHz) continue;
-                    const float x = xFor (hz), y = yFor (bins[k]);
-                    if (first) { trace.startNewSubPath (x, y); first = false; }
-                    else trace.lineTo (x, y);
-                }
-                g.setColour (channel == 0 ? t::cyan : t::electricBlue);
-                g.strokePath (trace, juce::PathStrokeType (1.3f));
+                    juce::Path trace;
+                    bool first = true;
+                    // Group bins sharing a screen column by maximum, preserving narrow peaks.
+                    int previousColumn = -1;
+                    float bestY = 0.0f;
+                    auto emit = [&](int column, float y)
+                    {
+                        const auto x = plot.getX() + static_cast<float> (column);
+                        if (first) { trace.startNewSubPath (x, y); first = false; }
+                        else trace.lineTo (x, y);
+                    };
+                    for (std::size_t k = 1; k <= frame.length/2; ++k)
+                    {
+                        const double hz = frame.sampleRate*static_cast<double> (k)/static_cast<double> (frame.length);
+                        if (hz < 20.0 || hz > maxHz) continue;
+                        const int column = juce::roundToInt (xFor (hz)-plot.getX());
+                        const float y = yFor (bins[k]);
+                        if (column != previousColumn)
+                        {
+                            if (previousColumn >= 0) emit (previousColumn, bestY);
+                            previousColumn = column; bestY = y;
+                        }
+                        else bestY = std::min (bestY, y);
+                    }
+                    if (previousColumn >= 0) emit (previousColumn, bestY);
+                    g.setColour (colour.withAlpha (held ? 0.43f : 1.0f));
+                    g.strokePath (trace, juce::PathStrokeType (held ? 1.0f : 1.3f));
+                };
+                if (hold.getToggleState()) draw (frame.peak[idx], true);
+                draw (frame.spectrum[idx], false);
             }
         }
         else
@@ -132,6 +190,7 @@ namespace synthcat::gui
         g.setColour (t::cyan); g.drawText ("L", footer.removeFromLeft (18), juce::Justification::centredLeft);
         g.setColour (t::electricBlue); g.drawText ("R", footer.removeFromLeft (18), juce::Justification::centredLeft);
         g.setColour (t::textDim);
-        g.drawText ("Peak dBFS  /  Hann  /  50% overlap  /  Drops: " + juce::String (static_cast<juce::int64> (frame.dropped)), footer, juce::Justification::centredLeft);
+        g.drawText (juce::String (smooth.getToggleState() ? "Avg dBFS" : "Peak dBFS")
+                    + " / Hann / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (frame.dropped)), footer, juce::Justification::centredLeft);
     }
 }

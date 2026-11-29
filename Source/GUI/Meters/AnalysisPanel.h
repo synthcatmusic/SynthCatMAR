@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <memory>
 #include "../../DSP/Analysis/AnalysisWorker.h"
 
 class SynthCatProcessor;
@@ -20,8 +21,10 @@ namespace synthcat::gui
     private:
         void timerCallback() override;
         SynthCatProcessor& processor;
-        synthcat::dsp::AnalysisFrame frame;
+        std::unique_ptr<synthcat::dsp::AnalysisFrame> frameStorage = std::make_unique<synthcat::dsp::AnalysisFrame>();
+        synthcat::dsp::AnalysisFrame& frame = *frameStorage;
         double lastFrameMs = 0.0;
-        juce::TextButton source { "POST" };
+        juce::TextButton source { "POST" }, smooth { "SMOOTH" }, hold { "PEAK HOLD" }, reset { "RESET PEAK" };
+        juce::ComboBox fftSize;
     };
 }

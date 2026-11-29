@@ -61,6 +61,9 @@ public:
 
     /** Latest analysis frame: single message-thread reader only. */
     bool readAnalysisSnapshot (synthcat::dsp::AnalysisFrame& frame) noexcept { return analysis->readSnapshot (frame); }
+    bool requestAnalysisConfiguration (std::uint32_t size, bool smooth) noexcept { return analysis->requestConfiguration (size, smooth); }
+    std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
+    void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
 
 private:
     static BusesProperties makeBuses();
