@@ -13,3 +13,5 @@ The factor is now read at each module chunk; still nonautomatable to preserve th
 
 ## Auto Gain candidate
 New saturation_auto_gain boolean (default off, automatable, existing IDs unchanged). Immutable covariance table built once at module construction, 241 drive nodes at 0.1 dB, 1024 reference phases at 0.5 peak. Interpolate covariance then compute weighted AC variance for model/character/intensity; existing +/-12 dB bounds and 50 ms gain ramp retained. Per-chunk lookup only, no calibration thread/editor dependency. Compensation applies to wet before mix and manual output; target preview includes it. Independent APVTS reads and 20/50 ms ramps imply transient mismatch during automation, and reference matching is not programme LUFS matching. CI pending.
+
+Audit correction: when Auto Gain is already enabled at prepare/reset, initialize its coefficient from the reference table instead of starting from unity. Live enable/disable and parameter changes still use the 50 ms ramp. No new parameters or latency change. Candidate regression pending.

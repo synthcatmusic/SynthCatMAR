@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.7 (unreleased): initialize restored Auto Gain at prepare/reset; add startup and tail regressions; record paired benchmark.
+
 Phase 5.7 (unreleased): optimize halfband FIR history layout without changing coefficients, latency or phase; legacy-stream regression and repeat benchmark pending.
 
 Phase 5.7 (unreleased): reproducible standalone DSP performance benchmark and Windows/Linux CI artifacts; no audio-path changes.

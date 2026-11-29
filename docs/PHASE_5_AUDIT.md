@@ -29,3 +29,6 @@ Build #40 passed. Owner confirmed Auto Gain interface in FL Studio. Added standa
 Performance #1 passed both platforms. High-rate x8 automation dominates the displayed top rows. Candidate optimization changes only FIR ring storage/indexing, with legacy-stream comparisons. See PERFORMANCE.md. No release or merge; new CI pending.
 
 Performance #2 passed on Windows/Linux, but mixed results from separate shared runners do not establish the FIR speedup. Added same-runner ABBA comparison with pinned baseline, full CSV and JSON outputs. Build #42 full regression still running; no production DSP changes, no release.
+
+## Paired performance and preset startup audit
+Paired benchmark #1 succeeded: median case mean elapsed time reduced 5.41% Windows, 18.25% Linux; see PERFORMANCE.md for regressions and outliers. Build #42 Debug CRT passed; Release still running at review. Source review found Auto Gain prepare initialized to unity even when the restored setting was enabled, causing an unnecessary startup ramp. Candidate initializes to the calibrated scalar when preparing/resetting; live 50 ms ramps unchanged. Added first-output checks at all factors and a restored-state processor test including DC tail decay. New checks not executed locally; CI required. Wider alias characterization, cross-host and concurrent host load remain open. No version bump or merge.

@@ -1,3 +1,4 @@
+#include "../DSP/Saturation/SaturationReferenceTable.h"
 #include "PluginProcessor.h"
 #include "SynthCatTest.h"
 #include "AllocationTracker.h"
@@ -84,6 +85,55 @@ public:
             expect(std::abs(10*std::log10(energy/24000/.125))<.1,"Reference sine RMS within 0.1 dB");
             expectEquals(rig.getLatencySamples(),112);
             rig.releaseResources();
+        }
+        begin ("Restored saturation state: startup gain and finite tail");
+        {
+            SynthCatProcessor original;
+            set(original,id::saturationBypass,0);
+            set(original,id::saturationDrive,12);
+            set(original,id::saturationFactor,0);
+            set(original,id::saturationAutoGain,1);
+            juce::MemoryBlock preset;original.getStateInformation(preset);
+            SynthCatProcessor enabled, disabled;
+            enabled.setStateInformation(preset.getData(),static_cast<int>(preset.getSize()));
+            disabled.setStateInformation(preset.getData(),static_cast<int>(preset.getSize()));
+            set(disabled,id::saturationAutoGain,0);
+            constexpr int block=256;
+            enabled.setRateAndBufferSizeDetails(48000,block);enabled.prepareToPlay(48000,block);
+            disabled.setRateAndBufferSizeDetails(48000,block);disabled.prepareToPlay(48000,block);
+            juce::AudioBuffer<float> a(2,block),b(2,block);juce::MidiBuffer midi;
+            const auto expectedGain=synthcat::dsp::saturationReferenceTable().gain({12,1,0,1,0},synthcat::dsp::SaturationModel::Tube);
+            for(int i=0;i<block;++i)
+                for(int ch=0;ch<2;++ch)
+                {
+                    const float x=.5f*static_cast<float>(std::sin(.13*i));
+                    a.setSample(ch,i,x);b.setSample(ch,i,x);
+                }
+            enabled.processBlock(a,midi);disabled.processBlock(b,midi);
+            bool matches=true;
+            for(int i=0;i<block;++i)
+                matches=matches&&std::abs(a.getSample(0,i)-expectedGain*b.getSample(0,i))<2e-6;
+            expect(matches&&a.getMagnitude(0,112,block-112)>.001f,"Restored compensation is active at first output");
+            expectEquals(enabled.getLatencySamples(),112);
+            // Drive the asymmetric model, then feed silence. The 2 Hz DC filter
+            // has a decaying tail; its reported 6 s is a conservative horizon.
+            for(int j=0;j<16;++j)
+            {
+                for(int ch=0;ch<2;++ch)
+                    for(int i=0;i<block;++i)a.setSample(ch,i,.5f);
+                enabled.processBlock(a,midi);
+            }
+            bool finite=true;float tail=0;
+            for(int j=0;j<384;++j)
+            {
+                a.clear();enabled.processBlock(a,midi);
+                for(int i=0;i<block;++i)
+                    finite=finite&&std::isfinite(a.getSample(0,i));
+                tail=a.getMagnitude(0,0,block);
+            }
+            expect(finite&&tail<1e-8f,"DC tail decays below -160 dBFS after about two seconds");
+            expect(enabled.getTailLengthSeconds()>=2.);
+            enabled.releaseResources();disabled.releaseResources();
         }
         begin ("Active processing allocation tracking");
         if (!synthcat::test::trackingAvailable()) { skip ("Allocation tracker unavailable"); return; }

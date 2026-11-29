@@ -66,15 +66,14 @@ namespace synthcat::dsp
     class SaturationGainCompensation final
     {
     public:
-        void prepare (double rate) noexcept
+        void prepare (double rate, bool enabled = false, double gain = 1.0) noexcept
         {
             length = static_cast<unsigned> (std::ceil (0.05 * compensationRate (rate)));
-            current = target = 1.0; step = 0.0; remaining = 0;
+            current = target = boundedGain (enabled, gain); step = 0.0; remaining = 0;
         }
         void setTarget (bool enabled, double gain) noexcept
         {
-            const double next = enabled && std::isfinite (gain) && gain > 0.0
-                ? std::clamp (gain, minCompensationGain, maxCompensationGain) : 1.0;
+            const double next = boundedGain (enabled, gain);
             if (next == target) return;
             target = next; remaining = length;
             step = (target - current) / length;
@@ -90,6 +89,11 @@ namespace synthcat::dsp
         }
         unsigned rampSamples() const noexcept { return length; }
     private:
+        static double boundedGain (bool enabled, double gain) noexcept
+        {
+            return enabled && std::isfinite (gain) && gain > 0.0
+                ? std::clamp (gain, minCompensationGain, maxCompensationGain) : 1.0;
+        }
         double current = 1.0, target = 1.0, step = 0.0;
         unsigned length = 2400, remaining = 0;
     };

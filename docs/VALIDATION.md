@@ -80,3 +80,5 @@ Phase 5.7 performance: standalone C++17 benchmark and separate Windows/Linux wor
 Phase 5.7 performance #1 completed, 396 cases on each platform. New mirrored polyphase FIR rings and 12 legacy-stream comparisons added; existing checks unchanged. Candidate not yet compiled or timed locally; CI pending.
 
 Performance #2 completed 396 cases per platform. Paired ABBA workflow added to control runner differences, pending execution; full Build #42 still pending at review. Timing is observational; existing numerical tests remain release gates.
+
+Paired performance #1 passed, 3168 case executions; summary in PERFORMANCE.md. Build #42 Debug CRT passed, Release still running at review. New Auto Gain initial-state and DC tail tests added, not run locally; CI pending.

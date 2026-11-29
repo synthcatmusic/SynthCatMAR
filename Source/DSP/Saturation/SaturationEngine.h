@@ -13,7 +13,8 @@ namespace synthcat::dsp
     public:
         static constexpr unsigned latency = 112;
         void prepare (double sampleRate, SaturationFactor factor, SaturationTargets targets = {},
-                      SaturationModel model = SaturationModel::Tube, bool enabled = false) noexcept
+                      SaturationModel model = SaturationModel::Tube, bool enabled = false,
+                      bool compensate = false, double initialGain = 1.0) noexcept
         {
             rate = compensationRate (sampleRate);
             selection = factor == SaturationFactor::x8 ? 2u : factor == SaturationFactor::x4 ? 1u : 0u;
@@ -21,7 +22,7 @@ namespace synthcat::dsp
             factorPhase = FactorPhase::idle;
             factorWet = 1.0; factorRemaining = 0;
             controls.prepare (rate, targets);
-            compensation.prepare (rate);
+            compensation.prepare (rate, compensate, initialGain);
             rampLength = static_cast<unsigned> (std::ceil (.02 * rate));
             modelCurrent.fill (0); modelCurrent[index (model)] = 1;
             modelTarget = modelCurrent; modelStep.fill (0); modelRemaining = 0;

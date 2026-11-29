@@ -38,3 +38,5 @@
 - Baseline #1 confirms high-rate x8 automation is costly on shared runners. Polyphase ring candidate requires regression and repeat benchmark. Warm bypass optimization and simultaneous host/GUI/FFT profiling remain open.
 
 - Separate-run FIR timings are mixed; same-runner ABBA comparison added. Full regression, actual host CPU/drop behavior and wider alias validation remain open. No speedup claim or merge until evidence.
+
+- Paired timing supports retaining FIR optimization (5.41%/18.25% median case-time reduction on Windows/Linux), subject to full regression. High-rate worst cases, one analysis over-budget observation, and actual concurrent host CPU remain caveats. Auto Gain startup correction and tail regression pending CI.

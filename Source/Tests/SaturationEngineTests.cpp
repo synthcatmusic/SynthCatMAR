@@ -46,6 +46,26 @@ namespace
             e.prepare(48000,factor,{},SaturationModel::Tube,true);a.fill(0);a[0]=std::numeric_limits<float>::quiet_NaN();a[1]=std::numeric_limits<float>::infinity();e.process(ptr,1,n);
             finite=true;for(float v:a)finite=finite&&std::isfinite(v);check(finite,"Invalid samples recover");
         }
+        // A restored Auto Gain preset starts at its calibrated coefficient.
+        // Test the entire output, including the first delayed samples.
+        for (auto factor : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})
+        {
+            SaturationEngine e;
+            std::array<float,2048> input {}, dryGain {}, autoGain {};
+            for(unsigned i=0;i<input.size();++i)
+                input[i]=static_cast<float>(.5*std::sin(.13*i));
+            dryGain=input; autoGain=input;
+            const SaturationTargets t {12,1,0,1,0};
+            e.prepare(48000,factor,t,SaturationModel::Tube,true);
+            float* a[]={dryGain.data()}; e.process(a,1,static_cast<unsigned>(dryGain.size()));
+            e.prepare(48000,factor,t,SaturationModel::Tube,true,true,2.);
+            e.setTargets(t,SaturationModel::Tube,true,true,2.);
+            float* b[]={autoGain.data()}; e.process(b,1,static_cast<unsigned>(autoGain.size()));
+            bool exact=true;
+            for(unsigned i=0;i<input.size();++i)
+                exact=exact&&autoGain[i]==2.f*dryGain[i];
+            check(exact,"Prepared Auto Gain applies from the first output sample");
+        }
         // Live factor changes: same request schedule across block partitions,
         // fixed dry alignment, stereo identity and eventual convergence.
         for (auto from : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})

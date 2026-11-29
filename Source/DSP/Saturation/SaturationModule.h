@@ -34,7 +34,11 @@ namespace synthcat::dsp
 
         void reset() noexcept override
         {
-            engine.prepare (rate, selectedFactor(), targets(), selectedModel(), true);
+            const auto p = targets();
+            const auto m = selectedModel();
+            const bool compensate = read (autoGain, 0) >= .5f;
+            engine.prepare (rate, selectedFactor(), p, m, true,
+                            compensate, compensate ? reference.gain (p, m) : 1.0);
             activeFactor.store (engine.activeFactor(), std::memory_order_release);
         }
 
