@@ -9,3 +9,5 @@ Audio callback: no dynamic allocations, locks, waits, file or network I/O; no GU
 Add objective tests and independent references for new DSP. Never weaken a test to pass CI; report omissions and limitations. Separate synthetic fixtures, original external fixtures and host tests. Do not redistribute restricted EBU materials. Do not claim certification or superiority without evidence.
 
 Read docs/ROADMAP.md, docs/DSP_SPECIFICATION.md, docs/UI_DESIGN.md, docs/LOCALIZATION.md, docs/VALIDATION.md and docs/TECHNICAL_DEBT.md. Existing architectural and measurement documents remain authoritative for implemented behavior. Implement one reviewable increment at a time; version only when a phase is ready for validation.
+
+Current milestone: v0.4.0 integration candidate on feature/phase-4. Read docs/ANALYSIS.md and docs/PHASE_4_RELEASE.md before Phase 5. Treat Build #24 as audited baseline, not evidence that a later commit passed. Do not start Phase 5 from an unapproved merge or assign True Peak ceiling guarantees without validation.

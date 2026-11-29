@@ -3,6 +3,26 @@
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`;
 a MINOR bump = one completed development phase of the specification.
 
+## [0.4.0] - Phase 4: spectrum and stereo analysis (integration candidate)
+
+### Added
+- Calibrated one-sided FFT with six sizes and four windows (Hann, Hamming, Blackman-Harris, rectangular), independent PRE/POST stereo and BOTH overlay.
+- Bounded paired SPSC capture, overlapping frame assembly, independent worker, coherent snapshots, gap/drop handling, bin-spacing and NO BIN display.
+- Temporal power averaging, 1/12, 1/6 and 1/3 octave display smoothing; raw peak hold.
+- Stereo correlation, side-energy width and R−L balance, vectorscope with x1–x16 display zoom, automatic zoom and fading trails.
+- Temporary Mid/Side audition with 20 ms transitions, pre-audition measurement taps and host-declared offline guard.
+- State v3 saves analysis preferences and active view, with defaults for v1/v2 and invalid fields. No new automatable parameter IDs; audition and measurements are excluded.
+- Build provenance in editor header; independent DFT and snapshot stress probes and new regressions.
+
+### Fixed and optimized
+- Reject invalid module registrations and capacity overflow in Release as well as Debug.
+- Copy only active FFT bins and scope points; report live capture drops; size-aware stale timeout; guard optional worker startup against allocation/thread-start failure.
+
+### Validation and limitations
+Build #24 ([run 46289622611](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46289622611), commit `62f4b71e2d35a6790aab36e0d83b8d99ce4c4a07`, 2026-11-29) passed Windows x64 Release (104 tests, 4081 checks, 0 failures, 1 allowed external EBU omission) and Debug CRT (104 tests, 4082 checks, 0 failures, 1 allowed external EBU omission). Release allocation tracking is partial (operator new only); Debug uses the CRT allocation hook. The Python archive preparer passed six tests. The official-file Windows job was skipped by design. The owner reported successful FL Studio operation and supplied a screenshot bearing the audited build revision, with live spectrum and zero reported drops. The earlier audition and preference checks were owner-reported on Builds #22 and #23 respectively. This is baseline evidence, not execution of the new version-bump commit.
+
+Independent EBU and DFT results and isolated sanitizer coverage are described in [PHASE_4_AUDIT.md](docs/PHASE_4_AUDIT.md). True-peak edge error, finite gating storage, full-plugin profiling, cross-host testing and dependency review remain open. Version bump CI and owner merge approval are pending. No saturation or limiter introduced.
+
 ## [0.3.0] - Phase 3: loudness, peak and clipping measurement
 
 ### Added
@@ -22,7 +42,7 @@ a MINOR bump = one completed development phase of the specification.
 - Existing tests updated only where the parameter set grew (5 parameters instead of 3, frozen-ID table extended).
 
 ### Known limitations
-See `docs/MEASUREMENT.md` sec. "Limitations": mono/stereo only; official EBU files not yet run; Windows/MSVC validation of 0.3.0 pending; true peak is an estimate with our own filter design; BS.1770-5 compliance is not certified.
+At initial implementation: official EBU and Windows verification were pending. Subsequent hardening and validation are recorded in [Phase 3 follow-up](docs/PHASE_3_EBU_FOLLOWUP.md) and [Phase 4 audit](docs/PHASE_4_AUDIT.md). Mono/stereo only; estimated true peak; no formal BS.1770-5 certification.
 
 ## [0.2.0] - Phase 2: audio routing and parameter architecture
 
