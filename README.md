@@ -64,7 +64,7 @@ cmake --build build --target SynthCatTests
 | 3 | an unallowed skip occurred with `--fail-on-skip` |
 
 Skipped tests are listed explicitly at the end of the output. The first line states the allocation-tracking coverage of the build.
-The regular Windows jobs allow the one missing external EBU fixture by combining both flags. The official EBU job requires the fixture and runs with `--fail-on-skip` alone. See the [EBU preparation commands](docs/MEASUREMENT.md#official-ebu-test-files).
+The regular Windows jobs allow the one missing external EBU fixture by combining both flags. Push and pull request CI also tests the Python archive preparer without downloading audio. The strict official EBU job runs only on explicit `workflow_dispatch` (Run workflow), requires the fixture, and runs with `--fail-on-skip` alone. A skipped external job is not an EBU pass. If the EBU server denies automated access, validate with an authorized local ZIP. See the [EBU preparation commands](docs/MEASUREMENT.md#official-ebu-test-files).
 
 Set `SYNTHCAT_SCREENSHOT_DIR` to save off-screen editor renders as PNG.
 
@@ -87,7 +87,7 @@ Source/GUI/                     theme, meters, loudness panel, components
 Source/Tests/                   runner, policy, allocation tracker, EBU bench, suites, reference data
 tools/reference/                independent reference implementation (Python)
 docs/                           ARCHITECTURE, MEASUREMENT, ALLOCATION_TRACKING, images
-.github/workflows/build.yml     Windows CI: Release VST3, Debug CRT tests, and official EBU v5.0 validation
+.github/workflows/build.yml     Windows CI: Release VST3, Debug CRT tests, EBU preparer; manual original-file validation
 ```
 Empty folders under `Source/DSP` and `Source/GUI` are placeholders for later phases.
 

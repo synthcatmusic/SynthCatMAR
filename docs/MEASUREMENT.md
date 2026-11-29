@@ -71,7 +71,7 @@ Bit-identical results for block sizes 1 ... 10000; reset returns the meter to th
 Mutation check: five deliberate faults (no absolute gate, wrong LRA percentile, wrong RLB frequency, -0.45 dB interpolator gain, doubled clip threshold) made 19 tests fail.
 
 ## Official EBU test files
-CI resolves the v5 ZIP from the EBU publication, verifies the SHA-256 supplied with the independent audit, and stages WAVs in the runner's temporary directory. The workflow uploads the editor screenshots that it produces. The ZIP and WAVs are external fixtures. [EBU loudness test set](https://tech.ebu.ch/publications/ebu_loudness_test_set)
+The manually dispatched EBU job resolves the v5 ZIP from the EBU publication, verifies its pinned SHA-256, and stages WAVs in the runner's temporary directory. Ordinary push/PR CI exercises the archive preparer with synthetic fixtures and uploads editor screenshots independently of corpus availability. The external job is not run automatically and must not be interpreted as a pass. A manually requested EBU validation fails on any download, integrity, corpus or measurement error. GitHub-hosted runners returned HTTP 403 (run 46210694414); no change to the remote server is claimed. Use a legitimately obtained local ZIP if automated access is denied. The ZIP and WAVs are external fixtures, never committed or uploaded as artifacts. [EBU loudness test set](https://tech.ebu.ch/publications/ebu_loudness_test_set)
 
 ```bash
 python3 scripts/prepare_ebu_test_set.py --output build/ebu-test-set

@@ -1,0 +1,7 @@
+# Phase 3 original-corpus follow-up — 016bb05
+
+On 2026-11-29, the reconstructed source tree for commit `016bb052d26f79c92e9002d7a645f47e896f4ec9` (tree `987810560a72e79ed5839c751c5babef28f5a815`) was validated locally with the owner-supplied EBU v5 ZIP. Its SHA-256 matched `9cc500b4df83f7c21855c74dce795ef5209a752bf884253ae57d0ce512efb062`. The unmodified archive preparer staged 70 WAVs; all six preparer unit tests passed.
+
+The standalone C++17 harness built the current loudness and true-peak implementation with GCC 14.2.0 (-O3), using the current EbuCases.h verification functions (JUCE string/assertion helpers adapted to the standard library), and libsndfile float32 decoding via Python soundfile 0.13.1. It evaluated the same 64 original stereo WAVs as the current repository harness, including both audiovisual programmes with 1.5 s leading silence as implemented by Codex. **118 comparisons passed, zero failed.** True peak cases 20–23: -0.130, -0.122, -0.120, -0.122 dBTP. Programme integrated: -22.986 and -22.998 LUFS; LRA: 4.970 and 14.990 LU.
+
+This is a local DSP-core result, not a full JUCE/Windows suite, formal EBU certification, or proof of arbitrary-signal accuracy. Six auxiliary or unsupported files were not evaluated. Residual near-Nyquist underestimation and finite exact-gating storage remain as described in PHASE_3_DSP_HARDENING.md. GitHub-hosted original-file job failed before compilation with HTTP 403; ordinary Windows jobs are separate. No original EBU audio is included in this repository.
