@@ -5,4 +5,4 @@
 - EBU download returns HTTP 403 from hosted runners. Local original-corpus audit passed 118 comparisons on 64 WAVs for the corrected DSP; six files outside that audit scope. Full external Windows validation remains separate.
 - Windows Release allocation tracking is partial; Debug CRT and Linux tracking have different coverage. Tests are evidence only for exercised scenarios.
 - Preserve the Phase 2 documented reorder transition through dry audio and evaluate audibility/latency when real processors are introduced.
-- Phase 4 initial core is not connected to processor or editor. No FFT thread, transport, visualization, smoothing or monitoring implemented yet. Additional tests and profiling required.
+- Phase 4 core, paired capture and fixed 4096-point worker are connected to the processor. Editor not yet connected. Variable FFT size, visualization, stale-data handling, smoothing, monitoring, profiling and full concurrency/host validation remain pending.

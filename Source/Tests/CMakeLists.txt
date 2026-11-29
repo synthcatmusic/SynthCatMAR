@@ -9,6 +9,8 @@ target_sources(SynthCatTests PRIVATE
     Main.cpp
     AnalysisCoreTests.cpp
     AnalysisCaptureTests.cpp
+    AnalysisWorkerTests.cpp
+    AnalysisProcessorTests.cpp
     AllocationTracker.cpp
     RunnerPolicy.cpp
     RunnerPolicyTests.cpp

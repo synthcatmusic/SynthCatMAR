@@ -51,8 +51,15 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
     chain.prepare (sampleRate, channels);
     metering.prepare (sampleRate, channels);
+    analysis.prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
     setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
+}
+
+void SynthCatProcessor::releaseResources()
+{
+    prepared = false;
+    analysis.stop();
 }
 
 void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -73,7 +80,10 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         inPeak = juce::jmax (inPeak, buffer.getMagnitude (ch, 0, totalSamples));
     inputPeak.update (inPeak);
 
+    const auto count = static_cast<std::uint32_t> (totalSamples);
+    analysis.begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples);
+    analysis.finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
 
     // Metering: strictly read-only analysis of what leaves the plugin.
     metering.setOverThresholdDb (meterOverThreshold->load (std::memory_order_relaxed));

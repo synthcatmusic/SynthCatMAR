@@ -2,6 +2,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "DSP/Analysis/AnalysisWorker.h"
 #include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
 #include "DSP/Metering/MeteringEngine.h"
@@ -17,7 +18,7 @@ public:
 
     // AudioProcessor ------------------------------------------------------------
     void prepareToPlay (double sampleRate, int maximumExpectedSamplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override;
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
@@ -57,6 +58,9 @@ public:
         Read-only: it can never modify the audio. */
     synthcat::dsp::MeteringEngine& getMetering() noexcept { return metering; }
 
+    /** Latest analysis frame: single message-thread reader only. */
+    bool readAnalysisSnapshot (synthcat::dsp::AnalysisFrame& frame) noexcept { return analysis.readSnapshot (frame); }
+
 private:
     static BusesProperties makeBuses();
 
@@ -70,6 +74,7 @@ private:
 
     synthcat::dsp::ModuleChain chain;
     synthcat::dsp::MeteringEngine metering;
+    synthcat::dsp::AnalysisWorker analysis;
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)
