@@ -22,3 +22,6 @@ Candidate introduces bounded audio-thread factor transition via aligned dry, 20 
 
 ## Auto Gain candidate
 Build #39 passed; owner reported satisfactory live factor switching in FL Studio. Added optional wet-path reference RMS matching with immutable covariance table, GUI, state and no-editor processor test. Table construction at module instantiation (one-time shared cost); callback only evaluates fixed-size quadratic form, no background worker or blocking. 560 direct-reference comparisons plus invalid input check added; host reference sine, parameter/state and editor tests added. New tests not executed locally, CI pending. No claim of perceived loudness equivalence or output ceiling.
+
+## Performance baseline infrastructure
+Build #40 passed. Owner confirmed Auto Gain interface in FL Studio. Added standalone Windows/Linux Release benchmark of saturation and analysis assembly, including reference lookup, warm bypass, automation and deadline percentiles. See [PERFORMANCE.md](PERFORMANCE.md). No performance numbers until runs complete; no DSP changes.

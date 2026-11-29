@@ -32,3 +32,5 @@
 - Live oversampling candidate uses brief dry detour, not simultaneous wet crossfade; audible transparency during factor change, DC settling, rapid requests, offline behavior and CPU remain to be tested. Reference compensation still not exposed. Historical prepare-only documentation superseded by candidate note in SATURATION_HOST.md.
 
 - Auto Gain candidate supersedes prior unexposed compensation notes: fixed reference RMS lookup, not dynamic programme normalization. Startup table cost, CPU under automation, offline/host testing and actual musical loudness comparison remain pending. Compensation capped +/-12 dB and may increase peaks.
+
+- Performance harness added (PERFORMANCE.md); actual runner measurements and concurrent DAW/GUI/multi-instance measurements remain pending. Warm bypass optimization deferred until evidence and regressions support it.

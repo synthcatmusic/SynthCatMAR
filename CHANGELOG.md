@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.7 (unreleased): reproducible standalone DSP performance benchmark and Windows/Linux CI artifacts; no audio-path changes.
+
 Phase 5.7 (unreleased): optional reference Auto Gain with immutable covariance lookup, persisted parameter, UI and regression tests; CI pending.
 
 Phase 5.7 (unreleased): live oversampling selection with bounded aligned-dry transition; clarified theoretical preview; CI pending.
