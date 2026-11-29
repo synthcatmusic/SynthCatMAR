@@ -9,3 +9,5 @@ Gain controls and level meters at left; loudness or spectrum/stereo panel at rig
 
 ## Phase 5.6 saturation view (candidate)
 The footer SATURATION button opens a third view in the existing right panel; RETURN restores the previously selected loudness/analysis view. It is not persisted as a separate view. All eight saturation controls attach to existing APVTS IDs; reset defaults are read from the parameters. Oversampling is explicitly marked NEXT PREPARE. The transfer and H1-H9 harmonic preview (dBc, 0 to -100 display range, reference sine peak 0.5) is a static target calculation on the message thread, not live metering; it excludes filter/DC/oversampling/transitions and reflects settings even in bypass. Auto gain is not yet exposed. Existing dark/cyan theme and 880x560 minimum preserved. Offscreen render/control checks added; CI and actual visual review pending.
+
+Phase 5.7 audit increment: factor label distinguishes actual prepared factor from next requested setting, via lock-free mailbox; harmonic graph has 0/-50/-100 dBc ticks and transfer scales to its endpoints. No new parameter IDs or live factor switch.

@@ -170,6 +170,8 @@ public:
         expectEquals (proc.apvts.getRawParameterValue (pid::saturationFactor)->load(), 1.f);
         expectEquals (proc.apvts.getRawParameterValue (pid::saturationBypass)->load(), 0.f);
         e->refreshMetersNow();
+        auto* factorStatus = dynamic_cast<juce::Label*> (panel->findChildWithID ("saturation_factor_status"));
+        expect (factorStatus != nullptr && factorStatus->getText().contains ("ACTIVE 2x / NEXT 4x"));
         for (auto size : {juce::Point<int> (880,560), juce::Point<int> (1400,800)})
         {
             e->setSize (size.x,size.y);

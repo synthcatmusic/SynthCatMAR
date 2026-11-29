@@ -46,6 +46,47 @@ namespace
             e.prepare(48000,factor,{},SaturationModel::Tube,true);a.fill(0);a[0]=std::numeric_limits<float>::quiet_NaN();a[1]=std::numeric_limits<float>::infinity();e.process(ptr,1,n);
             finite=true;for(float v:a)finite=finite&&std::isfinite(v);check(finite,"Invalid samples recover");
         }
+        // Regression: large finite dry samples must not cancel the fully wet
+        // signal, nor produce infinities at the float conversion boundary.
+        {
+            SaturationEngine e;
+            std::array<float, 4096> a {};
+            float* p[] = {a.data()};
+            a.fill (std::numeric_limits<float>::max());
+            e.prepare (48000, SaturationFactor::x2, {0,0,0,1,12}, SaturationModel::Tube, true);
+            e.process (p,1,static_cast<unsigned> (a.size()));
+            check (a.back() == std::numeric_limits<float>::max(), "Finite extreme gain saturates at float representable range");
+            a.fill (std::numeric_limits<float>::max());
+            e.prepare (48000, SaturationFactor::x2, {}, SaturationModel::Tube, true);
+            e.process (p,1,static_cast<unsigned> (a.size()));
+            check (std::isfinite (a.back()) && a.back() > 0.0001f && a.back() < 1.f, "Fully wet endpoint preserves small residual for huge dry input");
+        }
+        // Exercise all 72 rate/factor/model combinations with independent
+        // channel state, variable partitions and extreme valid controls.
+        for (double rate : {44100.,48000.,88200.,96000.,176400.,192000.})
+            for (auto factor : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})
+                for (auto model : {SaturationModel::Tube,SaturationModel::Tape,SaturationModel::Transformer,SaturationModel::Clean})
+                {
+                    SaturationEngine e;
+                    std::array<float,2048> input {}, whole {}, split {}, silent {};
+                    for (unsigned i=0;i<input.size();++i)
+                        input[i]=static_cast<float> (.7*std::sin (.31*i)+.2*std::cos (.071*i));
+                    const SaturationTargets targets {24,.63,-.71,.89,12};
+                    whole=input; split=input;
+                    e.prepare(rate,factor,targets,model,true);
+                    float* p[]={whole.data(),silent.data()};
+                    e.process(p,2,static_cast<unsigned>(whole.size()));
+                    e.prepare(rate,factor,targets,model,true);
+                    for(unsigned i=0;i<split.size();i+=17)
+                    {
+                        float* q[]={split.data()+i};
+                        e.process(q,1,std::min(17u,static_cast<unsigned>(split.size())-i));
+                    }
+                    bool finite=true, noLeak=true;
+                    for(unsigned i=0;i<whole.size();++i)
+                    { finite=finite&&std::isfinite(whole[i]); noLeak=noLeak&&silent[i]==0; }
+                    check(finite && noLeak && whole==split,"Rate/factor/model matrix: finite, isolated, partition invariant");
+                }
         for(double rate:{44100.,48000.,88200.,96000.,176400.,192000.})
         {
             SaturationEngine e; e.prepare(rate,SaturationFactor::x2,{},SaturationModel::Tube,true);

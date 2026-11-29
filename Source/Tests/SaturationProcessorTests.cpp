@@ -25,6 +25,9 @@ public:
             p.setRateAndBufferSizeDetails (48000, 256);
             p.prepareToPlay (48000, 256);
             expectEquals (p.getLatencySamples(), delay);
+            expectEquals (static_cast<int> (p.getActiveSaturationFactor().load()), 2 << factor);
+            set (p, id::saturationFactor, static_cast<float> ((factor+1)%3));
+            expectEquals (static_cast<int> (p.getActiveSaturationFactor().load()), 2 << factor);
             expect (p.apvts.getRawParameterValue (id::saturationBypass)->load() >= .5f);
             expect (!p.apvts.getParameter (id::saturationFactor)->isAutomatable());
             juce::AudioBuffer<float> b (2, n);
@@ -45,6 +48,7 @@ public:
             expect (exact, "Global bypass remains aligned");
             expectEquals (p.getLatencySamples(),delay);
             p.releaseResources();
+            expectEquals (static_cast<int> (p.getActiveSaturationFactor().load()), 0);
         }
 
         begin ("State round trip and legacy defaults");

@@ -8,7 +8,7 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 | 2 | Modular DSP routing, gain, bypass, state, latency | Consolidated |
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
-| 5 | Four saturation models and oversampling | 5.6 saturation view implemented; CI pending |
+| 5 | Four saturation models and oversampling | 5.7 audit increment implemented; CI pending |
 | 6 | Lookahead true-peak limiter | Planned |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
@@ -30,5 +30,5 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 3. Drive, mix, character, harmonic intensity and output controls; standalone smoothing and transfer semantics implemented; Build #31 passed. See [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md).
 4. DC management and documented gain compensation; standalone primitives and tests implemented; Build #32 passed. See [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md).
 5. Integrate with stable IDs, bypass, latency and dry/wet alignment; 5.5a composite engine implemented; 5.5b host registration and latency-aware regression updates; Builds #33/#34 passed and owner reported successful FL Studio smoke use. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md). No hidden gain or clipping guarantees.
-6. Saturation view with eight real APVTS controls and static target transfer/harmonic preview implemented; CI and visual/host checks pending.
+6. Saturation view with eight real APVTS controls and static target transfer/harmonic preview implemented; Build #35 passed; owner screenshot confirms panel in FL Studio.
 7. Independent DSP reference, block/rate/allocation tests, listening and host checks; v0.5.0 only after review. True Peak limitations remain a prerequisite for Phase 6 ceiling claims.

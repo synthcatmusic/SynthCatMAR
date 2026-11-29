@@ -11,7 +11,8 @@ namespace synthcat::dsp
     class SaturationModule final : public ProcessingModule
     {
     public:
-        explicit SaturationModule (juce::AudioProcessorValueTreeState& state) noexcept
+        explicit SaturationModule (juce::AudioProcessorValueTreeState& state, std::atomic<unsigned>& active) noexcept
+            : activeFactor (active)
         {
             namespace id = synthcat::params::id;
             drive = state.getRawParameterValue (id::saturationDrive);
@@ -29,6 +30,7 @@ namespace synthcat::dsp
             const auto v = read (factor, 0);
             selected = v >= 1.5f ? SaturationFactor::x8 : v >= .5f ? SaturationFactor::x4 : SaturationFactor::x2;
             reset();
+            activeFactor.store (static_cast<unsigned> (selected), std::memory_order_release);
         }
 
         void reset() noexcept override
@@ -69,6 +71,7 @@ namespace synthcat::dsp
         const std::atomic<float>* output = nullptr;
         const std::atomic<float>* model = nullptr;
         const std::atomic<float>* factor = nullptr;
+        std::atomic<unsigned>& activeFactor;
         SaturationEngine engine;
         SaturationFactor selected = SaturationFactor::x2;
         double rate = 48000;

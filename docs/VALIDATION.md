@@ -63,3 +63,6 @@ Processor regression expectations updated for explicit 112-sample fixed delay, w
 
 ## Phase 5.6 saturation UI candidate
 Builds #29-#34 completed successfully; #34 Windows Release, Debug CRT, Python preparer succeeded, external EBU job skipped. Owner reported FL Studio operation. New editor tests verify control bounds at minimum size, real APVTS changes, rendering at minimum and large size and return to existing views. Screenshots are saved when configured. Tests for this new revision have not been executed locally; CI and host visual review pending.
+
+## Phase 5.7 audit increment
+Build #35 passed. Owner screenshot shows revision 145fd7742ff4 in FL Studio, saturation view displayed with controls and plots. Source review identified requested/active oversampling ambiguity, unlabeled dBc axis, possible transfer plot clipping and extreme-finite cancellation/overflow at composite output. Candidate fixes and 72 rate/factor/model cases plus two extreme-finite regressions, active-factor lifecycle and editor status checks added. Not locally built/run; CI pending. No claim of full audit completion.

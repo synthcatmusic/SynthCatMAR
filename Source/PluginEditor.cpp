@@ -15,7 +15,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),
       analysisPanel (p),
-      saturationPanel (p.apvts),
+      saturationPanel (p.apvts, p.getActiveSaturationFactor()),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);

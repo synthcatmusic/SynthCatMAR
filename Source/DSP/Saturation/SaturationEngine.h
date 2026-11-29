@@ -2,6 +2,7 @@
 #include "SaturationOversampling.h"
 #include "SaturationControls.h"
 #include "SaturationCompensation.h"
+#include <limits>
 
 namespace synthcat::dsp
 {
@@ -84,7 +85,15 @@ namespace synthcat::dsp
                     const double filtered = os.processShapedSample (x, shape);
                     const double wet = ch.dc.process (ch.pad.push (filtered, latency-os.latencySamples()));
                     const double mixed = controlledMix (dry, gain*wet, p);
-                    audio[c][i] = active == 0 ? dry : static_cast<float> (dry + active*(mixed-dry));
+                    // Endpoints are explicit: subtracting a huge dry value from a
+                    // small wet value can erase the latter even in double precision.
+                    if (active == 0) audio[c][i] = dry;
+                    else
+                    {
+                        const double result = active == 1 ? mixed : (1-active)*dry + active*mixed;
+                        constexpr double limit = static_cast<double> (std::numeric_limits<float>::max());
+                        audio[c][i] = static_cast<float> (std::clamp (result, -limit, limit));
+                    }
                 }
             }
         }

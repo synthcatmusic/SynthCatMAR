@@ -30,12 +30,14 @@ namespace synthcat::gui
         }
     }
 
-    SaturationPanel::SaturationPanel (State& s) : state (s)
+    SaturationPanel::SaturationPanel (State& s, const std::atomic<unsigned>& active)
+        : state (s), activeFactor (active)
     {
         setComponentID ("saturation_panel");
         setupLabel (title, "HARMONIC SATURATION", true);
         setupLabel (modelLabel, "MODEL");
-        setupLabel (factorLabel, "OVERSAMPLING (NEXT PREPARE)");
+        setupLabel (factorLabel, "OVERSAMPLING");
+        factorLabel.setComponentID ("saturation_factor_status");
         setupLabel (note, "Reference preview only - not live audio. DC filter and oversampling omitted.");
         bypass.setComponentID (pid::saturationBypass);
         bypass.setTooltip ("When enabled, bypasses saturation with a latency-aligned transition.");
@@ -112,6 +114,16 @@ namespace synthcat::gui
         std::array<float, 8> values { read (pid::saturationDrive, 0), read (pid::saturationMix, 100),
             read (pid::saturationCharacter, 0), read (pid::saturationIntensity, 100), read (pid::saturationOutput, 0),
             read (pid::saturationModel, 0), read (pid::saturationBypass, 1), read (pid::globalBypass, 0) };
+        const auto active = activeFactor.load (std::memory_order_acquire);
+        const auto requested = factor.getSelectedId() == 3 ? 8u : factor.getSelectedId() == 2 ? 4u : 2u;
+        juce::String status = "OS / ";
+        if (active == 0) status += "NOT PREPARED";
+        else
+        {
+            status += "ACTIVE " + juce::String (static_cast<int> (active)) + "x";
+            if (active != requested) status += " / NEXT " + juce::String (static_cast<int> (requested)) + "x";
+        }
+        factorLabel.setText (status, juce::dontSendNotification);
         if (hasPreview && values == last) return;
         last = values; hasPreview = true;
         synthcat::dsp::SaturationControls controls;
@@ -163,7 +175,8 @@ namespace synthcat::gui
         auto r = right.toFloat().reduced (5, 6);
         if (l.getHeight() < 10 || r.getHeight() < 10) return;
         g.setColour (t::background); g.fillRoundedRectangle (l, 4); g.fillRoundedRectangle (r, 4);
-        const double scale = std::max (1.0, frame.output);
+        // Include both endpoints of the monotonic static transfer, avoiding Tube clipping in the plot.
+        const double scale = std::max ({1.0, std::abs (preview (-1)), std::abs (preview (1))});
         const auto xcoord = [&](double x){return l.getCentreX()+static_cast<float> (x*l.getWidth()/2);};
         const auto ycoord = [&](double y){return l.getCentreY()-static_cast<float> (y/scale*l.getHeight()/2);};
         g.setColour (t::panelEdge); g.drawHorizontalLine (juce::roundToInt (l.getCentreY()), l.getX(), l.getRight());
@@ -181,13 +194,21 @@ namespace synthcat::gui
             }
             g.setColour (t::cyan); g.strokePath (line, juce::PathStrokeType (2));
         }
-        const float barWidth = r.getWidth()/9;
-        auto bars = r.withTrimmedBottom (16);
-        g.setColour (t::textDim);
-        g.drawHorizontalLine (juce::roundToInt (bars.getCentreY()), bars.getX(), bars.getRight());
+        // Explicit dBc ticks. H1 is the reference, not a measured input level.
+        auto bars = r.withTrimmedLeft (29).withTrimmedTop (5).withTrimmedBottom (16);
+        const float barWidth = bars.getWidth()/9;
+        for (int db : {0, -50, -100})
+        {
+            const float y = bars.getY() - static_cast<float> (db)*bars.getHeight()/100;
+            g.setColour (t::panelEdge);
+            g.drawHorizontalLine (juce::roundToInt (y), bars.getX(), bars.getRight());
+            g.setColour (t::textDim);
+            g.drawFittedText (juce::String (db), juce::Rectangle<float> (r.getX(), y-6, 27, 12).toNearestInt(),
+                              juce::Justification::centredRight, 1);
+        }
         for (std::size_t i = 0; i < harmonics.size(); ++i)
         {
-            const float x = r.getX()+barWidth*static_cast<float> (i);
+            const float x = bars.getX()+barWidth*static_cast<float> (i);
             const float h = bars.getHeight()*static_cast<float> ((100+harmonics[i])/100);
             g.setColour (i == 0 ? t::textDim : t::cyan);
             g.fillRect (x+2, bars.getBottom()-h, juce::jmax (1.0f, barWidth-4), h);

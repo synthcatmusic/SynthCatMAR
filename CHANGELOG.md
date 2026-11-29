@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.7 audit increment (unreleased): active/requested oversampling status, graph scales, extreme finite composite output guard, expanded regression matrix; CI pending.
+
 Phase 5.6 (unreleased candidate): saturation view with APVTS-bound controls and static transfer/harmonic preview; CI pending.
 
 Phase 5.5b (unreleased candidate): register saturation in the processor, add stable host parameters and latency-aware regression tests; CI pending.

@@ -24,3 +24,5 @@
 - Phase 5.5b host candidate uses fixed 112-sample latency even when bypassed. Oversampling is selected at prepare, not live; host UI may show requested rather than active factor until prepare. Reference compensation intentionally remains unexposed; no off-thread publication policy yet. Independent APVTS reads are block-boundary targets, not atomic multi-parameter transactions or sample-accurate automation. Full regression/host/tail/CPU tests pending.
 
 - Phase 5.6 preview is a static reference calculation, not actual output harmonics. UI render/control CI and manual accessibility/host review pending. Live factor switching, actual-factor display, reference gain scheduling/publication, full CPU and tail validation remain open.
+
+- Phase 5.7 audit increment addresses active/requested factor display, harmonic axes and extreme composite output conversion. Live factor switching, reference compensation scheduling, full CPU and tail/host validation remain outstanding. Extreme float-range clamp is numerical protection only, not a mastering limiter; upstream/downstream gain stages may still overflow extreme signals.

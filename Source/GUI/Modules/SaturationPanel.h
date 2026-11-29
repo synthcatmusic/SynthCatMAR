@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../../DSP/Saturation/SaturationControls.h"
 #include <array>
+#include <atomic>
 #include <memory>
 
 namespace synthcat::gui
@@ -10,7 +11,7 @@ namespace synthcat::gui
     class SaturationPanel final : public juce::Component
     {
     public:
-        explicit SaturationPanel (juce::AudioProcessorValueTreeState&);
+        explicit SaturationPanel (juce::AudioProcessorValueTreeState&, const std::atomic<unsigned>&);
         void resized() override;
         void paint (juce::Graphics&) override;
         void refreshNow();
@@ -19,6 +20,7 @@ namespace synthcat::gui
         using State = juce::AudioProcessorValueTreeState;
         static constexpr std::size_t count = 5;
         State& state;
+        const std::atomic<unsigned>& activeFactor;
         juce::ToggleButton bypass { "BYPASS" };
         juce::ComboBox model, factor;
         std::array<juce::Slider, count> knobs;

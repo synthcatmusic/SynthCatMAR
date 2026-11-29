@@ -32,7 +32,7 @@ SynthCatProcessor::SynthCatProcessor()
     // Saturation is warm-bypassed by default; all paths retain its fixed latency.
     chain.addModule ({ "input_gain",  "Input Gain",  Anchor::First, false }, std::make_unique<GainModule> (inputGainDb));
     chain.addModule ({ "saturation", "Saturation", Anchor::None, true },
-                     std::make_unique<synthcat::dsp::SaturationModule> (apvts));
+                     std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
     chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
@@ -64,6 +64,7 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
 
 void SynthCatProcessor::releaseResources()
 {
+    activeSaturationFactor.store (0, std::memory_order_release);
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);
     monitor.reset();
