@@ -129,9 +129,30 @@ juce::AudioProcessorEditor* SynthCatProcessor::createEditor()
     return new SynthCatEditor (*this);
 }
 
+synthcat::state::AnalysisSettings SynthCatProcessor::getAnalysisSettings() const noexcept
+{
+    synthcat::state::AnalysisSettings a;
+    const auto config = analysisConfiguration();
+    a.fftSize = static_cast<int> (config & 0xffffu);
+    a.window = static_cast<int> (synthcat::dsp::AnalysisWorker::windowFromConfig (config));
+    a.smooth = (config & synthcat::dsp::AnalysisWorker::smoothBit) != 0;
+    a.display = getDisplayPreferences();
+    a.analysisVisible = getAnalysisVisible();
+    return a;
+}
+
+void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings settings) noexcept
+{
+    const auto a = settings.sanitised();
+    requestAnalysisConfiguration (static_cast<std::uint32_t> (a.fftSize), a.smooth,
+                                  static_cast<synthcat::dsp::AnalysisWindow> (a.window));
+    setDisplayPreferences (a.display);
+    setAnalysisVisible (a.analysisVisible);
+}
+
 void SynthCatProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = synthcat::state::serialise (apvts.copyState(), chain.getRequestedOrder()))
+    if (auto xml = synthcat::state::serialise (apvts.copyState(), chain.getRequestedOrder(), getAnalysisSettings()))
         copyXmlToBinary (*xml, destData);
 }
 
@@ -146,6 +167,8 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     setMonitorMode (MonitorMode::Stereo);
+    setAnalysisSettings (parsed->analysis);
+    resetAnalysisPeaks();
     apvts.replaceState (parsed->parameters);
 
     // Parameters that the saved state does not contain (state written by an older version, e.g. the metering

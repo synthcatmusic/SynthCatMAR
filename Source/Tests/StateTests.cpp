@@ -59,6 +59,7 @@ public:
         testFrozenParameterIds();
         testVersion1StateLoads();
         testVersion2RoundTrip();
+        testAnalysisSettings();
         testNewerVersionLoadsBestEffort();
         testInvalidOrderIsRepaired();
         testOrderRestoredWhilePlaying();
@@ -97,7 +98,7 @@ private:
             expectEquals (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->getVersionHint(), e.versionHint, juce::String (e.id) + " version hint");
         }
         expect (rig.proc.getBypassParameter() == apvts.getParameter (pid::globalBypass), "host bypass parameter");
-        expectEquals (synthcat::state::kCurrentVersion, 2);
+        expectEquals (synthcat::state::kCurrentVersion, 3);
     }
 
     void testVersion1StateLoads()
@@ -134,7 +135,7 @@ private:
 
     void testVersion2RoundTrip()
     {
-        begin ("Version 2 state round-trips parameters and module order");
+        begin ("Current state round-trips parameters and module order");
         StateRig a;
         a.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (a.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (-4.5f));
         expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "output_gain" }));
@@ -143,7 +144,7 @@ private:
         expect (xml != nullptr);
         if (xml == nullptr) return;
 
-        expectEquals (xml->getIntAttribute ("stateVersion"), 2);
+        expectEquals (xml->getIntAttribute ("stateVersion"), 3);
         auto* chain = xml->getChildByName ("CHAIN");
         expect (chain != nullptr, "CHAIN node missing");
         if (chain != nullptr)
@@ -156,6 +157,61 @@ private:
         expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "output_gain" });
         expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "output_gain" },
                 "restore before prepare must adopt the order without a transition");
+    }
+
+    void testAnalysisSettings()
+    {
+        begin ("Analysis preferences round-trip and legacy/corrupt state defaults");
+        StateRig rig (false);
+        synthcat::state::AnalysisSettings settings;
+        settings.fftSize = 16384; settings.window = 2; settings.smooth = true;
+        settings.analysisVisible = true;
+        settings.display.source = 2; settings.display.octave = 12; settings.display.zoom = 5;
+        settings.display.hold = true; settings.display.trails = false; settings.display.scope = true;
+        rig.proc.setAnalysisSettings (settings);
+        rig.proc.setMonitorMode (SynthCatProcessor::MonitorMode::Side);
+        auto xml = rig.save();
+        expect (xml != nullptr);
+        if (xml == nullptr) return;
+        auto* node = xml->getChildByName ("ANALYSIS");
+        expect (node != nullptr);
+        if (node == nullptr) return;
+        expect (!node->hasAttribute ("monitor") && !node->hasAttribute ("monitorMode"));
+        rig.proc.setAnalysisSettings ({});
+        rig.load (*xml);
+        auto actual = rig.proc.getAnalysisSettings();
+        expectEquals (actual.fftSize, 16384);
+        expectEquals (actual.window, 2);
+        expect (actual.smooth && actual.analysisVisible);
+        expect (actual.display.pack() == settings.display.pack());
+        expect (rig.proc.getMonitorMode() == SynthCatProcessor::MonitorMode::Stereo);
+        auto parsed = synthcat::state::parse (*xml, "SYNTHCAT_STATE");
+        expect (parsed.has_value() && !parsed->parameters.getChildWithName ("ANALYSIS").isValid());
+
+        // Actual old v2 shape: no ANALYSIS node. Existing live preferences must reset.
+        auto old = parseXml ("<SYNTHCAT_STATE stateVersion=\"2\"><CHAIN order=\"input_gain,x,y,output_gain\"/></SYNTHCAT_STATE>");
+        rig.load (*old);
+        actual = rig.proc.getAnalysisSettings();
+        expectEquals (actual.fftSize, 4096);
+        expectEquals (actual.window, 0);
+        expect (!actual.smooth && !actual.analysisVisible && actual.display.pack() == synthcat::state::DisplayPreferences{}.pack());
+
+        node->setAttribute ("fftSize", "3000");
+        node->setAttribute ("window", "99");
+        node->setAttribute ("smooth", "garbage");
+        node->setAttribute ("trails", "2");
+        node->setAttribute ("source", "3");
+        node->setAttribute ("scope", "1");
+        node->setAttribute ("octave", "999");
+        node->setAttribute ("zoom", "0");
+        rig.load (*xml);
+        actual = rig.proc.getAnalysisSettings();
+        expectEquals (actual.fftSize, 4096);
+        expectEquals (actual.window, 0);
+        expect (!actual.smooth && actual.display.trails && actual.display.scope);
+        expectEquals (actual.display.source, 1);
+        expectEquals (actual.display.octave, 1);
+        expectEquals (actual.display.zoom, 1);
     }
 
     void testNewerVersionLoadsBestEffort()

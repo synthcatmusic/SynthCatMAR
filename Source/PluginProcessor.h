@@ -9,6 +9,7 @@
 #include "DSP/LockFree.h"
 #include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
+#include "State/AnalysisPreferences.h"
 
 class SynthCatProcessor final : public juce::AudioProcessor
 {
@@ -65,6 +66,14 @@ public:
     bool requestAnalysisConfiguration (std::uint32_t size, bool smooth, synthcat::dsp::AnalysisWindow window = synthcat::dsp::AnalysisWindow::Hann) noexcept { return analysis->requestConfiguration (size, smooth, window); }
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
+    synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
+    { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
+    void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept
+    { displayPreferences.store (p.pack(), std::memory_order_release); }
+    bool getAnalysisVisible() const noexcept { return analysisVisible.load (std::memory_order_acquire); }
+    void setAnalysisVisible (bool visible) noexcept { analysisVisible.store (visible, std::memory_order_release); }
+    synthcat::state::AnalysisSettings getAnalysisSettings() const noexcept;
+    void setAnalysisSettings (synthcat::state::AnalysisSettings settings) noexcept;
 
     // Temporary audition, deliberately not a parameter or part of saved state.
     using MonitorMode = synthcat::dsp::MonitorMode;
@@ -92,6 +101,8 @@ private:
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
     // Ownership is established once in construction and never changes during processing.
     std::unique_ptr<synthcat::dsp::AnalysisWorker> analysis = std::make_unique<synthcat::dsp::AnalysisWorker>();
+    std::atomic<std::uint32_t> displayPreferences { synthcat::state::DisplayPreferences{}.pack() };
+    std::atomic<bool> analysisVisible { false };
     synthcat::dsp::MonitorMatrix monitor;
     std::atomic<MonitorMode> monitorRequested { MonitorMode::Stereo };
     std::atomic<bool> monitorActive { false };

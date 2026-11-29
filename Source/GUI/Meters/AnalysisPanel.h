@@ -22,6 +22,9 @@ namespace synthcat::gui
 
     private:
         void timerCallback() override;
+        void applyStereoVisible (bool visible);
+        void syncPreferences();
+        void saveDisplayPreferences();
         void drawScope (juce::Graphics&, juce::Rectangle<float>, bool live, bool pre);
         SynthCatProcessor& processor;
         std::unique_ptr<synthcat::dsp::AnalysisFrame> frameStorage = std::make_unique<synthcat::dsp::AnalysisFrame>();

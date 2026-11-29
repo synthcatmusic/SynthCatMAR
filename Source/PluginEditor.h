@@ -27,6 +27,7 @@ public:
 private:
     struct Layout { juce::Rectangle<int> header, left, right, footer; };
     Layout computeLayout() const;
+    void applyAnalysisVisible (bool visible);
     void timerCallback() override;
 
     SynthCatProcessor& processor;

@@ -17,6 +17,7 @@ namespace synthcat::gui
         source.setTooltip ("PRE or POST; BOTH overlays spectra, stereo values remain POST. No audio changes.");
         source.onChange = [this]
         {
+            saveDisplayPreferences();
             history->clear();
             if (scopeButton.getToggleState() && hasLiveFrame())
                 history->push (source.getSelectedId() == 2 ? frame.preScope : frame.postScope, lastFrameMs);
@@ -48,7 +49,7 @@ namespace synthcat::gui
         fftSize.onChange = configure;
         window.onChange = configure;
         smooth.onClick = configure;
-        hold.onClick = [this] { repaint(); };
+        hold.onClick = [this] { saveDisplayPreferences(); repaint(); };
         reset.onClick = [this] { processor.resetAnalysisPeaks(); };
         octave.addItem ("Oct: Off", 1);
         octave.addItem ("Oct: 1/12", 12);
@@ -56,7 +57,7 @@ namespace synthcat::gui
         octave.addItem ("Oct: 1/3", 3);
         octave.setSelectedId (1, juce::dontSendNotification);
         octave.setTooltip ("Display-only fractional-octave mean of bin powers. Peak hold remains raw.");
-        octave.onChange = [this] { repaint(); };
+        octave.onChange = [this] { saveDisplayPreferences(); repaint(); };
         scopeButton.setClickingTogglesState (true);
         scopeButton.setTooltip ("Switch between spectrum and Mid/Side vectorscope.");
         scopeButton.onClick = [this] { setStereoVisible (scopeButton.getToggleState()); };
@@ -70,17 +71,18 @@ namespace synthcat::gui
         sensitivity.addItem ("Zoom: x16", 6);
         sensitivity.setSelectedId (1, juce::dontSendNotification);
         sensitivity.setTooltip ("Display gain only; Auto uses recent M/S peak, bounded from x1 to x16.");
-        sensitivity.onChange = [this] { repaint(); };
+        sensitivity.onChange = [this] { saveDisplayPreferences(); repaint(); };
         trails.setClickingTogglesState (true);
         trails.setToggleState (true, juce::dontSendNotification);
         trails.setTooltip ("Fade previous scope snapshots; does not change the audio.");
-        trails.onClick = [this] { repaint(); };
+        trails.onClick = [this] { saveDisplayPreferences(); repaint(); };
         addChildComponent (sensitivity);
         addChildComponent (trails);
         for (juce::Component* c : { static_cast<juce::Component*> (&source), static_cast<juce::Component*> (&fftSize),
                                   static_cast<juce::Component*> (&smooth), static_cast<juce::Component*> (&hold),
                                   static_cast<juce::Component*> (&reset) })
             addAndMakeVisible (c);
+        syncPreferences();
         startTimerHz (25);
     }
 
@@ -116,7 +118,43 @@ namespace synthcat::gui
         }
     }
 
+    void AnalysisPanel::saveDisplayPreferences()
+    {
+        synthcat::state::DisplayPreferences p;
+        p.source = source.getSelectedId(); p.octave = octave.getSelectedId();
+        p.zoom = sensitivity.getSelectedId(); p.hold = hold.getToggleState();
+        p.trails = trails.getToggleState(); p.scope = scopeButton.getToggleState();
+        processor.setDisplayPreferences (p);
+    }
+
+    void AnalysisPanel::syncPreferences()
+    {
+        const auto a = processor.getAnalysisSettings();
+        const auto p = a.display;
+        fftSize.setSelectedId (a.fftSize, juce::dontSendNotification);
+        window.setSelectedId (1+a.window, juce::dontSendNotification);
+        smooth.setToggleState (a.smooth, juce::dontSendNotification);
+        const bool changedSource = source.getSelectedId() != p.source;
+        if (changedSource) history->clear();
+        // Re-enable BOTH before restoring a spectrum preference from a scope view.
+        if (scopeButton.getToggleState() && !p.scope) applyStereoVisible (false);
+        source.setSelectedId (p.source, juce::dontSendNotification);
+        octave.setSelectedId (p.octave, juce::dontSendNotification);
+        sensitivity.setSelectedId (p.zoom, juce::dontSendNotification);
+        hold.setToggleState (p.hold, juce::dontSendNotification);
+        trails.setToggleState (p.trails, juce::dontSendNotification);
+        if (scopeButton.getToggleState() != p.scope) applyStereoVisible (p.scope);
+        else if (p.scope && changedSource && hasLiveFrame())
+            history->push (p.source == 2 ? frame.preScope : frame.postScope, lastFrameMs);
+    }
+
     void AnalysisPanel::setStereoVisible (bool visible)
+    {
+        applyStereoVisible (visible);
+        saveDisplayPreferences();
+    }
+
+    void AnalysisPanel::applyStereoVisible (bool visible)
     {
         scopeButton.setToggleState (visible, juce::dontSendNotification);
         scopeButton.setButtonText (visible ? "SPECTRUM" : "STEREO");
@@ -235,6 +273,7 @@ namespace synthcat::gui
 
     void AnalysisPanel::refreshNow()
     {
+        syncPreferences();
         const auto oldEnd = frame.endPosition;
         const auto oldDrops = frame.dropped;
         const auto oldLength = frame.length;

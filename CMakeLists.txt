@@ -80,6 +80,20 @@ set(SYNTHCAT_SOURCES
 target_sources(SynthCatMasteringToolkit PRIVATE ${SYNTHCAT_SOURCES})
 target_include_directories(SynthCatMasteringToolkit PUBLIC Source)
 
+# Embed the checked-out Git revision, or explicitly mark unversioned source archives.
+find_package(Git QUIET)
+set(SYNTHCAT_BUILD_REVISION "unknown")
+if(Git_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        RESULT_VARIABLE revision_result OUTPUT_VARIABLE revision_text
+        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(revision_result EQUAL 0 AND revision_text MATCHES "^[0-9a-f]+$")
+        set(SYNTHCAT_BUILD_REVISION "${revision_text}")
+    endif()
+endif()
+target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}")
+
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

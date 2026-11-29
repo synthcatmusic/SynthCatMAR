@@ -57,6 +57,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     setResizable (true, true);
     setSize (1000, 580);
 
+    applyAnalysisVisible (processor.getAnalysisVisible());
     timerCallback();
     startTimerHz (4);
 }
@@ -70,6 +71,12 @@ SynthCatEditor::~SynthCatEditor()
 
 void SynthCatEditor::setAnalysisVisible (bool visible)
 {
+    processor.setAnalysisVisible (visible);
+    applyAnalysisVisible (visible);
+}
+
+void SynthCatEditor::applyAnalysisVisible (bool visible)
+{
     loudnessPanel.setVisible (!visible);
     analysisPanel.setVisible (visible);
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
@@ -78,6 +85,8 @@ void SynthCatEditor::setAnalysisVisible (bool visible)
 
 void SynthCatEditor::timerCallback()
 {
+    if (analysisPanel.isVisible() != processor.getAnalysisVisible())
+        applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
@@ -124,6 +133,13 @@ void SynthCatEditor::paint (juce::Graphics& g)
     g.setFont (juce::Font (juce::FontOptions (juce::jlimit (11.0f, 18.0f, l.header.getHeight() * 0.28f))));
     g.drawText ("MASTERING TOOLKIT", logoArea.getRight() + 12, l.header.getY(), 260, l.header.getHeight(),
                 juce::Justification::centredLeft);
+
+    // Build provenance is derived at configure time, not hardcoded to a past commit.
+    auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (120).reduced (8, 0);
+    g.setColour (t::textDim);
+    g.setFont (juce::Font (juce::FontOptions (11.0f)));
+    g.drawFittedText (juce::String ("v") + JucePlugin_VersionString + " / " + SYNTHCAT_BUILD_REVISION,
+                      buildArea, juce::Justification::centredRight, 1, 0.7f);
 
     // panel behind the gain controls and level meters
     g.setColour (t::panel);
