@@ -70,3 +70,5 @@ Build #35 passed. Owner screenshot shows revision 145fd7742ff4 in FL Studio, sat
 Phase 5.7 GUI responsiveness increment: added deterministic preview timer start/stop/interval checks to editor regression. No local JUCE build or measured host frame time; CI pending. DFT basis uses the same reference sample phases and summation order as prior code.
 
 Phase 5.7 spectrum responsiveness candidate: adaptive overlap, unchanged FFT sizes and calibration, actual-hop smoothing coefficient. Added cadence/calibration checks for all sizes and analytical large-window DC step averaging; not executed locally, CI pending.
+
+Phase 5.7 live oversampling candidate adds 31 standalone transition checks and extends host/allocation tests. Existing Builds #36–#38 passed before this commit; new tests not executed locally. CI pending.

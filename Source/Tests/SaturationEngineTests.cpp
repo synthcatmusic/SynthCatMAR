@@ -46,6 +46,54 @@ namespace
             e.prepare(48000,factor,{},SaturationModel::Tube,true);a.fill(0);a[0]=std::numeric_limits<float>::quiet_NaN();a[1]=std::numeric_limits<float>::infinity();e.process(ptr,1,n);
             finite=true;for(float v:a)finite=finite&&std::isfinite(v);check(finite,"Invalid samples recover");
         }
+        // Live factor changes: same request schedule across block partitions,
+        // fixed dry alignment, stereo identity and eventual convergence.
+        for (auto from : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})
+            for (auto to : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})
+            {
+                if (from == to) continue;
+                constexpr unsigned length = 8192, change = 1024;
+                SaturationEngine e;
+                std::array<float,length> x {}, a {}, b {}, stereo {};
+                for(unsigned i=0;i<length;++i) x[i]=static_cast<float>(.4*std::sin(.037*i));
+                a=x; stereo=x;
+                e.prepare(48000,from,{},SaturationModel::Tube,true);
+                float* p[]={a.data(),stereo.data()};
+                e.process(p,2,change);
+                e.requestFactor(to);
+                float* q[]={a.data()+change,stereo.data()+change};
+                e.process(q,2,length-change);
+                check(e.activeFactor()==static_cast<unsigned>(to) && !e.factorTransitioning(),"Live factor settles");
+                check(a==stereo,"Live factor stereo symmetry");
+                b=x; e.prepare(48000,from,{},SaturationModel::Tube,true);
+                float* r[]={b.data()};e.process(r,1,change);
+                for(unsigned i=change;i<length;i+=19)
+                {
+                    e.requestFactor(to);
+                    float* s[]={b.data()+i};e.process(s,1,std::min(19u,length-i));
+                }
+                check(a==b,"Live factor partition invariance");
+                bool finite=true; float maxStep=0;
+                for(unsigned i=1;i<length;++i)
+                {
+                    finite=finite&&std::isfinite(a[i]);
+                    maxStep=std::max(maxStep,std::abs(a[i]-a[i-1]));
+                }
+                check(finite && maxStep<.05f,"Live factor bounded step for reference sine");
+                a=x;e.prepare(48000,from,{0,0,0,1,0},SaturationModel::Tube,true);
+                e.process(p,1,change);e.requestFactor(to);e.process(q,1,length-change);
+                bool exact=true;
+                for(unsigned i=0;i<length;++i)exact=exact&&a[i]==(i<e.latency?0:x[i-e.latency]);
+                check(exact,"Live factor preserves exact aligned dry with zero mix");
+            }
+        {
+            SaturationEngine e;
+            e.prepare(48000,SaturationFactor::x2,{},SaturationModel::Tube,true);
+            std::array<float,4096> a {};float* p[]={a.data()};
+            e.requestFactor(SaturationFactor::x8);e.process(p,1,1000);
+            e.requestFactor(SaturationFactor::x4);e.process(p,1,4096);e.process(p,1,4096);
+            check(e.activeFactor()==4 && !e.factorTransitioning(),"Newest factor request eventually wins");
+        }
         // Regression: large finite dry samples must not cancel the fully wet
         // signal, nor produce infinities at the float conversion boundary.
         {
@@ -114,7 +162,7 @@ public:
         using namespace synthcat::dsp;
         SaturationEngine e;e.prepare(48000,SaturationFactor::x8,{},SaturationModel::Tube,true);
         std::array<float,512> a {};a.fill(.5f);float* p[]={a.data()};
-        synthcat::test::ScopedAllocationCounter counter;e.setTargets({12,.5,.5,.5,-6},SaturationModel::Clean,true);e.process(p,1,512);const auto allocations=counter.finish();expect(allocations==0,"No tracked allocations in composite engine");
+        synthcat::test::ScopedAllocationCounter counter;e.setTargets({12,.5,.5,.5,-6},SaturationModel::Clean,true);e.requestFactor(SaturationFactor::x2);for(int i=0;i<6;++i)e.process(p,1,512);const auto allocations=counter.finish();expect(allocations==0,"No tracked allocations in composite engine");
     }
 };
 static SaturationEngineTests saturationEngineTests;

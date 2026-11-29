@@ -99,7 +99,7 @@ private:
     std::atomic<float>*        meterAutoReset     = nullptr;
     bool                       wasPlaying = false;
 
-    // Zero means no prepared stream. Module writes only on prepare.
+    // Zero means no prepared stream. Module publishes the selected DSP factor.
     std::atomic<unsigned> activeSaturationFactor { 0 };
     static_assert (std::atomic<unsigned>::is_always_lock_free, "Factor mailbox must be lock-free");
     synthcat::dsp::ModuleChain chain;

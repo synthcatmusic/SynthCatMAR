@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.7 (unreleased): live oversampling selection with bounded aligned-dry transition; clarified theoretical preview; CI pending.
+
 Phase 5.7 (unreleased): 75% overlap for large FFT windows, actual-hop smoothing and cadence tests; no audio-path latency change.
 
 Phase 5.7 (unreleased): improve saturation preview responsiveness with dedicated 60 Hz GUI timer, cached DFT basis and transfer points; no audio processing change.

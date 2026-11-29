@@ -28,3 +28,5 @@
 - Phase 5.7 audit increment addresses active/requested factor display, harmonic axes and extreme composite output conversion. Live factor switching, reference compensation scheduling, full CPU and tail/host validation remain outstanding. Extreme float-range clamp is numerical protection only, not a mastering limiter; upstream/downstream gain stages may still overflow extreme signals.
 
 - Adaptive large-window overlap doubles nominal analysis publications and may increase worker CPU/drop risk; profile PRE/POST, all rates, x8 saturation and multiple instances before further increases. No measured improvement yet. Large FFT retains intrinsic window duration.
+
+- Live oversampling candidate uses brief dry detour, not simultaneous wet crossfade; audible transparency during factor change, DC settling, rapid requests, offline behavior and CPU remain to be tested. Reference compensation still not exposed. Historical prepare-only documentation superseded by candidate note in SATURATION_HOST.md.

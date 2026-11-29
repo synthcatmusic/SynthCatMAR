@@ -27,15 +27,13 @@ namespace synthcat::dsp
         void prepare (double sampleRate, int, int) override
         {
             rate = sampleRate;
-            const auto v = read (factor, 0);
-            selected = v >= 1.5f ? SaturationFactor::x8 : v >= .5f ? SaturationFactor::x4 : SaturationFactor::x2;
             reset();
-            activeFactor.store (static_cast<unsigned> (selected), std::memory_order_release);
         }
 
         void reset() noexcept override
         {
-            engine.prepare (rate, selected, targets(), selectedModel(), true);
+            engine.prepare (rate, selectedFactor(), targets(), selectedModel(), true);
+            activeFactor.store (engine.activeFactor(), std::memory_order_release);
         }
 
         int getLatencySamples() const noexcept override { return static_cast<int> (SaturationEngine::latency); }
@@ -44,7 +42,9 @@ namespace synthcat::dsp
         {
             if (numChannels <= 0 || numChannels > 2 || numSamples <= 0) return;
             engine.setTargets (targets(), selectedModel(), true);
+            engine.requestFactor (selectedFactor());
             engine.process (channels, static_cast<unsigned> (numChannels), static_cast<unsigned> (numSamples));
+            activeFactor.store (engine.activeFactor(), std::memory_order_release);
         }
 
     private:
@@ -57,6 +57,11 @@ namespace synthcat::dsp
         {
             return {read (drive, 0), read (mix, 100)/100.0, read (character, 0)/100.0,
                     read (intensity, 100)/100.0, read (output, 0)};
+        }
+        SaturationFactor selectedFactor() const noexcept
+        {
+            const auto v = read (factor, 0);
+            return v >= 1.5f ? SaturationFactor::x8 : v >= .5f ? SaturationFactor::x4 : SaturationFactor::x2;
         }
         SaturationModel selectedModel() const noexcept
         {
@@ -73,7 +78,6 @@ namespace synthcat::dsp
         const std::atomic<float>* factor = nullptr;
         std::atomic<unsigned>& activeFactor;
         SaturationEngine engine;
-        SaturationFactor selected = SaturationFactor::x2;
         double rate = 48000;
     };
 }

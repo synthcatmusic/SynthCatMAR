@@ -69,7 +69,7 @@ namespace synthcat::params
             ParameterID { id::saturationModel, kParameterVersionPhase5 }, "Saturation Model",
             StringArray { "Tube", "Tape", "Transformer", "Clean" }, 0));
         layout.add (std::make_unique<AudioParameterChoice> (
-            ParameterID { id::saturationFactor, kParameterVersionPhase5 }, "Saturation Oversampling (on prepare)",
+            ParameterID { id::saturationFactor, kParameterVersionPhase5 }, "Saturation Oversampling",
             StringArray { "2x", "4x", "8x" }, 0, AudioParameterChoiceAttributes().withAutomatable (false)));
         const auto addSat = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, bool db)
         {

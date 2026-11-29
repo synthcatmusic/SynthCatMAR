@@ -66,14 +66,14 @@ namespace synthcat::gui
         setupLabel (modelLabel, "MODEL");
         setupLabel (factorLabel, "OVERSAMPLING");
         factorLabel.setComponentID ("saturation_factor_status");
-        setupLabel (note, "Reference preview only - not live audio. DC filter and oversampling omitted.");
+        setupLabel (note, "Theoretical response (reference sine); audio uses DC filtering and oversampling.");
         bypass.setComponentID (pid::saturationBypass);
         bypass.setTooltip ("When enabled, bypasses saturation with a latency-aligned transition.");
         model.setComponentID (pid::saturationModel);
         model.setTooltip ("Choose the mathematical saturation model.");
         model.addItemList (juce::StringArray { "Tube", "Tape", "Transformer", "Clean" }, 1);
         factor.setComponentID (pid::saturationFactor);
-        factor.setTooltip ("Requested factor. Takes effect the next time the host prepares the plugin; not a live switch.");
+        factor.setTooltip ("Change oversampling during playback. A short aligned dry transition avoids a cold filter switch.");
         factor.addItemList (juce::StringArray { "2x", "4x", "8x" }, 1);
         for (auto* child : { static_cast<juce::Component*> (&title), static_cast<juce::Component*> (&modelLabel),
                              static_cast<juce::Component*> (&factorLabel), static_cast<juce::Component*> (&note),
@@ -165,7 +165,7 @@ namespace synthcat::gui
         else
         {
             status += "ACTIVE " + juce::String (static_cast<int> (active)) + "x";
-            if (active != requested) status += " / NEXT " + juce::String (static_cast<int> (requested)) + "x";
+            if (active != requested) status += " / TARGET " + juce::String (static_cast<int> (requested)) + "x";
         }
         factorLabel.setText (status, juce::dontSendNotification);
         if (hasPreview && values == last) return;

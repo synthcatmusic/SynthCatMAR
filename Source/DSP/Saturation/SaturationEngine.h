@@ -17,6 +17,9 @@ namespace synthcat::dsp
         {
             rate = compensationRate (sampleRate);
             selection = factor == SaturationFactor::x8 ? 2u : factor == SaturationFactor::x4 ? 1u : 0u;
+            requestedSelection = selection;
+            factorPhase = FactorPhase::idle;
+            factorWet = 1.0; factorRemaining = 0;
             controls.prepare (rate, targets);
             compensation.prepare (rate);
             rampLength = static_cast<unsigned> (std::ceil (.02 * rate));
@@ -30,7 +33,21 @@ namespace synthcat::dsp
             }
         }
 
-        // Factor is deliberately fixed until reprepare; model/enable can change live.
+        // Audio-thread only. Requests coalesce; selection changes only while the
+        // factor transition is entirely on the latency-aligned dry path.
+        void requestFactor (SaturationFactor factor) noexcept
+        {
+            requestedSelection = factor == SaturationFactor::x8 ? 2u : factor == SaturationFactor::x4 ? 1u : 0u;
+            if (requestedSelection != selection && factorPhase == FactorPhase::idle)
+            {
+                factorPhase = FactorPhase::fadeOut;
+                factorRemaining = rampLength;
+            }
+        }
+        unsigned activeFactor() const noexcept { return 2u << selection; }
+        bool factorTransitioning() const noexcept { return factorPhase != FactorPhase::idle; }
+
+        // Model and enable can also change live.
         void setTargets (SaturationTargets targets, SaturationModel model, bool enabled,
                          bool compensate = false, double precomputedGain = 1.0) noexcept
         {
@@ -56,6 +73,7 @@ namespace synthcat::dsp
             for (unsigned c = 0; c < count; ++c) if (audio[c] == nullptr) return;
             for (unsigned i = 0; i < samples; ++i)
             {
+                advanceFactor();
                 const auto p = controls.advance();
                 const double gain = compensation.advance();
                 if (modelRemaining != 0)
@@ -85,12 +103,18 @@ namespace synthcat::dsp
                     const double filtered = os.processShapedSample (x, shape);
                     const double wet = ch.dc.process (ch.pad.push (filtered, latency-os.latencySamples()));
                     const double mixed = controlledMix (dry, gain*wet, p);
+                    // Preserve output gain and the user mix while fading the
+                    // wet contribution to aligned dry. The DC blocker is shared
+                    // across factors; it is not reset during a factor change.
+                    const double linear = p.output * static_cast<double> (dry);
+                    const double transitioned = factorWet == 1 ? mixed : factorWet == 0 ? linear
+                        : (1-factorWet)*linear + factorWet*mixed;
                     // Endpoints are explicit: subtracting a huge dry value from a
                     // small wet value can erase the latter even in double precision.
                     if (active == 0) audio[c][i] = dry;
                     else
                     {
-                        const double result = active == 1 ? mixed : (1-active)*dry + active*mixed;
+                        const double result = active == 1 ? transitioned : (1-active)*dry + active*transitioned;
                         constexpr double limit = static_cast<double> (std::numeric_limits<float>::max());
                         audio[c][i] = static_cast<float> (std::clamp (result, -limit, limit));
                     }
@@ -99,6 +123,58 @@ namespace synthcat::dsp
         }
 
     private:
+        enum class FactorPhase { idle, fadeOut, warm, fadeIn };
+
+        void advanceFactor() noexcept
+        {
+            if (factorPhase == FactorPhase::idle) return;
+            if (factorPhase == FactorPhase::fadeOut)
+            {
+                factorWet = static_cast<double> (--factorRemaining)/rampLength;
+                if (factorRemaining == 0)
+                {
+                    if (selection != requestedSelection)
+                    {
+                        selection = requestedSelection;
+                        for (auto& ch : channels)
+                        {
+                            auto& os = selection == 2 ? ch.x8 : selection == 1 ? ch.x4 : ch.x2;
+                            os.reset();
+                            ch.pad = {};
+                        }
+                    }
+                    // Maximum FIR round-trip support is 224 base samples;
+                    // include extra margin before exposing the new wet path.
+                    factorRemaining = 256;
+                    factorPhase = FactorPhase::warm;
+                }
+            }
+            else if (factorPhase == FactorPhase::warm)
+            {
+                if (--factorRemaining == 0)
+                {
+                    // If the request changed during warm-up, restart the
+                    // bounded transition at the next fade boundary.
+                    factorRemaining = rampLength;
+                    factorPhase = FactorPhase::fadeIn;
+                }
+            }
+            else
+            {
+                factorWet = 1.0-static_cast<double> (--factorRemaining)/rampLength;
+                if (factorRemaining == 0)
+                {
+                    factorWet = 1.0;
+                    factorPhase = FactorPhase::idle;
+                    if (selection != requestedSelection)
+                    {
+                        factorPhase = FactorPhase::fadeOut;
+                        factorRemaining = rampLength;
+                    }
+                }
+            }
+        }
+
         static unsigned index (SaturationModel model) noexcept
         {
             const auto v = static_cast<unsigned> (model); return v < 4 ? v : 0;
@@ -125,6 +201,9 @@ namespace synthcat::dsp
         SaturationGainCompensation compensation;
         std::array<double,4> modelCurrent {1,0,0,0}, modelTarget {1,0,0,0}, modelStep {};
         unsigned modelRemaining = 0, activeRemaining = 0, rampLength = 960, selection = 0;
+        unsigned requestedSelection = 0, factorRemaining = 0;
+        FactorPhase factorPhase = FactorPhase::idle;
+        double factorWet = 1.0;
         double active = 0, activeTarget = 0, activeStep = 0, rate = 48000;
     };
 }

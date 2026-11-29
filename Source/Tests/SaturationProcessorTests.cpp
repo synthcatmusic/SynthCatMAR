@@ -38,6 +38,7 @@ public:
             bool exact=true;
             for (int i=0;i<n;++i) exact=exact && b.getSample (0,i)==(i<delay?0.f:sample(i-delay)) && b.getSample (1,i)==0;
             expect (exact, "Default bypass preserves delayed samples exactly");
+            expectEquals (static_cast<int> (p.getActiveSaturationFactor().load()), 2 << ((factor+1)%3));
             set (p,id::saturationBypass,0); set (p,id::saturationDrive,12);
             fill(); p.processBlock (b,midi);
             expect (std::abs (b.getSample (0,2048)-sample(2048-delay))>.001f);
