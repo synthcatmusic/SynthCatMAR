@@ -3,6 +3,54 @@
 
 namespace
 {
+    // Frozen high-rate ring implementation from pre-optimization commit 20a1d9a.
+    // Independent indexing/layout, identical coefficients and accumulation order.
+    class LegacyOversampler
+    {
+        struct Ring
+        {
+            std::array<double,256> values {};
+            unsigned head=0;
+            void push(double x) noexcept
+            { head=(head+1u)&255u;values[head]=std::abs(x)<1e-30?0.:x; }
+            double at(unsigned lag)const noexcept {return values[(head-lag)&255u];}
+            double odd()const noexcept
+            {
+                double sum=0;
+                for(unsigned i=0;i<32;++i)
+                {
+                    const unsigned k=2*i+1;
+                    sum+=synthcat::dsp::saturationHalfband[i]*(at(k)+at(128-k));
+                }
+                return sum;
+            }
+        };
+        struct Stage {Ring up,down;};
+        std::array<Stage,3> state {};
+        unsigned stages;
+        double run(unsigned depth,double x,synthcat::dsp::SaturationModel model) noexcept
+        {
+            if(depth==stages)return synthcat::dsp::saturate(x,model);
+            auto& s=state[depth];
+            s.up.push(x);
+            const double even=run(depth+1,s.up.at(64),model);
+            s.up.push(0);
+            const double odd=run(depth+1,2*s.up.odd(),model);
+            s.down.push(even);
+            const double y=.5*s.down.at(64)+s.down.odd();
+            s.down.push(odd);
+            return std::abs(y)<1e-30?0.:y;
+        }
+    public:
+        explicit LegacyOversampler(unsigned n):stages(n){}
+        void reset()noexcept{state={};}
+        double process(double x,synthcat::dsp::SaturationModel m)noexcept
+        {
+            x=std::isfinite(x)&&std::abs(x)>=1e-30?std::clamp(x,-32.,32.):0.;
+            return run(0,x,m);
+        }
+    };
+
     template<class Check>
     void runOversamplingChecks (Check check)
     {
@@ -81,6 +129,27 @@ namespace
                 check (std::hypot (re,im) < 0.001*std::hypot (rawRe,rawIm), "Selected folded harmonic reduced by >60 dB");
             }
         }
+        // Compare every output sample across ring wraps, reset, invalid inputs
+        // and time-varying input. Tolerance accommodates compiler FMA choices.
+        for(auto factor:factors)
+            for(unsigned m=0;m<4;++m)
+            {
+                SaturationOversampling optimized(factor);
+                LegacyOversampler legacy(factor==SaturationFactor::x8?3u:factor==SaturationFactor::x4?2u:1u);
+                bool same=true;
+                for(unsigned i=0;i<8192;++i)
+                {
+                    if(i==4097){optimized.reset();legacy.reset();}
+                    double x=2*std::sin(.017*i)+.1*std::cos(.913*i);
+                    if(i%997==0)x=std::numeric_limits<double>::quiet_NaN();
+                    else if(i%971==0)x=1e300;
+                    else if(i%953==0)x=1e-35;
+                    const auto model=static_cast<SaturationModel>(m);
+                    const auto a=optimized.processSample(x,model),b=legacy.process(x,model);
+                    same=same&&std::isfinite(a)&&std::abs(a-b)<2e-12;
+                }
+                check(same,"Optimized polyphase rings match legacy sample stream");
+            }
         SaturationOversampling left (SaturationFactor::x8), right (SaturationFactor::x8);
         bool isolated = true;
         for (unsigned i = 0; i < 512; ++i)

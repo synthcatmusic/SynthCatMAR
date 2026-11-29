@@ -23,3 +23,9 @@ On the same machine and project, select a stable audio device and buffer, record
 
 ## Open gates
 No benchmark results at commit creation; Windows/Linux workflow pending. Real DAW load, concurrent FFT/GUI/multi-instance profiling, allocation coverage, alias sweeps and final audit still required. Warm bypass still computes wet audio; consider optimization only if measured benefit and exact aligned bypass/transition behavior are preserved. No new release or merge.
+
+## Baseline #1 (20a1d9a)
+Both jobs completed successfully: Windows and Linux, 396 cases each. [Run 46316438777](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46316438777). Job logs report highest mean-budget rows: Windows x8 automation 192 kHz/256 samples 48.238125% mean, 67.86% max; Linux same configuration 60.41441602% mean (maximum truncated in log); Linux x8 automation 176.4 kHz/64 samples 71.66577735% mean (maximum truncated). Windows steady Tube x8 192 kHz/256 26.25140625% mean, 38.7225% max. Linux warm bypass x8 192 kHz/64 32.80469063% mean. Full CSV artifacts are available from the run, but not parsed for this increment. Shared runner results do not establish DAW CPU or reliable cross-run speedups.
+
+## Polyphase ring optimization candidate
+Split upsampling and decimation histories into base-rate phases and use mirrored 64-sample circular histories. Eliminate inserted zero storage and per-tap index masks. Three 128-double mirrored histories replace two 256-double histories per stage (25% less sample storage); same 129-tap FIR coefficients, centre phase, symmetric accumulation order, factor, latency and nonlinear processing. No other DSP changes. 12 legacy-stream comparisons of 8192 samples, reset, ring wraps and invalid/extreme inputs; existing reference and regression checks retained. No claim of speedup or successful tests until CI runs. Compare identical benchmark configurations on both platforms; runner variability remains a caveat.

@@ -34,3 +34,5 @@
 - Auto Gain candidate supersedes prior unexposed compensation notes: fixed reference RMS lookup, not dynamic programme normalization. Startup table cost, CPU under automation, offline/host testing and actual musical loudness comparison remain pending. Compensation capped +/-12 dB and may increase peaks.
 
 - Performance harness added (PERFORMANCE.md); actual runner measurements and concurrent DAW/GUI/multi-instance measurements remain pending. Warm bypass optimization deferred until evidence and regressions support it.
+
+- Baseline #1 confirms high-rate x8 automation is costly on shared runners. Polyphase ring candidate requires regression and repeat benchmark. Warm bypass optimization and simultaneous host/GUI/FFT profiling remain open.

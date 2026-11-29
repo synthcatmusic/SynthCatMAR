@@ -63,28 +63,29 @@ namespace synthcat::dsp
         {
             return std::isfinite (x) && std::abs (x) >= 1e-30 ? std::clamp (x, -32.0, 32.0) : 0.0;
         }
-        struct Delay
+        // A mirrored 64-sample ring exposes a contiguous reversed history.
+        // Each phase has its own ring; zero-stuffed samples need no storage.
+        struct PhaseDelay
         {
-            std::array<double, 256> values {};
+            std::array<double, 128> values {};
             unsigned head = 0;
             void push (double x) noexcept
             {
-                head = (head + 1u) & 255u;
-                values[head] = std::abs (x) < 1e-30 ? 0.0 : x;
+                head = (head + 1u) & 63u;
+                const double v = std::abs (x) < 1e-30 ? 0.0 : x;
+                values[head] = values[head+64u] = v;
             }
-            double at (unsigned lag) const noexcept { return values[(head - lag) & 255u]; }
+            double at (unsigned lag) const noexcept { return values[head+64u-lag]; }
             double odd() const noexcept
             {
+                const auto* newest = values.data()+head+64u;
                 double sum = 0.0;
                 for (unsigned i = 0; i < saturationHalfband.size(); ++i)
-                {
-                    const unsigned k = 2u*i + 1u;
-                    sum += saturationHalfband[i] * (at (k) + at (128u-k));
-                }
+                    sum += saturationHalfband[i] * (newest[-static_cast<int>(i)] + newest[-static_cast<int>(63u-i)]);
                 return sum;
             }
         };
-        struct Stage { Delay up, down; };
+        struct Stage { PhaseDelay up, evenDown, oddDown; };
         std::array<Stage, 3> state {};
         const unsigned stages;
 
@@ -96,15 +97,16 @@ namespace synthcat::dsp
             {
                 if (depth == stages) return shape (x);
                 auto& s = state[depth];
-                // Zero stuffing + FIR gain 2; at even phase only the centre is nonzero.
+                // Centre at lag 64 on the high-rate grid = 32 base samples.
+                // Odd taps address base-rate lags i and 63-i, exactly as before.
                 s.up.push (x);
-                const double even = run<depth+1u> (s.up.at (64u), shape);
-                s.up.push (0.0);
+                const double even = run<depth+1u> (s.up.at (32u), shape);
                 const double odd = run<depth+1u> (2.0*s.up.odd(), shape);
-                // FIR + decimation, retaining the even phase. The odd input still advances history.
-                s.down.push (even);
-                const double y = 0.5*s.down.at (64u) + s.down.odd();
-                s.down.push (odd);
+                s.evenDown.push (even);
+                // Retain even decimation phase. Odd history ends one high-rate
+                // sample before the current even output; push current odd last.
+                const double y = 0.5*s.evenDown.at (32u) + s.oddDown.odd();
+                s.oddDown.push (odd);
                 return std::abs (y) < 1e-30 ? 0.0 : y;
             }
         }

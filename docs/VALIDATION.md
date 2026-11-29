@@ -76,3 +76,5 @@ Phase 5.7 live oversampling candidate adds 31 standalone transition checks and e
 Phase 5.7 Auto Gain: 560 table vs direct reference comparisons, 0.005 dB tolerance; invalid input, no-editor host reference sine RMS within 0.1 dB, state and UI binding tests added. Not run locally; CI pending. Build #39 passed for prior live factor change.
 
 Phase 5.7 performance: standalone C++17 benchmark and separate Windows/Linux workflow with 396 cases, observational timing and numerical/cadence sanity checks. Pending execution. Not a real-time certification or host performance test.
+
+Phase 5.7 performance #1 completed, 396 cases on each platform. New mirrored polyphase FIR rings and 12 legacy-stream comparisons added; existing checks unchanged. Candidate not yet compiled or timed locally; CI pending.
