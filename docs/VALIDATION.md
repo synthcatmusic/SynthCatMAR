@@ -1,0 +1,7 @@
+# Validation policy
+
+Ordinary CI: Windows Release VST3, Debug CRT allocation tests and EBU preparer unit tests; preserve explicit skip policy. External EBU validation is a separate strict manual job and may require an authorized local archive if HTTP 403 persists. A skipped corpus job is not a pass. Never upload the original WAVs. Record archive hash, source commit, platform, compiler, test counts, tolerances and actual omissions. See PHASE_3_EBU_FOLLOWUP.md for the independent original-file audit.
+
+Each phase: mathematical unit tests, regression suite, allocation tests on supported platforms, stress/thread safety when applicable, sample-rate/block-size coverage, state compatibility, real host smoke tests. Compare numeric DSP against independent references. Distinguish standalone core tests from full plugin tests, GUI observations from verified DSP, and CI success from external corpus conformance. Do not declare EBU certification. Preserve failures and residual limits.
+
+Phase 4 core standalone test: g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -DSYNTHCAT_PHASE4_STANDALONE Source/Tests/AnalysisCoreTests.cpp -o analysis-tests; run ./analysis-tests. Full suite also includes AnalysisCoreTests. First local run: 68 checks, zero failures; full plugin build pending. Further coverage is required for continuous frames, multiple sample rates, off-bin tones, stereo integration, transport overflow, concurrency and host display.

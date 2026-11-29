@@ -1,0 +1,8 @@
+# Known technical debt
+
+- True peak may underestimate near Nyquist (Codex observed residual -1.385 dB in a synthetic sweep); 192 kHz and above use sample peak. Resolve or establish conservative bounds before Phase 6 makes ceiling guarantees.
+- Exact integrated gating uses a finite 65536-entry reserve, approximately 4.2 MB per instance; approximation is flagged after exhaustion. Validate long sessions and memory scaling.
+- EBU download returns HTTP 403 from hosted runners. Local original-corpus audit passed 118 comparisons on 64 WAVs for the corrected DSP; six files outside that audit scope. Full external Windows validation remains separate.
+- Windows Release allocation tracking is partial; Debug CRT and Linux tracking have different coverage. Tests are evidence only for exercised scenarios.
+- Preserve the Phase 2 documented reorder transition through dry audio and evaluate audibility/latency when real processors are introduced.
+- Phase 4 initial core is not connected to processor or editor. No FFT thread, transport, visualization, smoothing or monitoring implemented yet. Additional tests and profiling required.
