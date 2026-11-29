@@ -16,6 +16,7 @@ target_sources(SynthCatTests PRIVATE
     MonitorMatrixTests.cpp
     SaturationCoreTests.cpp
     SaturationOversamplingTests.cpp
+    SaturationControlsTests.cpp
     AnalysisProcessorTests.cpp
     AllocationTracker.cpp
     RunnerPolicy.cpp

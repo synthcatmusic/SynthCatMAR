@@ -48,3 +48,6 @@ C++17 GCC 14.2.0 standalone optimized build: 16559 checks, zero failures; ASan/U
 
 ## Phase 5.2 standalone oversampling validation
 GCC 14.2.0 optimized C++17 with -Werror and ASan/UBSan: 70 checks each, zero failures, no sanitizer diagnostics. 24 independent NumPy convolution sample comparisons, three factors, four models, impulse latency 64/96/112 samples, DC unity, 20 kHz round-trip response at 44.1 kHz within +/-0.005 dB, selected folded bins reduced >60 dB, partition and channel isolation. Allocation tracking and Windows CI pending. Phase 5.1 Build #29 completed successfully; separate from 5.2. See [SATURATION_OVERSAMPLING.md](SATURATION_OVERSAMPLING.md).
+
+## Phase 5.3 standalone saturation controls
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 68 checks each, zero failures. Seven clock rates, analytic ramps and retargeting, model morph, intensity/mix, invalid values and four independent Python transfer fixtures. JUCE allocation case and whole-plugin CI pending. See [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md).

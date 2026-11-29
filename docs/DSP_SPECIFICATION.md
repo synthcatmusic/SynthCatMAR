@@ -9,3 +9,5 @@ Later: independent saturation models Tube/Tape/Transformer/Clean, drive/mix/outp
 Phase 5.1 standalone core: see [SATURATION.md](SATURATION.md) for fixed transfer curves, small-signal normalization, finite-input policy, measured harmonics and numerical reference. Oversampling, DC rejection, controls, latency, integration and sound evaluation are not implemented in this increment.
 
 Phase 5.2 standalone x2/x4/x8 oversampling: see [SATURATION_OVERSAMPLING.md](SATURATION_OVERSAMPLING.md) for FIR specification, measured response and integer latency. No change to active signal path or host latency.
+
+Phase 5.3 standalone controls and 20 ms gain-domain ramps: see [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md). No active routing or automation IDs yet.
