@@ -30,3 +30,5 @@
 - Adaptive large-window overlap doubles nominal analysis publications and may increase worker CPU/drop risk; profile PRE/POST, all rates, x8 saturation and multiple instances before further increases. No measured improvement yet. Large FFT retains intrinsic window duration.
 
 - Live oversampling candidate uses brief dry detour, not simultaneous wet crossfade; audible transparency during factor change, DC settling, rapid requests, offline behavior and CPU remain to be tested. Reference compensation still not exposed. Historical prepare-only documentation superseded by candidate note in SATURATION_HOST.md.
+
+- Auto Gain candidate supersedes prior unexposed compensation notes: fixed reference RMS lookup, not dynamic programme normalization. Startup table cost, CPU under automation, offline/host testing and actual musical loudness comparison remain pending. Compensation capped +/-12 dB and may increase peaks.

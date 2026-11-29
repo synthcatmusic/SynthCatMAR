@@ -1,4 +1,5 @@
 #include "../DSP/Saturation/SaturationCompensation.h"
+#include "../DSP/Saturation/SaturationReferenceTable.h"
 #include <limits>
 
 namespace
@@ -69,6 +70,20 @@ namespace
         check (std::abs (referenceCompensation (tube)-golden)<2e-12, "Independent Tube AC RMS reference");
         SaturationGainCompensation g; g.prepare (nan); g.setTarget (true,inf);
         check (g.rampSamples()==2400 && g.advance()==1, "Invalid gain and clock fallback");
+        const auto& table=saturationReferenceTable();
+        for(auto model:{SaturationModel::Tube,SaturationModel::Tape,SaturationModel::Transformer,SaturationModel::Clean})
+            for(double drive:{0.,.05,3.55,9.95,15.05,21.35,24.})
+                for(double character:{-1.,-.43,0.,.37,1.})
+                    for(double intensity:{0.,.27,.83,1.})
+                    {
+                        SaturationTargets t{drive,.42,character,intensity,-6};
+                        SaturationControls controls;controls.prepare(48000,t);
+                        const auto f=controls.advance();
+                        const double exact=referenceCompensation([&](double x){return controlledWet(x,model,f);});
+                        const double approx=table.gain(t,model);
+                        check(std::abs(20*std::log10(approx/exact))<.005,"Reference table interpolation versus direct AC RMS");
+                    }
+        check(table.gain({nan,0,nan,nan,0},SaturationModel::Tube)>0,"Invalid reference targets sanitized");
     }
 }
 #ifdef SYNTHCAT_COMPENSATION_STANDALONE

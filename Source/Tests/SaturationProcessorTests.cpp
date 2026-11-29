@@ -55,17 +55,36 @@ public:
         begin ("State round trip and legacy defaults");
         SynthCatProcessor p;
         set(p,id::saturationDrive,12);set(p,id::saturationModel,2);set(p,id::saturationBypass,0);
+        set(p,id::saturationAutoGain,1);
         juce::MemoryBlock state; p.getStateInformation(state);
         SynthCatProcessor restored; restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
         expectWithinAbsoluteError(restored.apvts.getRawParameterValue(id::saturationDrive)->load(),12.f,.001f);
         expectEquals(restored.apvts.getRawParameterValue(id::saturationModel)->load(),2.f);
         expectEquals(restored.apvts.getRawParameterValue(id::saturationBypass)->load(),0.f);
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationAutoGain)->load(),1.f);
         juce::XmlElement legacy("SYNTHCAT_STATE"); legacy.setAttribute("stateVersion",3);
         juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(legacy,old);
         restored.setStateInformation(old.getData(),static_cast<int>(old.getSize()));
         expectEquals(restored.apvts.getRawParameterValue(id::saturationBypass)->load(),1.f);
         expectEquals(restored.apvts.getRawParameterValue(id::saturationDrive)->load(),0.f);
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationAutoGain)->load(),0.f);
 
+        begin ("Auto gain works with no editor, matches reference RMS and preserves latency");
+        {
+            SynthCatProcessor rig;
+            set(rig,id::saturationBypass,0);set(rig,id::saturationDrive,12);
+            set(rig,id::saturationAutoGain,1);
+            rig.setRateAndBufferSizeDetails(48000,512);rig.prepareToPlay(48000,512);
+            juce::AudioBuffer<float> audio(2,48000);juce::MidiBuffer midi;
+            for(int i=0;i<audio.getNumSamples();++i)
+                for(int ch=0;ch<2;++ch)audio.setSample(ch,i,.5f*static_cast<float>(std::sin(2*3.14159265358979323846*1000*i/48000)));
+            rig.processBlock(audio,midi);
+            double energy=0;
+            for(int i=24000;i<48000;++i)energy+=static_cast<double>(audio.getSample(0,i))*audio.getSample(0,i);
+            expect(std::abs(10*std::log10(energy/24000/.125))<.1,"Reference sine RMS within 0.1 dB");
+            expectEquals(rig.getLatencySamples(),112);
+            rig.releaseResources();
+        }
         begin ("Active processing allocation tracking");
         if (!synthcat::test::trackingAvailable()) { skip ("Allocation tracker unavailable"); return; }
         set(p,id::saturationBypass,0); p.setRateAndBufferSizeDetails(48000,512);p.prepareToPlay(48000,512);

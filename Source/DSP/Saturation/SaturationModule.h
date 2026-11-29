@@ -3,6 +3,7 @@
 #include "../../Parameters.h"
 #include "../Chain/ProcessingModule.h"
 #include "SaturationEngine.h"
+#include "SaturationReferenceTable.h"
 
 namespace synthcat::dsp
 {
@@ -22,6 +23,7 @@ namespace synthcat::dsp
             output = state.getRawParameterValue (id::saturationOutput);
             model = state.getRawParameterValue (id::saturationModel);
             factor = state.getRawParameterValue (id::saturationFactor);
+            autoGain = state.getRawParameterValue (id::saturationAutoGain);
         }
 
         void prepare (double sampleRate, int, int) override
@@ -41,7 +43,10 @@ namespace synthcat::dsp
         void process (float* const* channels, int numChannels, int numSamples) noexcept override
         {
             if (numChannels <= 0 || numChannels > 2 || numSamples <= 0) return;
-            engine.setTargets (targets(), selectedModel(), true);
+            const auto p = targets();
+            const auto m = selectedModel();
+            const bool compensate = read (autoGain, 0) >= .5f;
+            engine.setTargets (p, m, true, compensate, compensate ? reference.gain (p, m) : 1.0);
             engine.requestFactor (selectedFactor());
             engine.process (channels, static_cast<unsigned> (numChannels), static_cast<unsigned> (numSamples));
             activeFactor.store (engine.activeFactor(), std::memory_order_release);
@@ -77,6 +82,8 @@ namespace synthcat::dsp
         const std::atomic<float>* model = nullptr;
         const std::atomic<float>* factor = nullptr;
         std::atomic<unsigned>& activeFactor;
+        const std::atomic<float>* autoGain = nullptr;
+        const SaturationReferenceTable& reference = saturationReferenceTable();
         SaturationEngine engine;
         double rate = 48000;
     };

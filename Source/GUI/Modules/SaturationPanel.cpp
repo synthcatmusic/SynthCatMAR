@@ -67,6 +67,10 @@ namespace synthcat::gui
         setupLabel (factorLabel, "OVERSAMPLING");
         factorLabel.setComponentID ("saturation_factor_status");
         setupLabel (note, "Theoretical response (reference sine); audio uses DC filtering and oversampling.");
+        autoGain.setComponentID (pid::saturationAutoGain);
+        autoGain.setTooltip ("Optional wet-path reference RMS matching (up to +/-12 dB). Not LUFS normalization or a limiter.");
+        addAndMakeVisible (autoGain);
+        autoGainAttachment = std::make_unique<State::ButtonAttachment> (state, pid::saturationAutoGain, autoGain);
         bypass.setComponentID (pid::saturationBypass);
         bypass.setTooltip ("When enabled, bypasses saturation with a latency-aligned transition.");
         model.setComponentID (pid::saturationModel);
@@ -121,7 +125,8 @@ namespace synthcat::gui
     {
         auto area = getLocalBounds().reduced (12);
         auto top = area.removeFromTop (30);
-        bypass.setBounds (top.removeFromRight (100).reduced (1));
+        bypass.setBounds (top.removeFromRight (90).reduced (1));
+        autoGain.setBounds (top.removeFromRight (106).reduced (2));
         title.setBounds (top);
         area.removeFromTop (6);
         auto selectors = area.removeFromTop (48);
@@ -144,7 +149,7 @@ namespace synthcat::gui
     double SaturationPanel::preview (double x) const noexcept
     {
         const double wet = synthcat::dsp::controlledWet (x, previewModel, frame);
-        return synthcat::dsp::controlledMix (x, wet, frame);
+        return synthcat::dsp::controlledMix (x, previewGain*wet, frame);
     }
 
     void SaturationPanel::refreshNow()
@@ -155,9 +160,9 @@ namespace synthcat::gui
             const float x = p == nullptr ? fallback : p->load (std::memory_order_relaxed);
             return std::isfinite (x) ? x : fallback;
         };
-        std::array<float, 8> values { read (pid::saturationDrive, 0), read (pid::saturationMix, 100),
+        std::array<float, 9> values { read (pid::saturationDrive, 0), read (pid::saturationMix, 100),
             read (pid::saturationCharacter, 0), read (pid::saturationIntensity, 100), read (pid::saturationOutput, 0),
-            read (pid::saturationModel, 0), read (pid::saturationBypass, 1), read (pid::globalBypass, 0) };
+            read (pid::saturationModel, 0), read (pid::saturationBypass, 1), read (pid::globalBypass, 0), read (pid::saturationAutoGain, 0) };
         const auto active = activeFactor.load (std::memory_order_acquire);
         const auto requested = factor.getSelectedId() == 3 ? 8u : factor.getSelectedId() == 2 ? 4u : 2u;
         juce::String status = "OS / ";
@@ -174,6 +179,7 @@ namespace synthcat::gui
         controls.prepare (48000, { values[0], values[1]/100., values[2]/100., values[3]/100., values[4] });
         frame = controls.advance();
         previewModel = static_cast<synthcat::dsp::SaturationModel> (static_cast<unsigned> (juce::jlimit (0.0f, 3.0f, values[5])+.5f));
+        previewGain = values[8] >= .5f ? reference.gain ({ values[0], values[1]/100., values[2]/100., values[3]/100., values[4] }, previewModel) : 1.0;
         // Cache transfer points and reuse a precomputed DFT basis. Identical
         // reference signal and harmonic bins; no repeated trig per frame.
         for (std::size_t i = 0; i < transferCurve.size(); ++i)

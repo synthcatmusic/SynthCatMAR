@@ -133,7 +133,7 @@ private:
         Rig rig (48000.0, 512, 2);
 
         expectEquals (rig.proc.getLatencySamples(), kLatency);
-        expectEquals (rig.proc.getParameters().size(), 13); // five frozen plus eight saturation parameters
+        expectEquals (rig.proc.getParameters().size(), 14); // five frozen plus nine saturation parameters
         expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
 
         using Layout = juce::AudioProcessor::BusesLayout;

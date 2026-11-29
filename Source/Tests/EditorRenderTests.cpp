@@ -154,11 +154,16 @@ public:
         auto* model = dynamic_cast<juce::ComboBox*> (panel->findChildWithID (pid::saturationModel));
         auto* factor = dynamic_cast<juce::ComboBox*> (panel->findChildWithID (pid::saturationFactor));
         auto* bypass = dynamic_cast<juce::ToggleButton*> (panel->findChildWithID (pid::saturationBypass));
+        auto* autoGain = dynamic_cast<juce::ToggleButton*> (panel->findChildWithID (pid::saturationAutoGain));
+        expect (autoGain != nullptr);
+        if (autoGain == nullptr) return;
+        autoGain->setToggleState (true, juce::sendNotificationSync);
+        expectEquals (proc.apvts.getRawParameterValue (pid::saturationAutoGain)->load(), 1.f);
         expect (drive != nullptr && mix != nullptr && model != nullptr && factor != nullptr && bypass != nullptr);
         if (drive == nullptr || mix == nullptr || model == nullptr || factor == nullptr || bypass == nullptr) return;
         for (auto* id : {pid::saturationDrive, pid::saturationMix, pid::saturationCharacter,
                          pid::saturationIntensity, pid::saturationOutput, pid::saturationModel,
-                         pid::saturationFactor, pid::saturationBypass})
+                         pid::saturationFactor, pid::saturationBypass, pid::saturationAutoGain})
         {
             auto* control = panel->findChildWithID (id);
             expect (control != nullptr && control->isVisible() && !control->getBounds().isEmpty()

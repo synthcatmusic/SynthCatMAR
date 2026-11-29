@@ -25,6 +25,7 @@ namespace synthcat::params
         inline constexpr const char* saturationCharacter = "saturation_character";
         inline constexpr const char* saturationIntensity = "saturation_intensity";
         inline constexpr const char* saturationOutput = "saturation_output";
+        inline constexpr const char* saturationAutoGain = "saturation_auto_gain";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -83,6 +84,9 @@ namespace synthcat::params
         addSat (id::saturationCharacter, "Saturation Character", -100, 100, .1f, 0, false);
         addSat (id::saturationIntensity, "Saturation Harmonic Intensity", 0, 100, .1f, 100, false);
         addSat (id::saturationOutput, "Saturation Output", -24, 12, .1f, 0, true);
+
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::saturationAutoGain, kParameterVersionPhase5 }, "Saturation Auto Gain", false));
 
         return layout;
     }

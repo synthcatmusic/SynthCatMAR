@@ -72,3 +72,5 @@ Phase 5.7 GUI responsiveness increment: added deterministic preview timer start/
 Phase 5.7 spectrum responsiveness candidate: adaptive overlap, unchanged FFT sizes and calibration, actual-hop smoothing coefficient. Added cadence/calibration checks for all sizes and analytical large-window DC step averaging; not executed locally, CI pending.
 
 Phase 5.7 live oversampling candidate adds 31 standalone transition checks and extends host/allocation tests. Existing Builds #36–#38 passed before this commit; new tests not executed locally. CI pending.
+
+Phase 5.7 Auto Gain: 560 table vs direct reference comparisons, 0.005 dB tolerance; invalid input, no-editor host reference sine RMS within 0.1 dB, state and UI binding tests added. Not run locally; CI pending. Build #39 passed for prior live factor change.

@@ -87,6 +87,7 @@ private:
             { pid::saturationCharacter, false, -100, 100, 0, 3 },
             { pid::saturationIntensity, false, 0, 100, 100, 3 },
             { pid::saturationOutput, false, -24, 12, 0, 3 },
+            { pid::saturationAutoGain, true, 0, 1, 0, 3 },
         };
 
         for (auto& e : frozen)

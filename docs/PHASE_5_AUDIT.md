@@ -19,3 +19,6 @@ At 44.1 kHz, N=32768 requires 743 ms of contiguous audio and the previous N/2 ho
 
 ## Live oversampling response to owner feedback
 Candidate introduces bounded audio-thread factor transition via aligned dry, 20 ms down/up and 256-sample warm-up, without host reprepare or latency change. UI reports active/target and explains theoretical preview. No parameter IDs or defaults changed; factor remains nonautomatable. New tests cover six ordered factor pairs, stereo equality, partition invariance, zero-mix exactness, bounded reference-sine steps, rapid requests, host factor status and allocation coverage. Not run locally; CI and owner listening tests pending. Reference gain compensation remains a separate unresolved task.
+
+## Auto Gain candidate
+Build #39 passed; owner reported satisfactory live factor switching in FL Studio. Added optional wet-path reference RMS matching with immutable covariance table, GUI, state and no-editor processor test. Table construction at module instantiation (one-time shared cost); callback only evaluates fixed-size quadratic form, no background worker or blocking. 560 direct-reference comparisons plus invalid input check added; host reference sine, parameter/state and editor tests added. New tests not executed locally, CI pending. No claim of perceived loudness equivalence or output ceiling.
