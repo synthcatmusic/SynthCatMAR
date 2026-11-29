@@ -1,4 +1,4 @@
-# v0.4.0 — Phase 4 integration candidate
+# v0.4.0 — Phase 4 integration record
 
 Prepared 2026-11-29 from the audited Build #24. Version and documentation changes only; no DSP, plugin identity, parameter IDs, state schema, dependency or workflow changes in the candidate commit. The repository stays private. No merge, tag or public release until explicitly approved.
 
@@ -17,10 +17,13 @@ See [audit](PHASE_4_AUDIT.md) for the actual scope, reproducibility and remainin
 - [x] Feature implementation and audited Build #24 regular CI.
 - [x] Owner-reported FL Studio audition, state persistence and audited-build smoke check.
 - [x] Prepare v0.4.0 metadata and synchronize current documentation.
-- [ ] New candidate Release and Debug CRT jobs pass, archive-preparer passes; only documented external fixture omission allowed.
-- [ ] Inspect candidate VST3 metadata/header for v0.4.0 and actual build revision; install and smoke-test final candidate in FL Studio.
-- [ ] Owner accepts documented residual risk and explicitly approves merge.
-- [ ] Merge to main; record actual merged commit and CI. Tag/release only with authorization.
+- [x] Candidate Release and Debug CRT jobs and archive-preparer passed on Builds #25 and #26; external fixture omission documented.
+- [x] Owner installed and demonstrated v0.4.0 in FL Studio; visible revision 5b3c6fb9c4f1 matches the temporary PR validation merge commit. Binary manifest was not independently inspected in this closeout.
+- [x] Owner explicitly approved PR #2 merge after being informed of remaining limitations.
+- [x] Merge to main: `40af0fe726c6991b4d355efa39ea0899d82fa32a`. Builds #25/#26 passed before merge; post-merge Builds #27/#28 were in progress at Phase 5.1 preparation. No tag or public release created.
 
 ## Deferred engineering work
 [Technical debt](TECHNICAL_DEBT.md) remains open, notably True Peak accuracy before Phase 6, full Windows GUI/multi-instance profiling, cross-host validation and wider sanitizer/security coverage. Passing the regular CI does not close those tasks. Phase 5 is planned after consolidation; no new saturation implementation is part of this candidate.
+
+## Consolidation
+[PR #2](https://github.com/synthcatmusic/SynthCatMasteringToolkit/pull/2) merged with full history on 2026-11-29. [Build #25](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46291510674) and [Build #26](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46291550264) passed ordinary jobs. Phase 5 branch created at the actual merge commit. Historical candidate text above describes the pre-merge state.

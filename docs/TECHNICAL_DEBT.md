@@ -5,8 +5,10 @@
 - EBU download returns HTTP 403 from hosted runners. Local original-corpus audit passed 118 comparisons on 64 WAVs for the corrected DSP; six files outside that audit scope. Full external Windows validation remains separate.
 - Windows Release allocation tracking is partial; Debug CRT and Linux tracking have different coverage. Tests are evidence only for exercised scenarios.
 - Preserve the Phase 2 documented reorder transition through dry audio and evaluate audibility/latency when real processors are introduced.
-- Phase 4 Build #24 passed both routine Windows suites; owner observed operation in FL Studio. Version-bump CI and owner review pending. See [audit](PHASE_4_AUDIT.md) and [release gate](PHASE_4_RELEASE.md).
+- Phase 4 Build #24 passed both routine Windows suites; owner observed operation in FL Studio. Version-bump CI (#25/#26) passed and owner approved merge; v0.4.0 consolidated. See [audit](PHASE_4_AUDIT.md) and [release gate](PHASE_4_RELEASE.md).
 - FFT edge-bin amplitude caveat (especially Blackman-Harris); no PSD or calibrated band-level claim. Full GUI CPU, high-rate maximum-size BOTH/averaging performance, multi-instance RAM and long-session profiling remain unmeasured on Windows. The worker currently also runs with the editor hidden and during offline renders.
 - Host-declared offline audition guard tested in automated scenarios and observed in FL Studio; real-time exports and other host lifecycle behavior are not universally detectable. Select Stereo before export. REAPER/Ableton host verification and pluginval/validator coverage remain open.
 - Full-plugin sanitizers, broader lifecycle/concurrent state tests, malformed-state fuzzing and third-party dependency/security review remain open; the isolated transfer sanitizer results do not cover the whole plugin.
 - FIR tail measurement for finite files, LRA histogram quantization and nonstandard rates remain documented in MEASUREMENT.md.
+
+- Phase 5.1 curves are memoryless fixed mathematical models, not physical analog emulations. Tube produces DC, all curves produce harmonics that may alias, some can exceed unity. Oversampling/filter latency, DC rejection, smooth controls/model changes, gain compensation, dry/wet alignment and actual module/host performance remain pending. Do not route the raw kernel into the master yet. See SATURATION.md.

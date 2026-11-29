@@ -1,6 +1,6 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.4.0 — Phase 4 integration candidate.** Phase implementation is complete; the version bump awaits its own CI and owner approval before merging into main. No public release is implied.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.4.0 — Phase 4 consolidated; Phase 5 development on feature/phase-5.** The standalone saturation core is under development; no public release is implied.
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
@@ -11,8 +11,8 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 | 1 | JUCE/VST3 skeleton, parameters, gain, bypass, peak meters | Consolidated v0.1.0 |
 | 2 | Modular chain, latency, state and tests | Consolidated v0.2.0 |
 | 3 | Loudness, LRA, true/sample peak, RMS, crest factor, clipping and history | Consolidated v0.3.0, with documented limitations |
-| 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Implemented and audited; v0.4.0 candidate, pending final CI and approval |
-| 5 | Four saturation models, oversampling and integration | Planned next |
+| 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Consolidated in main (PR #2; Builds #25 and #26 passed) |
+| 5 | Four saturation models, oversampling and integration | 5.1 standalone core implemented; integration pending |
 | 6–12 | Limiter, dynamics, EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
@@ -24,7 +24,7 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 - Temporary Mid or Side audition in dual mono, after the measurement taps. Stereo is the default; return to Stereo before exporting. Host-declared offline processing disables audition, but real-time exports may not be detectable.
 - Versioned state v3 saves analysis preferences, not measured history or temporary audition. Header displays configured version and Git revision.
 
-Measurement does not modify the audio. Explicit audition does. There is no saturator, compressor, limiter or EQ yet.
+Measurement does not modify the audio. Explicit audition does. There is no active saturation, compressor, limiter or EQ in the plugin signal path yet. Phase 5.1 provides a standalone mathematical saturation core and tests; see [SATURATION.md](docs/SATURATION.md).
 
 ### Validation baseline
 

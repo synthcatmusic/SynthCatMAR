@@ -3,7 +3,11 @@
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`;
 a MINOR bump = one completed development phase of the specification.
 
-## [0.4.0] - Phase 4: spectrum and stereo analysis (integration candidate)
+## Unreleased — Phase 5 development
+
+- Phase 5.1: standalone fixed Tube, Tape, Transformer and Clean mathematical transfer curves, in-place block kernel, NumPy harmonic reference and golden fixtures, C++ precision/stability and allocation-tracking tests. No active saturation in the plugin, no version bump. Local standalone and ASan/UBSan checks passed; Windows CI pending. See [SATURATION.md](docs/SATURATION.md).
+
+## [0.4.0] - Phase 4: spectrum and stereo analysis
 
 ### Added
 - Calibrated one-sided FFT with six sizes and four windows (Hann, Hamming, Blackman-Harris, rectangular), independent PRE/POST stereo and BOTH overlay.
@@ -79,3 +83,5 @@ Fixed during validation: `return TRUE;` did not compile in the MSVC Debug-CRT al
 
 ## [0.1.0] - Phase 1: project skeleton
 - JUCE 8 / CMake VST3 skeleton, parameter architecture (`global_bypass`, `input_gain`, `output_gain`), click-free bypass and gain smoothing, sample-peak meters, resizable editor, test harness. Validated on Windows x64 (GitHub Actions) and in FL Studio.
+
+Phase 4 consolidation follow-up: Builds #25 and #26 passed; owner demonstrated v0.4.0 in FL Studio and approved PR #2, merged at 40af0fe. No public release or tag created.
