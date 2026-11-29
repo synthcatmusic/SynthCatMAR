@@ -1,0 +1,56 @@
+name: Saturation audit
+on:
+  push:
+    branches: [feature/phase-5]
+    paths:
+      - '.github/workflows/saturation-audit.yml'
+      - 'Source/DSP/Saturation/**'
+      - 'Source/Tests/Saturation*'
+      - 'tools/reference/saturation*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  independent-reference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install numerical reference dependency
+        run: python -m pip install numpy==2.2.6
+      - name: Compile raw DSP probe
+        run: g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic tools/reference/saturation_alias_probe.cpp -o alias-probe
+      - name: Compare all samples and characterize spectral residual
+        run: python tools/reference/saturation_alias_audit.py --probe ./alias-probe --output saturation-audit-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saturation-alias-sweep
+          path: saturation-audit-results/
+  sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run standalone kernel tests under ASan and UBSan
+        shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          set -euo pipefail
+          mkdir -p sanitizer-results
+          for pair in 'Core:SATURATION' 'Oversampling:OVERSAMPLING' 'Controls:CONTROLS' 'Compensation:COMPENSATION' 'Engine:ENGINE'; do
+            test="${pair%%:*}"
+            macro="${pair##*:}"
+            g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie "-DSYNTHCAT_${macro}_STANDALONE" "Source/Tests/Saturation${test}Tests.cpp" -o "sanitizer-results/${test}"
+            "sanitizer-results/${test}" 2>&1 | tee "sanitizer-results/${test}.txt"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: saturation-sanitizer-logs
+          path: sanitizer-results/*.txt

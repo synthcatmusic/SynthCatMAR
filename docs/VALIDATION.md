@@ -82,3 +82,5 @@ Phase 5.7 performance #1 completed, 396 cases on each platform. New mirrored pol
 Performance #2 completed 396 cases per platform. Paired ABBA workflow added to control runner differences, pending execution; full Build #42 still pending at review. Timing is observational; existing numerical tests remain release gates.
 
 Paired performance #1 passed, 3168 case executions; summary in PERFORMANCE.md. Build #42 Debug CRT passed, Release still running at review. New Auto Gain initial-state and DC tail tests added, not run locally; CI pending.
+
+Final Phase 5 candidate: independent NumPy direct-convolution sweep (864 cases, 1,769,472 samples, 2e-10 absolute tolerance) plus standalone ASan/UBSan tests of five suites. Diagnostic nonharmonic residual is not total aliasing. New jobs not executed locally, CI pending. See PHASE_5_RELEASE_GATE.md.

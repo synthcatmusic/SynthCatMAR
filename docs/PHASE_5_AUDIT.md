@@ -32,3 +32,6 @@ Performance #2 passed on Windows/Linux, but mixed results from separate shared r
 
 ## Paired performance and preset startup audit
 Paired benchmark #1 succeeded: median case mean elapsed time reduced 5.41% Windows, 18.25% Linux; see PERFORMANCE.md for regressions and outliers. Build #42 Debug CRT passed; Release still running at review. Source review found Auto Gain prepare initialized to unity even when the restored setting was enabled, causing an unnecessary startup ramp. Candidate initializes to the calibrated scalar when preparing/resetting; live 50 ms ramps unchanged. Added first-output checks at all factors and a restored-state processor test including DC tail decay. New checks not executed locally; CI required. Wider alias characterization, cross-host and concurrent host load remain open. No version bump or merge.
+
+## Final review candidate
+See [PHASE_5_RELEASE_GATE.md](PHASE_5_RELEASE_GATE.md) for the consolidated review matrix, verified evidence, remaining gates and limitations. New independent sweep and sanitizer jobs added; no production DSP changes. Build #44 pending at review.

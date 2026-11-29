@@ -8,7 +8,7 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 | 2 | Modular DSP routing, gain, bypass, state, latency | Consolidated |
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
-| 5 | Four saturation models and oversampling | 5.7 paired performance passed; preset startup/tail audit candidate, CI pending |
+| 5 | Four saturation models and oversampling | 5.7 final review candidate; paired benchmark and Build #42 passed, expanded audit CI pending |
 | 6 | Lookahead true-peak limiter | Planned |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
