@@ -57,3 +57,6 @@ GCC 14.2.0 optimized -Werror and ASan/UBSan: 70 checks each, zero failures. Six 
 
 ## Phase 5.5a composite engine validation
 GCC 14.2.0 optimized -Werror and ASan/UBSan: 36 checks each, zero failures; original oversampling regression 70 checks, zero failures. JUCE allocation case registered, not executed locally. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md).
+
+## Phase 5.5b host integration candidate
+Processor regression expectations updated for explicit 112-sample fixed delay, without relaxing aligned exact equality; state repair includes the new module. New host tests cover all factors, active wet, global bypass, old/new state and active allocation tracking. These tests are added but not executed locally; Windows CI required. No claim of passing build or FL Studio validation.

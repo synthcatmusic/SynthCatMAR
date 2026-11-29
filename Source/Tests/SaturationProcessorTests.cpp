@@ -1,0 +1,75 @@
+#include "PluginProcessor.h"
+#include "SynthCatTest.h"
+#include "AllocationTracker.h"
+#include <cmath>
+
+class SaturationProcessorTests final : public synthcat::test::SynthCatTest
+{
+public:
+    SaturationProcessorTests() : SynthCatTest ("Phase 5: saturation host integration") {}
+    void runTest() override
+    {
+        namespace id = synthcat::params::id;
+        const auto set = [](SynthCatProcessor& p, const char* key, float v)
+        {
+            auto* param = p.apvts.getParameter (key);
+            param->setValueNotifyingHost (param->convertTo0to1 (v));
+        };
+        constexpr int n = 4096;
+        constexpr int delay = 112;
+        begin ("Host parameters, default aligned bypass, active wet, global bypass");
+        for (int factor = 0; factor < 3; ++factor)
+        {
+            SynthCatProcessor p;
+            set (p, id::saturationFactor, static_cast<float> (factor));
+            p.setRateAndBufferSizeDetails (48000, 256);
+            p.prepareToPlay (48000, 256);
+            expectEquals (p.getLatencySamples(), delay);
+            expect (p.apvts.getRawParameterValue (id::saturationBypass)->load() >= .5f);
+            expect (!p.apvts.getParameter (id::saturationFactor)->isAutomatable());
+            juce::AudioBuffer<float> b (2, n);
+            juce::MidiBuffer midi;
+            const auto sample = [](int i){ return .7f*static_cast<float> (std::sin (.13*i)); };
+            const auto fill = [&] { for (int i=0;i<n;++i) { b.setSample (0,i,sample(i)); b.setSample (1,i,0); } };
+            fill(); p.processBlock (b,midi);
+            bool exact=true;
+            for (int i=0;i<n;++i) exact=exact && b.getSample (0,i)==(i<delay?0.f:sample(i-delay)) && b.getSample (1,i)==0;
+            expect (exact, "Default bypass preserves delayed samples exactly");
+            set (p,id::saturationBypass,0); set (p,id::saturationDrive,12);
+            fill(); p.processBlock (b,midi);
+            expect (std::abs (b.getSample (0,2048)-sample(2048-delay))>.001f);
+            expectEquals (b.getMagnitude (1,0,n),0.f);
+            set (p,id::globalBypass,1);
+            fill(); p.processBlock (b,midi);
+            exact=true; for(int i=2048;i<n;++i) exact=exact && b.getSample (0,i)==sample(i-delay);
+            expect (exact, "Global bypass remains aligned");
+            expectEquals (p.getLatencySamples(),delay);
+            p.releaseResources();
+        }
+
+        begin ("State round trip and legacy defaults");
+        SynthCatProcessor p;
+        set(p,id::saturationDrive,12);set(p,id::saturationModel,2);set(p,id::saturationBypass,0);
+        juce::MemoryBlock state; p.getStateInformation(state);
+        SynthCatProcessor restored; restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
+        expectWithinAbsoluteError(restored.apvts.getRawParameterValue(id::saturationDrive)->load(),12.f,.001f);
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationModel)->load(),2.f);
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationBypass)->load(),0.f);
+        juce::XmlElement legacy("SYNTHCAT_STATE"); legacy.setAttribute("stateVersion",3);
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(legacy,old);
+        restored.setStateInformation(old.getData(),static_cast<int>(old.getSize()));
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationBypass)->load(),1.f);
+        expectEquals(restored.apvts.getRawParameterValue(id::saturationDrive)->load(),0.f);
+
+        begin ("Active processing allocation tracking");
+        if (!synthcat::test::trackingAvailable()) { skip ("Allocation tracker unavailable"); return; }
+        set(p,id::saturationBypass,0); p.setRateAndBufferSizeDetails(48000,512);p.prepareToPlay(48000,512);
+        juce::AudioBuffer<float> buffer(2,512); buffer.clear();juce::MidiBuffer midi;
+        synthcat::test::ScopedAllocationCounter counter;
+        p.processBlock(buffer,midi);
+        const auto allocations=counter.finish();
+        expectEquals(allocations,0L);
+        p.releaseResources();
+    }
+};
+static SaturationProcessorTests saturationProcessorTests;

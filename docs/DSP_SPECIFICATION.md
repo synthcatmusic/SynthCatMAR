@@ -15,3 +15,5 @@ Phase 5.3 standalone controls and 20 ms gain-domain ramps: see [SATURATION_CONTR
 Phase 5.4 standalone DC blocker (2 Hz) and optional reference AC-RMS compensation (bounded +/-12 dB, 50 ms ramp): see [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md). No active routing.
 
 Phase 5.5a composite engine: fixed 112-sample aligned dry/wet latency, model and enable ramps; standalone only. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md). Host registration and parameter persistence pending.
+
+Phase 5.5b candidate: saturation module registered between anchored gains, defaults to bypass, fixed 112 samples reported at prepare, eight stable APVTS IDs. Factor selected on prepare only, reference gain not exposed. See [SATURATION_HOST.md](SATURATION_HOST.md).

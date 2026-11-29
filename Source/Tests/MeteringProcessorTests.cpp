@@ -57,6 +57,14 @@ namespace
         }
     };
 
+    bool alignedExact (const juce::AudioBuffer<float>& in, const juce::AudioBuffer<float>& out)
+    {
+        for (int ch = 0; ch < in.getNumChannels(); ++ch)
+            for (int i = 0; i < in.getNumSamples(); ++i)
+                if (out.getSample (ch, i) != (i < 112 ? 0.0f : in.getSample (ch, i-112))) return false;
+        return true;
+    }
+
     juce::AudioBuffer<float> toneBuffer (double seconds, double peakDb, double fs = 48000.0, double freq = 1000.0)
     {
         auto a = ebu::makeAudio (fs);
@@ -90,12 +98,12 @@ private:
         const auto original = buf;
         rig.process (buf);
 
-        expect (maxAbsDiff (original, buf) == 0.0f, "audio must be untouched at unity gain");
+        expect (alignedExact (original, buf), "audio must be untouched at unity gain");
         const auto s = rig.snapshot();
         expect (s.integratedValid && s.shortTermValid);
         expectWithinAbsoluteError (s.integratedLufs, -23.0f, 0.1f);
         expectWithinAbsoluteError (s.samplePeakHoldDb[0], -23.0f, 0.01f);
-        expectEquals (rig.proc.getLatencySamples(), 0);
+        expectEquals (rig.proc.getLatencySamples(), 112);
     }
 
     void testMeterFollowsOutputGain()
@@ -127,7 +135,7 @@ private:
             rig.process (buf);
             expect (rig.snapshot().clippedSamples[0] > 0);
             expectWithinAbsoluteError (rig.snapshot().overThresholdDb, -3.0f, 1.0e-4f);
-            expect (maxAbsDiff (original, buf) == 0.0f);
+            expect (alignedExact (original, buf));
         }
     }
 

@@ -30,7 +30,10 @@ public:
             }
             proc.processBlock (buffer, midi);
             for (int i = 0; i < buffer.getNumSamples(); ++i)
-                unchanged = unchanged && buffer.getSample (0, i) == 0.5f && buffer.getSample (1, i) == -0.5f;
+            {
+                const float expected = block*257+i < 112 ? 0.0f : 0.5f;
+                unchanged = unchanged && buffer.getSample (0, i) == expected && buffer.getSample (1, i) == -expected;
+            }
         }
         expect (unchanged, "analysis must not modify unity-gain audio");
         auto storage = std::make_unique<synthcat::dsp::AnalysisFrame>();
@@ -46,7 +49,17 @@ public:
         if (frame.valid)
         {
             expect (std::abs (frame.spectrum[0][0]+6.0206f) < 0.001f);
-            expect (std::abs (frame.spectrum[3][0]+6.0206f) < 0.001f);
+            // POST first frame includes the zero-filled latency startup. DC
+            // amplitude follows the periodic Hann-weighted nonzero fraction.
+            double totalWeight = 0, activeWeight = 0;
+            for (int i = 0; i < 4096; ++i)
+            {
+                const double w = .5-.5*std::cos (2*synthcat::dsp::SpectrumAnalysis::pi*i/4096.);
+                totalWeight += w;
+                if (i >= 112) activeWeight += w;
+            }
+            const double expectedPost = 20*std::log10 (.5*activeWeight/totalWeight);
+            expect (std::abs (frame.spectrum[3][0]-expectedPost) < 0.001);
             expect (frame.postStereo.correlationValid && frame.postStereo.correlation < -0.999);
         }
         proc.releaseResources();

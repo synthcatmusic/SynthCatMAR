@@ -15,6 +15,16 @@ namespace synthcat::params
         // Phase 3 (plugin 0.3.0): metering controls. They never affect the audio.
         inline constexpr const char* meterOverThreshold = "meter_over_threshold";
         inline constexpr const char* meterAutoReset     = "meter_auto_reset";
+
+        // Phase 5: stable host parameter IDs. Bypassed by default.
+        inline constexpr const char* saturationBypass = "saturation_bypass";
+        inline constexpr const char* saturationModel = "saturation_model";
+        inline constexpr const char* saturationFactor = "saturation_oversampling";
+        inline constexpr const char* saturationDrive = "saturation_drive";
+        inline constexpr const char* saturationMix = "saturation_mix";
+        inline constexpr const char* saturationCharacter = "saturation_character";
+        inline constexpr const char* saturationIntensity = "saturation_intensity";
+        inline constexpr const char* saturationOutput = "saturation_output";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -24,6 +34,7 @@ namespace synthcat::params
         the plugin state (see State/PluginState.h). The state format version lives there too. */
     inline constexpr int   kParameterVersion = 1;           // parameters present since 0.1.0
     inline constexpr int   kParameterVersionPhase3 = 2;     // parameters added in 0.3.0
+    inline constexpr int kParameterVersionPhase5 = 3;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -51,6 +62,27 @@ namespace synthcat::params
 
         layout.add (std::make_unique<AudioParameterBool> (
             ParameterID { id::meterAutoReset, kParameterVersionPhase3 }, "Meter Auto-Reset On Play", false));
+
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::saturationBypass, kParameterVersionPhase5 }, "Saturation Bypass", true));
+        layout.add (std::make_unique<AudioParameterChoice> (
+            ParameterID { id::saturationModel, kParameterVersionPhase5 }, "Saturation Model",
+            StringArray { "Tube", "Tape", "Transformer", "Clean" }, 0));
+        layout.add (std::make_unique<AudioParameterChoice> (
+            ParameterID { id::saturationFactor, kParameterVersionPhase5 }, "Saturation Oversampling (on prepare)",
+            StringArray { "2x", "4x", "8x" }, 0, AudioParameterChoiceAttributes().withAutomatable (false)));
+        const auto addSat = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, bool db)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { paramId, kParameterVersionPhase5 }, name,
+                NormalisableRange<float> (lo, hi, step), def,
+                AudioParameterFloatAttributes().withLabel (db ? "dB" : "%")));
+        };
+        addSat (id::saturationDrive, "Saturation Drive", 0, 24, .1f, 0, true);
+        addSat (id::saturationMix, "Saturation Mix", 0, 100, .1f, 100, false);
+        addSat (id::saturationCharacter, "Saturation Character", -100, 100, .1f, 0, false);
+        addSat (id::saturationIntensity, "Saturation Harmonic Intensity", 0, 100, .1f, 100, false);
+        addSat (id::saturationOutput, "Saturation Output", -24, 12, .1f, 0, true);
 
         return layout;
     }

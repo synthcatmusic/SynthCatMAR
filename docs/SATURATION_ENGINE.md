@@ -21,3 +21,5 @@ Local tested hashes: engine dc6504810b33b47c628670cf94ce2c885821f012; oversampli
 ## Phase 5.5b gate
 
 Register ProcessingModule with fixed latency and stable APVTS IDs/default disabled, choose documented factor-switch policy, implement state migration and reset, decide reference compensation transport and scheduling, report latency and tail, update regression expectations to compare aligned samples without relaxing exact bypass assertions, run full Windows CI and DAW validation. The plugin remains at v0.4.0 behavior until that registration. Keep main unchanged.
+
+Phase 5.5b registers a host-facing module with fixed latency and APVTS parameters. See [SATURATION_HOST.md](SATURATION_HOST.md) for the candidate and outstanding validation. Earlier standalone-only statements describe 5.5a.
