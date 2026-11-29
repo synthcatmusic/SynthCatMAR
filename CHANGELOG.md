@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.2 (unreleased): standalone fixed x2/x4/x8 FIR saturation oversampling, numerical reference and regression tests; no active plugin or version change.
+
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`;
 a MINOR bump = one completed development phase of the specification.
 

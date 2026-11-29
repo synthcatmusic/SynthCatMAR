@@ -12,3 +12,5 @@
 - FIR tail measurement for finite files, LRA histogram quantization and nonstandard rates remain documented in MEASUREMENT.md.
 
 - Phase 5.1 curves are memoryless fixed mathematical models, not physical analog emulations. Tube produces DC, all curves produce harmonics that may alias, some can exceed unity. Oversampling/filter latency, DC rejection, smooth controls/model changes, gain compensation, dry/wet alignment and actual module/host performance remain pending. Do not route the raw kernel into the master yet. See SATURATION.md.
+
+- Phase 5.2 standalone oversampling is implemented; selected-bin evidence is not a broadband alias guarantee. Full rate/frequency/amplitude matrix, CPU profiling, active latency reporting, switching and dry/wet alignment remain pending. See SATURATION_OVERSAMPLING.md.

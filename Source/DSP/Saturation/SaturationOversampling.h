@@ -1,0 +1,104 @@
+#pragma once
+#include "SaturationCore.h"
+#include <array>
+
+namespace synthcat::dsp
+{
+    // 129-tap halfband, Kaiser beta=9, centre=0.5, odd taps normalized to sum 0.5.
+    // First 32 odd taps; the remaining 32 are their mirror image.
+    inline constexpr std::array<double, 32> saturationHalfband {{
+        -8.0094377080794516e-06, 1.8668359685889391e-05, -3.6015769772966689e-05, 6.2530550907943572e-05,
+        -0.00010123092022165336, 0.00015572433251939485, -0.00023025400879618952, 0.00032974259614125995,
+        -0.00045983456571385933, 0.00062694044524724943, -0.00083828798582565045, 0.0011019880728396409,
+        -0.0014271269170136557, 0.0018239013063757168, -0.0023038212978943894, 0.0028800160862013516,
+        -0.0035676963348065184, 0.0043848542868798954, -0.0053533293064436877, 0.006500445860131307,
+        -0.007861572164318105, 0.0094842098442330831, -0.011434735421774228, 0.01380996563736878,
+        -0.01675803169215985, 0.020518564071279787, -0.025506734441132488, 0.032509337215436106,
+        -0.043216938849171146, 0.062033015292803834, -0.10511924993501813, 0.31798296508971935
+    }};
+
+    enum class SaturationFactor { x2 = 2, x4 = 4, x8 = 8 };
+
+    // One instance per channel. Configure/reset only when processing is quiescent.
+    // Fixed factor and model during a stream; switching requires future transition logic.
+    // All storage is owned inline; no allocations, locks or buffering of host blocks.
+    class SaturationOversampling final
+    {
+    public:
+        explicit SaturationOversampling (SaturationFactor factor) noexcept
+            : stages (factor == SaturationFactor::x8 ? 3u : factor == SaturationFactor::x4 ? 2u : 1u) {}
+
+        unsigned factor() const noexcept { return 1u << stages; }
+        unsigned latencySamples() const noexcept { return 128u - (128u >> stages); }
+        void reset() noexcept { state = {}; }
+
+        double processSample (double input, SaturationModel model) noexcept
+        {
+            return run<0> (sanitize (input), [model](double x) noexcept { return saturate (x, model); });
+        }
+
+        // Diagnostic linear round trip, not a bypass implementation. Reset before switching.
+        double processLinearSample (double input) noexcept
+        {
+            return run<0> (sanitize (input), [](double x) noexcept { return x; });
+        }
+
+        void processBlock (float* samples, std::size_t count, SaturationModel model) noexcept
+        {
+            if (samples == nullptr) return;
+            for (std::size_t i = 0; i < count; ++i)
+                samples[i] = static_cast<float> (processSample (samples[i], model));
+        }
+
+    private:
+        static double sanitize (double x) noexcept
+        {
+            return std::isfinite (x) && std::abs (x) >= 1e-30 ? std::clamp (x, -32.0, 32.0) : 0.0;
+        }
+        struct Delay
+        {
+            std::array<double, 256> values {};
+            unsigned head = 0;
+            void push (double x) noexcept
+            {
+                head = (head + 1u) & 255u;
+                values[head] = std::abs (x) < 1e-30 ? 0.0 : x;
+            }
+            double at (unsigned lag) const noexcept { return values[(head - lag) & 255u]; }
+            double odd() const noexcept
+            {
+                double sum = 0.0;
+                for (unsigned i = 0; i < saturationHalfband.size(); ++i)
+                {
+                    const unsigned k = 2u*i + 1u;
+                    sum += saturationHalfband[i] * (at (k) + at (128u-k));
+                }
+                return sum;
+            }
+        };
+        struct Stage { Delay up, down; };
+        std::array<Stage, 3> state {};
+        const unsigned stages;
+
+        template<unsigned depth, class Shape>
+        double run (double x, const Shape& shape) noexcept
+        {
+            if constexpr (depth == 3) return shape (x);
+            else
+            {
+                if (depth == stages) return shape (x);
+                auto& s = state[depth];
+                // Zero stuffing + FIR gain 2; at even phase only the centre is nonzero.
+                s.up.push (x);
+                const double even = run<depth+1u> (s.up.at (64u), shape);
+                s.up.push (0.0);
+                const double odd = run<depth+1u> (2.0*s.up.odd(), shape);
+                // FIR + decimation, retaining the even phase. The odd input still advances history.
+                s.down.push (even);
+                const double y = 0.5*s.down.at (64u) + s.down.odd();
+                s.down.push (odd);
+                return std::abs (y) < 1e-30 ? 0.0 : y;
+            }
+        }
+    };
+}

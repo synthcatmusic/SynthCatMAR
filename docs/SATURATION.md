@@ -48,3 +48,5 @@ GCC 14.2.0: 16559 checks, zero failures in each run, no sanitizer diagnostics ob
 
 ## Next steps
 5.2 oversampling x2/x4/x8 and measured alias rejection, passband, impulse/latency; 5.3 controls and smoothing; 5.4 DC management and gain compensation; 5.5 integration and latency-aligned mix/bypass; 5.6 UI; 5.7 complete validation and listening. Do not expose raw saturation or imply ceiling safety before these are implemented. Main stays unchanged during Phase 5.
+
+Phase 5.2 implements a standalone cascaded FIR oversampling core; see [SATURATION_OVERSAMPLING.md](SATURATION_OVERSAMPLING.md). Phase 5.1 Build #29 passed: https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46296847898. The preceding local validation text is historical.
