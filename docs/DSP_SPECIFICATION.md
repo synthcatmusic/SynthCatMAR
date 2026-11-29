@@ -13,3 +13,5 @@ Phase 5.2 standalone x2/x4/x8 oversampling: see [SATURATION_OVERSAMPLING.md](SAT
 Phase 5.3 standalone controls and 20 ms gain-domain ramps: see [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md). No active routing or automation IDs yet.
 
 Phase 5.4 standalone DC blocker (2 Hz) and optional reference AC-RMS compensation (bounded +/-12 dB, 50 ms ramp): see [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md). No active routing.
+
+Phase 5.5a composite engine: fixed 112-sample aligned dry/wet latency, model and enable ramps; standalone only. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md). Host registration and parameter persistence pending.

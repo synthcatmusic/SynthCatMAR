@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.5a (unreleased): composite saturation engine with fixed dry/wet alignment and smooth model/enable transitions; host registration pending.
+
 Phase 5.4 (unreleased): standalone 2 Hz DC blocker, optional bounded reference compensation with 50 ms ramp, tests and documentation; no active plugin or version change.
 
 Phase 5.3 (unreleased): standalone five-control saturation layer, 20 ms smoothing, reference and tests; no active plugin or version change.

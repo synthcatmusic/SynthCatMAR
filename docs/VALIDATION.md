@@ -54,3 +54,6 @@ GCC 14.2.0 optimized -Werror and ASan/UBSan: 68 checks each, zero failures. Seve
 
 ## Phase 5.4 standalone DC and compensation
 GCC 14.2.0 optimized -Werror and ASan/UBSan: 70 checks each, zero failures. Six base rates, analytic impulse and steady-state response, DC step, gain reference and bounds, invalid inputs, channel isolation, ramp and retargeting. JUCE allocation case and whole-plugin CI pending. See [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md).
+
+## Phase 5.5a composite engine validation
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 36 checks each, zero failures; original oversampling regression 70 checks, zero failures. JUCE allocation case registered, not executed locally. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md).

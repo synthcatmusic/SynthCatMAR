@@ -37,6 +37,14 @@ namespace synthcat::dsp
             return run<0> (sanitize (input), [model](double x) noexcept { return saturate (x, model); });
         }
 
+        // Caller-supplied memoryless shape, invoked at each high-rate sample.
+        // Shape must be noexcept, bounded and audio-thread safe.
+        template<class Shape>
+        double processShapedSample (double input, const Shape& shape) noexcept
+        {
+            return run<0> (sanitize (input), shape);
+        }
+
         // Diagnostic linear round trip, not a bypass implementation. Reset before switching.
         double processLinearSample (double input) noexcept
         {

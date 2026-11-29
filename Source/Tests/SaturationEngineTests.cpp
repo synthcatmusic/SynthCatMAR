@@ -1,0 +1,80 @@
+#include "../DSP/Saturation/SaturationEngine.h"
+#include <limits>
+
+namespace
+{
+    template<class Check>
+    void runEngineChecks (Check check)
+    {
+        using namespace synthcat::dsp;
+        constexpr unsigned n=4096;
+        for (auto factor : {SaturationFactor::x2,SaturationFactor::x4,SaturationFactor::x8})
+        {
+            SaturationEngine e;
+            std::array<float,n> a {},b {},input {};
+            for (unsigned i=0;i<n;++i) input[i]=static_cast<float>(.7*std::sin(.13*i));
+            a=input; float* ptr[]={a.data(),b.data()};
+            e.prepare(48000,factor); e.process(ptr,2,n);
+            bool exact=true, silent=true;
+            for(unsigned i=0;i<n;++i)
+            {
+                exact=exact && a[i]==(i<e.latency?0:input[i-e.latency]);
+                silent=silent && b[i]==0;
+            }
+            check(exact,"Default bypass bit exact at fixed 112 samples");
+            check(silent,"No cross-channel leakage");
+            a=input; b=input; e.prepare(48000,factor,{},SaturationModel::Tube,true); e.process(ptr,2,n);
+            check(a==b,"Identical stereo channels share control timing");
+            check(a[2048]!=input[2048-e.latency],"Active engine changes audio");
+            std::array<float,n> whole=a;
+            a=input; e.prepare(48000,factor,{},SaturationModel::Tube,true);
+            for(unsigned i=0;i<n;i+=31){float* q[]={a.data()+i};e.process(q,1,std::min(31u,n-i));}
+            check(a==whole,"Mono/stereo and partition independent");
+            a=input; e.prepare(48000,factor,{0,0,0,1,0},SaturationModel::Tube,true);e.process(ptr,1,n);
+            exact=true; for(unsigned i=0;i<n;++i) exact=exact&&a[i]==(i<e.latency?0:input[i-e.latency]);
+            check(exact,"Mix zero, output unity is aligned dry");
+            a=input; e.prepare(48000,factor,{},SaturationModel::Tube,true);e.process(ptr,1,1024);
+            e.setTargets({12,.7,.25,.8,-3},SaturationModel::Clean,true,true,2);
+            float* q[]={a.data()+1024}; e.process(q,1,n-1024);
+            bool finite=true; for(float v:a)finite=finite&&std::isfinite(v);
+            check(finite,"Simultaneous model and control retarget finite");
+            whole=a; a=input;e.prepare(48000,factor,{},SaturationModel::Tube,true);e.process(ptr,1,1024);
+            for(unsigned i=1024;i<n;i+=37){e.setTargets({12,.7,.25,.8,-3},SaturationModel::Clean,true,true,2);float* t[]={a.data()+i};e.process(t,1,std::min(37u,n-i));}
+            check(a==whole,"Repeated snapshots and retarget partition independent");
+            a=input;e.prepare(48000,factor,{},SaturationModel::Tube,true);e.process(ptr,1,1024);e.setTargets({},SaturationModel::Tube,false);e.process(q,1,n-1024);
+            exact=true;for(unsigned i=2048;i<n;++i)exact=exact&&a[i]==input[i-e.latency];check(exact,"Enable fade settles to exact aligned bypass");
+            e.prepare(48000,factor,{},SaturationModel::Tube,true);a.fill(0);a[0]=std::numeric_limits<float>::quiet_NaN();a[1]=std::numeric_limits<float>::infinity();e.process(ptr,1,n);
+            finite=true;for(float v:a)finite=finite&&std::isfinite(v);check(finite,"Invalid samples recover");
+        }
+        for(double rate:{44100.,48000.,88200.,96000.,176400.,192000.})
+        {
+            SaturationEngine e; e.prepare(rate,SaturationFactor::x2,{},SaturationModel::Tube,true);
+            std::array<float,256> a {};float* p[]={a.data()};
+            double sum=0;unsigned size=static_cast<unsigned>(rate*2);
+            for(unsigned i=0;i<size;i+=256){const auto k=std::min(256u,size-i);for(unsigned j=0;j<k;++j)a[j]=.5f;e.process(p,1,k);sum=a[k-1];}
+            check(std::abs(sum)<1e-8,"Composite DC rejection at all base rates");
+        }
+    }
+}
+#ifdef SYNTHCAT_ENGINE_STANDALONE
+#include <iostream>
+int main(){int checks=0,failures=0;runEngineChecks([&](bool ok,const char* msg){++checks;if(!ok){++failures;std::cerr<<msg<<'\n';}});std::cout<<checks<<" checks, "<<failures<<" failures\n";return failures!=0;}
+#else
+#include "SynthCatTest.h"
+#include "AllocationTracker.h"
+class SaturationEngineTests final : public synthcat::test::SynthCatTest
+{
+public:
+    SaturationEngineTests():SynthCatTest("Phase 5: composite saturation engine"){}
+    void runTest() override
+    {
+        begin("Aligned dry, active wet, transitions and stream invariants");runEngineChecks([this](bool ok,const char* msg){expect(ok,msg);});
+        begin("Allocation tracking");if(!synthcat::test::trackingAvailable()){skip("Allocation tracker unavailable");return;}
+        using namespace synthcat::dsp;
+        SaturationEngine e;e.prepare(48000,SaturationFactor::x8,{},SaturationModel::Tube,true);
+        std::array<float,512> a {};a.fill(.5f);float* p[]={a.data()};
+        synthcat::test::ScopedAllocationCounter counter;e.setTargets({12,.5,.5,.5,-6},SaturationModel::Clean,true);e.process(p,1,512);const auto allocations=counter.finish();expect(allocations==0,"No tracked allocations in composite engine");
+    }
+};
+static SaturationEngineTests saturationEngineTests;
+#endif
