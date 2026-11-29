@@ -26,3 +26,5 @@
 - Phase 5.6 preview is a static reference calculation, not actual output harmonics. UI render/control CI and manual accessibility/host review pending. Live factor switching, actual-factor display, reference gain scheduling/publication, full CPU and tail validation remain open.
 
 - Phase 5.7 audit increment addresses active/requested factor display, harmonic axes and extreme composite output conversion. Live factor switching, reference compensation scheduling, full CPU and tail/host validation remain outstanding. Extreme float-range clamp is numerical protection only, not a mastering limiter; upstream/downstream gain stages may still overflow extreme signals.
+
+- Adaptive large-window overlap doubles nominal analysis publications and may increase worker CPU/drop risk; profile PRE/POST, all rates, x8 saturation and multiple instances before further increases. No measured improvement yet. Large FFT retains intrinsic window duration.

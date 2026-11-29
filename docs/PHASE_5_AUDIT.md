@@ -13,3 +13,6 @@ Release gates still open: new CI, DAW checks including factor reprepare and auto
 
 ## Owner feedback: lag while turning saturation knobs
 Source confirms the previous refresh was driven by the editor's 4 Hz timer (250 ms nominal interval). Dedicated nominal 60 Hz preview scheduling (about 16-17 ms), cached DFT basis and transfer points, plot-only invalidation and hidden-tab stop/hidden-editor guard implemented. Existing audio smoothing remains 20 ms; not an audio-latency fix. Offscreen tests check timer interval and lifecycle, not wall-clock GUI responsiveness. CI and FL Studio retest pending.
+
+## Spectrum responsiveness feedback
+At 44.1 kHz, N=32768 requires 743 ms of contiguous audio and the previous N/2 hop publishes every 372 ms. GUI already polls at 25 Hz. Candidate uses N/4 hop for N>=8192, N/2 otherwise; max-window publication every 186 ms nominally, same bin spacing and calibration. Power averaging alpha derives from actual hop, preserving its 150 ms time constant. GUI footer reports selected overlap; no interpolated or fabricated spectra. Worker FFT cost at large sizes can approximately double; CPU/drop behavior and host responsiveness pending. Tests added for all six publication cadences, overlapped calibration and large-window smoothing. Not run locally; CI pending. No audio-chain latency change.

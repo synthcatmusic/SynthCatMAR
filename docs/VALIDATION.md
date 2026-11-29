@@ -68,3 +68,5 @@ Builds #29-#34 completed successfully; #34 Windows Release, Debug CRT, Python pr
 Build #35 passed. Owner screenshot shows revision 145fd7742ff4 in FL Studio, saturation view displayed with controls and plots. Source review identified requested/active oversampling ambiguity, unlabeled dBc axis, possible transfer plot clipping and extreme-finite cancellation/overflow at composite output. Candidate fixes and 72 rate/factor/model cases plus two extreme-finite regressions, active-factor lifecycle and editor status checks added. Not locally built/run; CI pending. No claim of full audit completion.
 
 Phase 5.7 GUI responsiveness increment: added deterministic preview timer start/stop/interval checks to editor regression. No local JUCE build or measured host frame time; CI pending. DFT basis uses the same reference sample phases and summation order as prior code.
+
+Phase 5.7 spectrum responsiveness candidate: adaptive overlap, unchanged FFT sizes and calibration, actual-hop smoothing coefficient. Added cadence/calibration checks for all sizes and analytical large-window DC step averaging; not executed locally, CI pending.

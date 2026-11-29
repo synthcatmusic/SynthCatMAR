@@ -12,6 +12,13 @@
 
 namespace synthcat::dsp
 {
+    // Large windows benefit from twice the publication cadence. Preserve
+    // existing small-window behavior and bound additional worker cost to 2x.
+    inline constexpr std::uint32_t analysisHop (std::uint32_t size) noexcept
+    { return size >= 8192u ? size/4u : size/2u; }
+    inline constexpr unsigned analysisOverlapPercent (std::uint32_t size) noexcept
+    { return size >= 8192u ? 75u : 50u; }
+
     // Single-consumer, overlapping contiguous frames. Never join samples across a gap.
     // All large storage belongs on the heap in the processor and in tests.
     class AnalysisAssembler
@@ -32,7 +39,7 @@ namespace synthcat::dsp
             frame.length = size; frame.smoothed = smooth; frame.sampleRate = rate; frame.window = window;
             frame.valid = false; frame.endPosition = 0; frame.dropped = 0;
             averageReady = false; peakReady = false;
-            alpha = std::exp (-static_cast<double> (size/2)/(rate*0.15));
+            alpha = std::exp (-static_cast<double> (analysisHop (size))/(rate*0.15));
             return true;
         }
 
@@ -78,9 +85,9 @@ namespace synthcat::dsp
             makeScopeTrace (frame.postScope, samples[2].data(), samples[3].data(), filled);
             frame.endPosition = next; frame.dropped = dropped; frame.valid = true;
             publish (frame);
-            const auto hop = filled/2;
+            const auto hop = analysisHop (frame.length);
             for (auto& ch : samples) std::copy (ch.begin()+hop, ch.begin()+filled, ch.begin());
-            filled = hop;
+            filled -= hop;
         }
 
     private:

@@ -27,7 +27,7 @@ namespace synthcat::gui
         for (int n : { 1024, 2048, 4096, 8192, 16384, 32768 })
             fftSize.addItem (juce::String (n), n);
         fftSize.setSelectedId (static_cast<int> (config & 0xffffu), juce::dontSendNotification);
-        fftSize.setTooltip ("FFT length in samples. Larger windows resolve closer frequencies at the cost of slower time response.");
+        fftSize.setTooltip ("FFT length. Larger windows improve bin spacing but respond more slowly. 8192 and above use 75% overlap; 4096 is recommended for responsive mixing.");
         for (auto type : { synthcat::dsp::AnalysisWindow::Hann, synthcat::dsp::AnalysisWindow::Hamming,
                            synthcat::dsp::AnalysisWindow::BlackmanHarris, synthcat::dsp::AnalysisWindow::Rectangular })
             window.addItem (synthcat::dsp::analysisWindowName (type), 1+static_cast<int> (type));
@@ -460,7 +460,8 @@ namespace synthcat::gui
         g.setColour (t::textDim);
         g.drawText (juce::String (smooth.getToggleState() ? "Avg dBFS" : "Peak dBFS")
                     + " / " + juce::String (synthcat::dsp::analysisWindowName (synthcat::dsp::AnalysisWorker::windowFromConfig (processor.analysisConfiguration())))
-                    + " / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (processor.analysisDroppedSamples()))
+                    + " / " + juce::String (static_cast<int> (synthcat::dsp::analysisOverlapPercent (processor.analysisConfiguration() & 0xffffu)))
+                    + "% overlap / Drops: " + juce::String (static_cast<juce::int64> (processor.analysisDroppedSamples()))
                     + (hold.getToggleState() ? " / Hold raw" : ""), footer, juce::Justification::centredLeft);
     }
 }
