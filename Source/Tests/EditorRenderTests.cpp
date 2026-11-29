@@ -119,6 +119,23 @@ public:
             if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
                 juce::PNGImageFormat().writeImageToStream (image, *stream);
         }
+        begin ("Stereo vectorscope receives actual antiphase frame and renders");
+        e->setStereoViewVisible (true);
+        e->setSize (880, 560);
+        e->refreshMetersNow();
+        expect (e->analysisHasLiveFrame(), "scope uses live processor snapshot");
+        auto scopeImage = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+        expectEquals (scopeImage.getWidth(), 880);
+        expectEquals (scopeImage.getHeight(), 560);
+        if (dir != nullptr)
+        {
+            const juce::File out { juce::String (dir) };
+            auto file = out.getChildFile ("editor_vectorscope_880x560.png");
+            file.deleteFile();
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                juce::PNGImageFormat().writeImageToStream (scopeImage, *stream);
+        }
+        e->setStereoViewVisible (false);
         e->setAnalysisVisible (false);
     }
 };

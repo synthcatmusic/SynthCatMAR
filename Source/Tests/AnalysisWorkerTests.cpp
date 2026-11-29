@@ -27,6 +27,9 @@ namespace
         check (std::abs (frame.spectrum[3][256]+12.0412f) < 0.001f, "post spectrum");
         check (frame.preStereo.correlationValid && frame.preStereo.correlation > 0.999, "pre correlation");
         check (frame.postStereo.correlationValid && frame.postStereo.correlation < -0.999, "post correlation");
+        check (frame.preScope.count == 1024 && frame.postScope.count == 1024, "bounded consecutive scope points");
+        check (std::abs (frame.preScope.points[4].mid-0.5f) < 1e-6f && std::abs (frame.preScope.points[4].side) < 1e-6f, "mono scope vertical");
+        check (std::abs (frame.postScope.points[4].mid) < 1e-6f && std::abs (frame.postScope.points[4].side+0.25f) < 1e-6f, "antiphase scope horizontal");
         for (std::uint64_t i = 4096; i < 6144; ++i) push (i);
         check (publications == 2 && frame.endPosition == 6144, "50 percent overlap");
         push (7000);

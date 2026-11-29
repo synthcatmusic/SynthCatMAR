@@ -21,6 +21,7 @@ public:
     /** For tests / screenshots. */
     void refreshMetersNow() { loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); }
     void setAnalysisVisible (bool visible);
+    void setStereoViewVisible (bool visible) { analysisPanel.setStereoVisible (visible); }
     bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
 
 private:

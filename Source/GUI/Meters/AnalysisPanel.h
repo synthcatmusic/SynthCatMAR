@@ -17,14 +17,18 @@ namespace synthcat::gui
         void resized() override;
         void refreshNow();
         bool hasLiveFrame() const noexcept;
+        void setStereoVisible (bool visible);
 
     private:
         void timerCallback() override;
+        void drawScope (juce::Graphics&, juce::Rectangle<float>, bool live, bool pre);
         SynthCatProcessor& processor;
         std::unique_ptr<synthcat::dsp::AnalysisFrame> frameStorage = std::make_unique<synthcat::dsp::AnalysisFrame>();
         synthcat::dsp::AnalysisFrame& frame = *frameStorage;
         double lastFrameMs = 0.0;
         juce::TextButton source { "POST" }, smooth { "SMOOTH" }, hold { "PEAK HOLD" }, reset { "RESET PEAK" };
-        juce::ComboBox fftSize;
+        juce::TextButton scopeButton { "STEREO" };
+        juce::ComboBox fftSize, octave;
+        synthcat::dsp::OctaveSmoother octaveSmoother;
     };
 }

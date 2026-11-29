@@ -2,6 +2,7 @@
 
 #include "AnalysisCapture.h"
 #include "AnalysisCore.h"
+#include "AnalysisDisplay.h"
 #include "../LockFreeSnapshot.h"
 #include <array>
 #include <chrono>
@@ -16,6 +17,7 @@ namespace synthcat::dsp
         // Channel order: pre L, pre R, post L, post R. Only length/2+1 bins are valid.
         std::array<std::array<float, maxBins>, 4> spectrum {}, peak {};
         StereoAnalysis preStereo, postStereo;
+        ScopeTrace preScope, postScope;
         std::uint64_t endPosition = 0, dropped = 0;
         double sampleRate = 0.0;
         std::uint32_t length = fftSize;
@@ -87,6 +89,8 @@ namespace synthcat::dsp
             averageReady = peakReady = true;
             frame.preStereo = analyseStereo (samples[0].data(), samples[1].data(), filled);
             frame.postStereo = analyseStereo (samples[2].data(), samples[3].data(), filled);
+            makeScopeTrace (frame.preScope, samples[0].data(), samples[1].data(), filled);
+            makeScopeTrace (frame.postScope, samples[2].data(), samples[3].data(), filled);
             frame.endPosition = next; frame.dropped = dropped; frame.valid = true;
             publish (frame);
             const auto hop = filled/2;
