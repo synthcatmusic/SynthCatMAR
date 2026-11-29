@@ -1,39 +1,26 @@
 # Changelog
 
-Phase 5.7 (unreleased): initialize restored Auto Gain at prepare/reset; add startup and tail regressions; record paired benchmark.
+All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
-Phase 5.7 (unreleased): optimize halfband FIR history layout without changing coefficients, latency or phase; legacy-stream regression and repeat benchmark pending.
+## [0.5.0] — Phase 5 integration candidate (PR #3, pending merge)
 
-Phase 5.7 (unreleased): reproducible standalone DSP performance benchmark and Windows/Linux CI artifacts; no audio-path changes.
+### Added
+- Tube, Tape, Transformer and Clean mathematical saturation curves, drive, mix, character, intensity and output.
+- Cascaded 129-tap halfband FIR x2/x4/x8, live factor selection through a bounded aligned-dry transition, fixed 112-sample host latency.
+- 2 Hz DC rejection and optional bounded reference RMS Auto Gain, 50 ms live smoothing, calibrated startup on prepare/reset.
+- Nine stable saturation parameter IDs, default bypass, state v3 compatibility, target transfer and H1-H9 harmonic preview.
+- Independent C++/NumPy audit, standalone ASan/UBSan suites, Windows/Linux timing and paired ABBA workflow.
 
-Phase 5.7 (unreleased): optional reference Auto Gain with immutable covariance lookup, persisted parameter, UI and regression tests; CI pending.
+### Changed
+- Mirrored polyphase FIR histories reduce sample storage by 25%; paired median case mean time improved 5.41% Windows / 18.25% Linux (isolated shared-runner measurements).
+- Saturation preview uses nominal 60 Hz timer and cached reference basis; FFT overlap 75% for 8192–32768, 50% otherwise, actual-hop averaging.
+- Explicit composite endpoints and representable float clamp; no mastering ceiling guarantee.
 
-Phase 5.7 (unreleased): live oversampling selection with bounded aligned-dry transition; clarified theoretical preview; CI pending.
-
-Phase 5.7 (unreleased): 75% overlap for large FFT windows, actual-hop smoothing and cadence tests; no audio-path latency change.
-
-Phase 5.7 (unreleased): improve saturation preview responsiveness with dedicated 60 Hz GUI timer, cached DFT basis and transfer points; no audio processing change.
-
-Phase 5.7 audit increment (unreleased): active/requested oversampling status, graph scales, extreme finite composite output guard, expanded regression matrix; CI pending.
-
-Phase 5.6 (unreleased candidate): saturation view with APVTS-bound controls and static transfer/harmonic preview; CI pending.
-
-Phase 5.5b (unreleased candidate): register saturation in the processor, add stable host parameters and latency-aware regression tests; CI pending.
-
-Phase 5.5a (unreleased): composite saturation engine with fixed dry/wet alignment and smooth model/enable transitions; host registration pending.
-
-Phase 5.4 (unreleased): standalone 2 Hz DC blocker, optional bounded reference compensation with 50 ms ramp, tests and documentation; no active plugin or version change.
-
-Phase 5.3 (unreleased): standalone five-control saturation layer, 20 ms smoothing, reference and tests; no active plugin or version change.
-
-Phase 5.2 (unreleased): standalone fixed x2/x4/x8 FIR saturation oversampling, numerical reference and regression tests; no active plugin or version change.
-
-All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`;
-a MINOR bump = one completed development phase of the specification.
-
-## Unreleased — Phase 5 development
-
-- Phase 5.1: standalone fixed Tube, Tape, Transformer and Clean mathematical transfer curves, in-place block kernel, NumPy harmonic reference and golden fixtures, C++ precision/stability and allocation-tracking tests. No active saturation in the plugin, no version bump. Local standalone and ASan/UBSan checks passed; Windows CI pending. See [SATURATION.md](docs/SATURATION.md).
+### Validation
+- Pre-version Builds #44–#46 passed. #46: 120 tests per Windows suite, 21,743 Release / 21,744 Debug CRT checks, zero failures, one allowed external EBU omission each.
+- Independent saturation audit: 864 cases, 1,769,472 samples, max error 1.5543122344752192e-15, no failures; 17,484 standalone sanitizer checks passed.
+- Owner FL Studio smoke confirmation; no whole-plugin real-time certification, complete host profiling, full plugin sanitizer coverage or external EBU certification. True Peak detector limitations remain.
+- Versioned candidate CI pending, no merge/tag/public release. See [release record](docs/PHASE_5_RELEASE.md).
 
 ## [0.4.0] - Phase 4: spectrum and stereo analysis
 

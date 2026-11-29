@@ -35,3 +35,6 @@ Paired benchmark #1 succeeded: median case mean elapsed time reduced 5.41% Windo
 
 ## Final review candidate
 See [PHASE_5_RELEASE_GATE.md](PHASE_5_RELEASE_GATE.md) for the consolidated review matrix, verified evidence, remaining gates and limitations. New independent sweep and sanitizer jobs added; no production DSP changes. Build #44 pending at review.
+
+## Closeout evidence
+Builds #44–#46, Saturation Audit #1 and DSP Performance #6 passed. See [PHASE_5_RELEASE.md](PHASE_5_RELEASE.md) for numerical results and owner-reported FL Studio validation. Version metadata prepared; candidate CI and explicit merge approval pending.

@@ -42,3 +42,6 @@
 - Paired timing supports retaining FIR optimization (5.41%/18.25% median case-time reduction on Windows/Linux), subject to full regression. High-rate worst cases, one analysis over-budget observation, and actual concurrent host CPU remain caveats. Auto Gain startup correction and tail regression pending CI.
 
 - Consolidated Phase 5 release gate now in PHASE_5_RELEASE_GATE.md; expanded independent sweep and standalone ASan/UBSan pending. Full plugin/thread/host sanitization and concurrent DAW profiling remain separate. Historical notes above record limitations at earlier increments; consult gate for current status.
+
+## Current Phase 5 closeout status
+The historical Phase 5 pending notes above are superseded for the implemented functionality by PHASE_5_RELEASE_GATE.md and PHASE_5_RELEASE.md. Builds #44–#46 and independent/standalone sanitizer audit passed. Remaining: full concurrent host CPU/drop/RAM profiling, cross-host and validator tests, full-plugin sanitizers/fuzzing, external EBU Windows run, broader alias/listening evidence and extreme gain overflow outside saturation. True Peak correction is prerequisite to Phase 6 ceiling claims. Versioned candidate CI and approval pending.

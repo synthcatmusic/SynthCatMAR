@@ -1,6 +1,6 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.4.0 — Phase 4 consolidated; Phase 5 development on feature/phase-5.** The standalone saturation core is under development; no public release is implied.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.5.0 — Phase 5 integration candidate on feature/phase-5 (PR #3).** Main remains v0.4.0 until owner-approved merge. Versioned candidate CI pending; no public release is implied.
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
@@ -12,21 +12,26 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 | 2 | Modular chain, latency, state and tests | Consolidated v0.2.0 |
 | 3 | Loudness, LRA, true/sample peak, RMS, crest factor, clipping and history | Consolidated v0.3.0, with documented limitations |
 | 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Consolidated in main (PR #2; Builds #25 and #26 passed) |
-| 5 | Four saturation models, oversampling and integration | 5.1 standalone core implemented; integration pending |
+| 5 | Four saturation models, oversampling and integration | Implemented; audit and pre-version CI passed; candidate CI and merge approval pending |
 | 6–12 | Limiter, dynamics, EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
 
-- Input/output gain, sample-peak bars, smooth global bypass and modular routing foundation. Reported processing latency: zero samples with the present gain-only chain.
+- Input/output gain, sample-peak bars, smooth global bypass and modular routing foundation. Reported processing latency: 112 samples at every saturation factor, including bypass (approximately 2.54 ms at 44.1 kHz).
 - Loudness panel: Integrated / Short-term / Momentary LUFS, LRA, RMS, crest factor, peak holds, clipping/ISP counters, rolling loudness history, reset, auto-reset and adjustable over threshold.
 - Spectrum: six FFT lengths (1024–32768), four periodic windows, independent PRE/POST L/R traces and BOTH overlay, logarithmic 20 Hz–20 kHz axis bounded by Nyquist, bin-spacing label, temporal power averaging, fractional-octave display smoothing and raw peak hold.
 - Stereo: normalized cross-energy correlation, side-energy width, R−L balance, M/S vectorscope, manual/automatic zoom and fading trails, negative-correlation prompt.
 - Temporary Mid or Side audition in dual mono, after the measurement taps. Stereo is the default; return to Stereo before exporting. Host-declared offline processing disables audition, but real-time exports may not be detectable.
-- Versioned state v3 saves analysis preferences, not measured history or temporary audition. Header displays configured version and Git revision.
+- Harmonic saturation: Tube, Tape, Transformer and Clean; x2/x4/x8 oversampling, live factor transitions, drive, mix, character, intensity, output, optional reference RMS Auto Gain, DC filtering and theoretical transfer/harmonic previews. Bypassed by default.
+- Versioned state v3 saves parameters and analysis preferences, not measured history or temporary audition. Header displays configured version and Git revision.
 
-Measurement does not modify the audio. Explicit audition does. There is no active saturation, compressor, limiter or EQ in the plugin signal path yet. Phase 5.1 provides a standalone mathematical saturation core and tests; see [SATURATION.md](docs/SATURATION.md).
+Measurement itself does not modify audio. Explicit audition and active saturation do. Bypassed saturation retains its fixed delay. No compressor, limiter or EQ yet. Auto Gain matches a fixed AC-RMS reference, not programme LUFS; oversampling does not guarantee alias-free audio. See [SATURATION_HOST.md](docs/SATURATION_HOST.md) and [Phase 5 release gate](docs/PHASE_5_RELEASE_GATE.md).
 
-### Validation baseline
+### Phase 5 validation
+
+[Build #46](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46318915696) passed 120 tests in each Windows suite: 21,743 Release and 21,744 Debug CRT checks, zero failures, one allowed missing external EBU fixture each. [Saturation audit #1](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46318559031) passed 864 configurations / 1,769,472 sample comparisons (max absolute error 1.5543122344752192e-15) and 17,484 standalone ASan/UBSan checks. The owner supplied a FL Studio screenshot of PR #3 temporary integration revision `8fda208e436e` and reported correct operation including export. No independent host capture or CPU profiling. These are pre-version results; candidate CI and owner merge approval remain pending. See [release record](docs/PHASE_5_RELEASE.md).
+
+### Historical Phase 4 validation baseline
 
 Build #24 ([run 46289622611](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46289622611), commit `62f4b71e2d35a6790aab36e0d83b8d99ce4c4a07`, 2026-11-29) passed Windows x64 Release (104 tests, 4081 checks, 0 failures, 1 allowed external EBU omission) and Debug CRT (104 tests, 4082 checks, 0 failures, 1 allowed external EBU omission). Release allocation tracking is partial (operator new only); Debug uses the CRT allocation hook. The Python archive preparer passed six tests. The official-file Windows job was skipped by design. The owner reported successful FL Studio operation and supplied a screenshot bearing the audited build revision, with live spectrum and zero reported drops. The earlier audition and preference checks were owner-reported on Builds #22 and #23 respectively. This is baseline evidence, not execution of the new version-bump commit.
 
@@ -85,6 +90,8 @@ Source/DSP/TruePeakMeter/       true-peak interpolator
 Source/DSP/ClippingDetector/    clip and inter-sample-over counters
 Source/DSP/Metering/            MeteringEngine, snapshot, history
 Source/DSP/Analysis/            FFT, paired SPSC capture, worker, stereo and audition
+Source/DSP/Saturation/          transfer models, polyphase FIR, controls, DC, Auto Gain and engine
+tools/benchmark/                standalone DSP and paired performance comparison
 Source/State/                   versioned state serialisation and display preferences
 Source/GUI/                     theme, loudness and analysis panels, components
 Source/Tests/                   runner, policy, allocation tracker, EBU bench, suites, reference data

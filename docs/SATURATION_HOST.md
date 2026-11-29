@@ -17,3 +17,5 @@ New saturation_auto_gain boolean (default off, automatable, existing IDs unchang
 Audit correction: when Auto Gain is already enabled at prepare/reset, initialize its coefficient from the reference table instead of starting from unity. Live enable/disable and parameter changes still use the 50 ms ramp. No new parameters or latency change. Candidate regression pending.
 
 Current candidate: nine saturation IDs including Auto Gain; GUI and live factor selection implemented; Build #42 passed after FIR optimization; startup gain correction in 2c1a6c5 pending Build #44. See PHASE_5_RELEASE_GATE.md for current evidence rather than the historical 5.5b snapshot above.
+
+Closeout: Builds #44–#46 passed including startup/tail host regressions. Current metadata v0.5.0 candidate; owner FL Studio smoke confirmation on pre-version PR integration binary. Versioned CI pending. See PHASE_5_RELEASE.md.

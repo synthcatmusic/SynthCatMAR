@@ -13,3 +13,5 @@ The footer SATURATION button opens a third view in the existing right panel; RET
 Phase 5.7 audit increment: factor label distinguishes actual prepared factor from next requested setting, via lock-free mailbox; harmonic graph has 0/-50/-100 dBc ticks and transfer scales to its endpoints. No new parameter IDs or live factor switch.
 
 Phase 5.7 responsiveness fix: the saturation preview uses a dedicated nominal 60 Hz message-thread timer, rather than the editor's 4 Hz status timer. Stop when the tab is hidden; skip preview work when the host hides the editor. Recompute only changed target snapshots, reuse immutable 256-sample H1-H9 DFT basis and cache 193 transfer points, invalidate plot bounds only. Same reference calculation, no DSP/latency change. JUCE timer/paint delivery is best-effort, not a measured frame-rate guarantee.
+
+Current v0.5.0 saturation view: nine APVTS controls, Auto Gain toggle, active/target factor label with live factor changes, static target preview including compensation, nominal 60 Hz refresh while visible. No measured live harmonic plot; full redesign remains Phase 10. Historical 5.6 notes above are superseded.

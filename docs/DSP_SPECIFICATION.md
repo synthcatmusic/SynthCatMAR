@@ -17,3 +17,5 @@ Phase 5.4 standalone DC blocker (2 Hz) and optional reference AC-RMS compensatio
 Phase 5.5a composite engine: fixed 112-sample aligned dry/wet latency, model and enable ramps; standalone only. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md). Host registration and parameter persistence pending.
 
 Phase 5.5b candidate: saturation module registered between anchored gains, defaults to bypass, fixed 112 samples reported at prepare, eight stable APVTS IDs. Factor selected on prepare only, reference gain not exposed. See [SATURATION_HOST.md](SATURATION_HOST.md).
+
+Current v0.5.0 candidate supersedes the earlier standalone/prepare-only milestone notes: live x2/x4/x8, fixed 112 samples even in bypass, nine saturation IDs, optional reference RMS Auto Gain, 2 Hz DC blocker, theoretical GUI preview, mirrored polyphase FIR. No True Peak ceiling claim; see [SATURATION_HOST.md](SATURATION_HOST.md) and [PHASE_5_RELEASE.md](PHASE_5_RELEASE.md).

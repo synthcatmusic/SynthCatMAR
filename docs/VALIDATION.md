@@ -84,3 +84,6 @@ Performance #2 completed 396 cases per platform. Paired ABBA workflow added to c
 Paired performance #1 passed, 3168 case executions; summary in PERFORMANCE.md. Build #42 Debug CRT passed, Release still running at review. New Auto Gain initial-state and DC tail tests added, not run locally; CI pending.
 
 Final Phase 5 candidate: independent NumPy direct-convolution sweep (864 cases, 1,769,472 samples, 2e-10 absolute tolerance) plus standalone ASan/UBSan tests of five suites. Diagnostic nonharmonic residual is not total aliasing. New jobs not executed locally, CI pending. See PHASE_5_RELEASE_GATE.md.
+
+## Phase 5 integration candidate validation
+Build #46 passed Windows Release 120 tests/21,743 checks and Debug CRT 120 tests/21,744 checks, zero failures and one allowed external EBU omission each. Saturation Audit #1: 864 cases, 1,769,472 samples, max absolute error 1.5543122344752192e-15; standalone ASan/UBSan 17,484 checks, zero failures. See PHASE_5_RELEASE.md for provenance, scope and remaining versioned CI.
