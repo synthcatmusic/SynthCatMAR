@@ -17,7 +17,7 @@ namespace
     };
 }
 
-/** Usage: SynthCatTests [category] [--fail-on-skip]
+/** Usage: SynthCatTests [category] [--fail-on-skip [--allow-missing-ebu]]
     Runs only the project's own tests (category "SynthCat") unless another category is named.
     Exit codes: 0 ok | 1 failed checks | 2 no tests / no assertions / silent test | 3 skips with --fail-on-skip. */
 int main (int argc, char** argv)
@@ -26,12 +26,15 @@ int main (int argc, char** argv)
 
     juce::String category = "SynthCat";
     bool failOnSkip = false;
+    bool allowMissingEbu = false;
 
     for (int i = 1; i < argc; ++i)
     {
         const juce::String arg (argv[i]);
         if (arg == "--fail-on-skip")
             failOnSkip = true;
+        else if (arg == "--allow-missing-ebu")
+            allowMissingEbu = true;
         else if (arg.startsWith ("--"))
         {
             std::cerr << "Unknown option: " << arg << std::endl;
@@ -39,6 +42,12 @@ int main (int argc, char** argv)
         }
         else
             category = arg;
+    }
+
+    if (allowMissingEbu && ! failOnSkip)
+    {
+        std::cerr << "--allow-missing-ebu requires --fail-on-skip" << std::endl;
+        return 2;
     }
 
     std::cout << "Allocation tracking: " << synthcat::test::allocationCoverageDescription() << std::endl;
@@ -55,7 +64,7 @@ int main (int argc, char** argv)
     }
 
     const auto& skips = synthcat::test::skipRegistry();
-    const auto verdict = synthcat::test::evaluate (outcomes, skips, failOnSkip);
+    const auto verdict = synthcat::test::evaluate (outcomes, skips, failOnSkip, allowMissingEbu);
 
     std::cout << "\n==== Summary (category: " << category << ") ====" << std::endl;
     for (auto& o : outcomes)

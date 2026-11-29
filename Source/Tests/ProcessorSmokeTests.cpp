@@ -132,7 +132,7 @@ private:
         Rig rig (48000.0, 512, 2);
 
         expectEquals (rig.proc.getLatencySamples(), 0);               // Phase 1 has no latency source
-        expectEquals (rig.proc.getParameters().size(), 3);
+        expectEquals (rig.proc.getParameters().size(), 5);   // 3 since 0.1.0 + 2 metering controls (0.3.0)
         expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
 
         using Layout = juce::AudioProcessor::BusesLayout;
@@ -160,7 +160,7 @@ private:
                     auto out = in;
                     processRange (rig.proc, out, 0, out.getNumSamples(), block);
 
-                    if (maxAbsDiff (in, out) != 0.0f)
+                    if (! juce::exactlyEqual (maxAbsDiff (in, out), 0.0f))
                     {
                         ++failures;
                         logMessage ("  mismatch at sr=" + juce::String (sr) + " block=" + juce::String (block)

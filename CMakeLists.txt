@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SynthCatMasteringToolkit VERSION 0.2.0 LANGUAGES C CXX)
+project(SynthCatMasteringToolkit VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -64,6 +64,13 @@ set(SYNTHCAT_SOURCES
     Source/PluginProcessor.cpp
     Source/DSP/Chain/ModuleChain.cpp
     Source/State/PluginState.cpp
+    Source/DSP/LoudnessMeter/IntegratedLoudnessGate.cpp
+    Source/DSP/LoudnessMeter/KWeighting.cpp
+    Source/DSP/LoudnessMeter/LoudnessHistogram.cpp
+    Source/DSP/LoudnessMeter/LoudnessMeter.cpp
+    Source/DSP/TruePeakMeter/TruePeakInterpolator.cpp
+    Source/DSP/Metering/MeteringEngine.cpp
+    Source/GUI/Meters/LoudnessPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp

@@ -4,6 +4,7 @@
 
 #include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
+#include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
 
 class SynthCatProcessor final : public juce::AudioProcessor
@@ -52,6 +53,10 @@ public:
         in the constructor, tests may add probe modules. */
     synthcat::dsp::ModuleChain& getChain() noexcept { return chain; }
 
+    /** Loudness / peak / clipping analysis of the OUTPUT signal (after the chain and the global bypass).
+        Read-only: it can never modify the audio. */
+    synthcat::dsp::MeteringEngine& getMetering() noexcept { return metering; }
+
 private:
     static BusesProperties makeBuses();
 
@@ -59,7 +64,12 @@ private:
     std::atomic<float>*        inputGainDb  = nullptr;
     std::atomic<float>*        outputGainDb = nullptr;
 
+    std::atomic<float>*        meterOverThreshold = nullptr;
+    std::atomic<float>*        meterAutoReset     = nullptr;
+    bool                       wasPlaying = false;
+
     synthcat::dsp::ModuleChain chain;
+    synthcat::dsp::MeteringEngine metering;
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)

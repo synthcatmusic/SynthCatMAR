@@ -1,6 +1,9 @@
 name: build
 on: [push, pull_request, workflow_dispatch]
 
+permissions:
+  contents: read
+
 jobs:
   windows-vst3:
     runs-on: windows-2022          # Visual Studio 2022, MSVC x64
@@ -10,8 +13,17 @@ jobs:
         run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
       - name: Build tests
         run: cmake --build build --config Release --target SynthCatTests --parallel
-      - name: Run tests
-        run: build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe
+      - name: Run tests and save editor screenshots
+        shell: pwsh
+        run: |
+          $env:SYNTHCAT_SCREENSHOT_DIR = "$PWD/screenshots"
+          & build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: editor-screenshots-windows
+          path: screenshots/
+          if-no-files-found: ignore
       - name: Build VST3
         run: cmake --build build --config Release --target SynthCatMasteringToolkit_VST3 --parallel
       - uses: actions/upload-artifact@v4
@@ -19,13 +31,9 @@ jobs:
           name: SynthCat-VST3-win64
           path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/
 
-  # EXPERIMENTAL (added in 0.2.0, unverified): runs the tests against the Debug CRT so that the
-  # allocation tracker can hook *every* allocation (_CrtSetAllocHook), including malloc-based ones.
-  # The Release job above only sees operator new. continue-on-error keeps this job from ever
-  # failing the workflow while it is being validated.
+  # MSVC Debug CRT exercises malloc-family allocation tracking.
   windows-tests-debug-crt:
     runs-on: windows-2022
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Configure
@@ -33,4 +41,40 @@ jobs:
       - name: Build tests (Debug)
         run: cmake --build build-debug --config Debug --target SynthCatTests --parallel
       - name: Run tests (Debug CRT, full allocation coverage expected)
-        run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe
+        run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
+
+  ebu-preparer-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check EBU archive preparation
+        run: python -m unittest discover -s scripts -p test_prepare_ebu_test_set.py
+
+  # External corpus availability is independent of ordinary build correctness.
+  # Explicitly run this job via Run workflow. A failed download or measurement
+  # must fail the manually requested validation, never count as a pass.
+  windows-ebu-official-files:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check EBU archive preparation
+        run: python -m unittest discover -s scripts -p test_prepare_ebu_test_set.py
+      - name: Download and stage the official EBU v5 loudness test set
+        shell: pwsh
+        run: python scripts/prepare_ebu_test_set.py --output "$env:RUNNER_TEMP/ebu-test-set"
+      - name: Configure
+        run: cmake -S . -B build-ebu -G "Visual Studio 17 2022" -A x64
+      - name: Build tests
+        run: cmake --build build-ebu --config Release --target SynthCatTests --parallel
+      - name: Run tests with the official EBU files
+        shell: pwsh
+        run: |
+          $env:SYNTHCAT_EBU_TEST_DIR = "$env:RUNNER_TEMP/ebu-test-set"
+          & build-ebu/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip

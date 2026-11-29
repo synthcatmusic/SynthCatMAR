@@ -3,6 +3,8 @@
 ## Signal path today
 ```
 host buffer -> [input peak] -> ModuleChain -> [output peak] -> host
+                                                   |
+                                                   +-> MeteringEngine (read-only): loudness, peaks, clipping -> GUI
                                   |
                                   +- input_gain (anchored first, not bypassable)
                                   +- ...future modules (free order)...
@@ -62,3 +64,11 @@ unprocessed (but time-aligned) audio. Anchors: modules marked `First`/`Last` alw
 Unity bit-exactness; latency alignment at 44.1-192 kHz mono/stereo; click-free bypass and reorder (step bounds);
 no output below the dry level during reorder; convergence to the exact new-order result; block-size independence
 including transitions; reset counts; zero allocations during transitions; 60 s randomized soak; state migration.
+
+
+## Metering (0.3.0)
+`MeteringEngine` receives `const` pointers to the output buffer, so it cannot modify audio. It contains `LoudnessMeter` (K-weighting,
+10 ms slices, M/S/I/LRA, RMS), one `TruePeakInterpolator` per channel and `ClipDetector`s. It publishes a `MeterSnapshot` through a
+wait-free `TripleBuffer` and a 10-minute `LoudnessHistory` of atomic floats; the GUI polls both from its timer. Controls travel the other
+way through atomics (`requestReset()`, `setOverThresholdDb()`), and the two metering parameters (`meter_over_threshold`, `meter_auto_reset`)
+are normal APVTS parameters that never touch the audio. Details, definitions and validation: `docs/MEASUREMENT.md`.

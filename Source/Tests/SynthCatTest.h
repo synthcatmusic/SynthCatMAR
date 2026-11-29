@@ -28,9 +28,9 @@ namespace synthcat::test
             beginTest (subtest);
         }
 
-        void skip (const juce::String& reason)
+        void skip (const juce::String& reason, SkipKind kind = SkipKind::Other)
         {
-            skipRegistry().push_back ({ getName(), currentSubtest, reason });
+            skipRegistry().push_back ({ getName(), currentSubtest, reason, kind });
             logMessage ("  SKIPPED: " + reason);
         }
 

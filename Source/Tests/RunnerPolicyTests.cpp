@@ -62,6 +62,19 @@ public:
             expectEquals (v.exitCode, 3);
         }
 
+        begin ("Strict CI can allow only the absent official EBU fixture");
+        {
+            const std::vector<Outcome> results { { "T", "a", 3, 0 }, { "T", "ebu", 0, 0 }, { "T", "b", 0, 0 } };
+            const SkipRecord ebu { "T", "ebu", "fixture unavailable", SkipKind::MissingOfficialEbuFiles };
+            auto v = evaluate ({ results[0], results[1] }, { ebu }, true, true);
+            expect (v.passed);
+            expectEquals (v.skipped, 1);
+            v = evaluate ({ results[0], results[1] }, { ebu }, true);
+            expectEquals (v.exitCode, 3);
+            v = evaluate (results, { ebu, { "T", "b", "another prerequisite" } }, true, true);
+            expectEquals (v.exitCode, 3);
+        }
+
         begin ("Failed checks fail the run (exit 1)");
         {
             const auto v = verdict ({ { "T", "a", 3, 1 } });
