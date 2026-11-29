@@ -35,3 +35,6 @@ Build #21 passed Windows Release (99 tests, 4001 checks), Debug CRT (99 tests, 4
 
 ## Analysis preferences and build identification
 Build #22 passed 101 tests, 4023 Release / 4024 Debug checks, zero failures and one expected EBU omission. Owner reported all eight FL Studio functional checks passed, including automatic Stereo on export. State v3 adds ANALYSIS with FFT length, window, temporal smoothing, source, octave smoothing, zoom, peak visibility, trails, scope and active panel. Older v1/v2 states restore defaults; malformed fields fall back individually; no parameter IDs change. No audition mode, measurement values or history are serialized. Editor controls are refreshed without callbacks from processor preferences, including state loaded with the editor open. The header displays the actual configured plugin version and Git revision (unknown for unversioned archives; a local dirty build may share a commit ID). Version remains 0.3.0 until Phase 4 is released. New state regression checks and GUI integration are pending Windows CI and owner verification; no standalone execution claimed for this revision.
+
+## Phase 1–4 audit follow-up
+See [PHASE_4_AUDIT.md](PHASE_4_AUDIT.md) for baseline, independent EBU and DFT results, bounded snapshot transfer and registration hardening, remaining limitations and release gate. New full Windows CI pending.

@@ -66,6 +66,7 @@ public:
     bool requestAnalysisConfiguration (std::uint32_t size, bool smooth, synthcat::dsp::AnalysisWindow window = synthcat::dsp::AnalysisWindow::Hann) noexcept { return analysis->requestConfiguration (size, smooth, window); }
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
+    std::uint64_t analysisDroppedSamples() const noexcept { return analysis->droppedSamples(); }
     synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
     void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept

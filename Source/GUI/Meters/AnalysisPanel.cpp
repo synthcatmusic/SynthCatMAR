@@ -300,7 +300,8 @@ namespace synthcat::gui
         return frame.valid && frame.sampleRate > 0.0 && frame.length == (config & 0xffffu)
             && frame.smoothed == ((config & synthcat::dsp::AnalysisWorker::smoothBit) != 0)
             && frame.window == synthcat::dsp::AnalysisWorker::windowFromConfig (config)
-            && juce::Time::getMillisecondCounterHiRes() - lastFrameMs < 500.0;
+            && juce::Time::getMillisecondCounterHiRes() - lastFrameMs
+                < std::max (500.0, 100.0 + 1000.0*frame.length/frame.sampleRate);
     }
 
     void AnalysisPanel::paint (juce::Graphics& g)
@@ -446,7 +447,7 @@ namespace synthcat::gui
                 ? juce::String ("MONO CHECK / ") : juce::String();
             if (note.isNotEmpty()) g.setColour (t::warning);
             g.drawFittedText (note + "M/S display zoom / Drops: "
-                        + juce::String (static_cast<juce::int64> (frame.dropped)), footer, juce::Justification::centredLeft, 1);
+                        + juce::String (static_cast<juce::int64> (processor.analysisDroppedSamples())), footer, juce::Justification::centredLeft, 1);
             return;
         }
         if (both)
@@ -459,7 +460,7 @@ namespace synthcat::gui
         g.setColour (t::textDim);
         g.drawText (juce::String (smooth.getToggleState() ? "Avg dBFS" : "Peak dBFS")
                     + " / " + juce::String (synthcat::dsp::analysisWindowName (synthcat::dsp::AnalysisWorker::windowFromConfig (processor.analysisConfiguration())))
-                    + " / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (frame.dropped))
+                    + " / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (processor.analysisDroppedSamples()))
                     + (hold.getToggleState() ? " / Hold raw" : ""), footer, juce::Justification::centredLeft);
     }
 }

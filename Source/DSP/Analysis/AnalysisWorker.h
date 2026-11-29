@@ -2,7 +2,8 @@
 
 #include "AnalysisCapture.h"
 #include "AnalysisCore.h"
-#include "AnalysisDisplay.h"
+#include "AnalysisFrame.h"
+#include <new>
 #include "../LockFreeSnapshot.h"
 #include <array>
 #include <chrono>
@@ -11,23 +12,6 @@
 
 namespace synthcat::dsp
 {
-    struct AnalysisFrame
-    {
-        static constexpr std::size_t fftSize = 4096, maxFftSize = 32768, maxBins = maxFftSize/2+1;
-        // Channel order: pre L, pre R, post L, post R. Only length/2+1 bins are valid.
-        std::array<std::array<float, maxBins>, 4> spectrum {}, peak {};
-        StereoAnalysis preStereo, postStereo;
-        ScopeTrace preScope, postScope;
-        std::uint64_t endPosition = 0, dropped = 0;
-        double sampleRate = 0.0;
-        std::uint32_t length = fftSize;
-        AnalysisWindow window = AnalysisWindow::Hann;
-        bool valid = false, smoothed = false;
-    };
-
-    inline bool validAnalysisSize (std::uint32_t n) noexcept
-    { return n >= 1024 && n <= AnalysisFrame::maxFftSize && (n & (n-1)) == 0; }
-
     // Single-consumer, overlapping contiguous frames. Never join samples across a gap.
     // All large storage belongs on the heap in the processor and in tests.
     class AnalysisAssembler
@@ -124,9 +108,13 @@ namespace synthcat::dsp
         {
             stop();
             const auto config = configuration();
-            if (!assembler.prepare (sampleRate, config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config)) || !capture.prepare()) return false;
-            running.store (true, std::memory_order_relaxed);
-            try { worker = std::thread ([this, config] { run (config); }); }
+            try
+            {
+                if (!assembler.prepare (sampleRate, config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config)) || !capture.prepare()) return false;
+                running.store (true, std::memory_order_relaxed);
+                worker = std::thread ([this, config] { run (config); });
+            }
+            catch (const std::bad_alloc&) { running.store (false, std::memory_order_relaxed); return false; }
             catch (const std::system_error&) { running.store (false, std::memory_order_relaxed); return false; }
             ready = true;
             return true;
@@ -153,7 +141,8 @@ namespace synthcat::dsp
         { if (ready) capture.begin (left, right, count); }
         void finish (const float* left, const float* right, std::uint32_t count) noexcept
         { if (ready) capture.finish (left, right, count); }
-        bool readSnapshot (AnalysisFrame& frame) noexcept { return mailbox.read (frame); }
+        bool readSnapshot (AnalysisFrame& frame) noexcept { return mailbox.readWith (frame, copyActiveAnalysisFrame); }
+        std::uint64_t droppedSamples() const noexcept { return capture.droppedSamples(); }
 
     private:
         void invalidate() noexcept
@@ -185,7 +174,7 @@ namespace synthcat::dsp
                 const auto dropped = capture.droppedSamples();
                 for (std::size_t i = 0; i < n; ++i)
                     assembler.push (batch[i], dropped, [this](const AnalysisFrame& frame)
-                    { mailbox.beginWrite() = frame; mailbox.publish(); });
+                    { copyActiveAnalysisFrame (mailbox.beginWrite(), frame); mailbox.publish(); });
             }
         }
         AnalysisCapture capture;
