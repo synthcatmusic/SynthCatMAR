@@ -49,6 +49,9 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
     const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
+    setMonitorMode (MonitorMode::Stereo);
+    monitor.prepare (sampleRate);
+    monitorActive.store (false, std::memory_order_release);
     chain.prepare (sampleRate, channels);
     metering.prepare (sampleRate, channels);
     analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
@@ -59,6 +62,9 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
 void SynthCatProcessor::releaseResources()
 {
     prepared = false;
+    setMonitorMode (MonitorMode::Stereo);
+    monitor.reset();
+    monitorActive.store (false, std::memory_order_release);
     analysis->stop();
 }
 
@@ -85,7 +91,7 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples);
     analysis->finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
 
-    // Metering: strictly read-only analysis of what leaves the plugin.
+    // Metering: strictly read-only analysis of the master, before temporary audition.
     metering.setOverThresholdDb (meterOverThreshold->load (std::memory_order_relaxed));
     if (auto* hostPlayHead = getPlayHead())
         if (const auto position = hostPlayHead->getPosition())
@@ -101,6 +107,21 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (int ch = 0; ch < numChannels; ++ch)
         outPeak = juce::jmax (outPeak, buffer.getMagnitude (ch, 0, totalSamples));
     outputPeak.update (outPeak);
+
+    // Audition is last: PRE/POST, loudness and gain meters remain master measurements.
+    // Offline renders which the host identifies as such must never include audition.
+    if (isNonRealtime() || numChannels != 2)
+    {
+        setMonitorMode (MonitorMode::Stereo);
+        monitor.reset();
+    }
+    else
+    {
+        if (bypassParameter != nullptr && bypassParameter->get())
+            setMonitorMode (MonitorMode::Stereo);
+        monitor.process (buffer.getWritePointer (0), buffer.getWritePointer (1), totalSamples, getMonitorMode());
+    }
+    monitorActive.store (monitor.active(), std::memory_order_release);
 }
 
 juce::AudioProcessorEditor* SynthCatProcessor::createEditor()
@@ -124,6 +145,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (! parsed.has_value())
         return;
 
+    setMonitorMode (MonitorMode::Stereo);
     apvts.replaceState (parsed->parameters);
 
     // Parameters that the saved state does not contain (state written by an older version, e.g. the metering

@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "DSP/Analysis/AnalysisWorker.h"
+#include "DSP/Analysis/MonitorMatrix.h"
 #include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
 #include "DSP/Metering/MeteringEngine.h"
@@ -56,7 +57,7 @@ public:
     synthcat::dsp::ModuleChain& getChain() noexcept { return chain; }
 
     /** Loudness / peak / clipping analysis of the OUTPUT signal (after the chain and the global bypass).
-        Read-only: it can never modify the audio. */
+        Read-only; measures the master before temporary audition and never modifies audio. */
     synthcat::dsp::MeteringEngine& getMetering() noexcept { return metering; }
 
     /** Latest analysis frame: single message-thread reader only. */
@@ -64,6 +65,16 @@ public:
     bool requestAnalysisConfiguration (std::uint32_t size, bool smooth, synthcat::dsp::AnalysisWindow window = synthcat::dsp::AnalysisWindow::Hann) noexcept { return analysis->requestConfiguration (size, smooth, window); }
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
+
+    // Temporary audition, deliberately not a parameter or part of saved state.
+    using MonitorMode = synthcat::dsp::MonitorMode;
+    void setMonitorMode (MonitorMode mode) noexcept
+    {
+        if (!synthcat::dsp::validMonitorMode (mode)) mode = MonitorMode::Stereo;
+        monitorRequested.store (mode, std::memory_order_release);
+    }
+    MonitorMode getMonitorMode() const noexcept { return monitorRequested.load (std::memory_order_acquire); }
+    bool monitorIsActive() const noexcept { return monitorActive.load (std::memory_order_acquire); }
 
 private:
     static BusesProperties makeBuses();
@@ -81,6 +92,11 @@ private:
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
     // Ownership is established once in construction and never changes during processing.
     std::unique_ptr<synthcat::dsp::AnalysisWorker> analysis = std::make_unique<synthcat::dsp::AnalysisWorker>();
+    synthcat::dsp::MonitorMatrix monitor;
+    std::atomic<MonitorMode> monitorRequested { MonitorMode::Stereo };
+    std::atomic<bool> monitorActive { false };
+    static_assert (std::atomic<MonitorMode>::is_always_lock_free && std::atomic<bool>::is_always_lock_free,
+                   "Audition communication must be lock-free");
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)

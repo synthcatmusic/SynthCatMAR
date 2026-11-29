@@ -43,7 +43,8 @@ private:
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
 
-    juce::Label latencyLabel;
+    juce::Label latencyLabel, monitorWarning;
+    juce::ComboBox monitorSelector;
     juce::TooltipWindow tooltipWindow { this, 600 };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatEditor)

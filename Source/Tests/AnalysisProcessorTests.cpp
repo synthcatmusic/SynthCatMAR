@@ -52,6 +52,49 @@ public:
         proc.releaseResources();
         proc.readAnalysisSnapshot (frame);
         expect (!frame.valid);
+
+        begin ("Temporary audition, host-declared offline guard and state restore");
+        proc.prepareToPlay (48000, 1024);
+        juce::AudioBuffer<float> audition (2, 1024);
+        auto render = [&]
+        {
+            for (int i = 0; i < audition.getNumSamples(); ++i)
+            {
+                audition.setSample (0, i, 0.75f);
+                audition.setSample (1, i, -0.25f);
+            }
+            proc.processBlock (audition, midi);
+        };
+        using Mode = SynthCatProcessor::MonitorMode;
+        proc.setNonRealtime (false);
+        proc.setMonitorMode (Mode::Mid);
+        render();
+        expect (audition.getSample (0, 1023) == 0.25f && audition.getSample (1, 1023) == 0.25f);
+        proc.setMonitorMode (Mode::Side);
+        render();
+        expect (audition.getSample (0, 1023) == 0.5f && audition.getSample (1, 1023) == 0.5f);
+        expect (proc.monitorIsActive());
+        proc.setNonRealtime (true);
+        render();
+        expect (audition.getSample (0, 0) == 0.75f && audition.getSample (1, 0) == -0.25f,
+                "offline path must be stereo from the first sample");
+        expect (proc.getMonitorMode() == Mode::Stereo && !proc.monitorIsActive());
+        proc.setNonRealtime (false);
+        proc.setMonitorMode (Mode::Mid);
+        render();
+        juce::MemoryBlock state;
+        proc.getStateInformation (state);
+        proc.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
+        expect (proc.getMonitorMode() == Mode::Stereo, "audition must not survive state restore");
+        render();
+        expect (audition.getSample (0, 1023) == 0.75f && audition.getSample (1, 1023) == -0.25f);
+        proc.setMonitorMode (Mode::Side);
+        render();
+        proc.apvts.getParameter (synthcat::params::id::globalBypass)->setValueNotifyingHost (1.0f);
+        render();
+        expect (proc.getMonitorMode() == Mode::Stereo && !proc.monitorIsActive());
+        expect (audition.getSample (0, 1023) == 0.75f && audition.getSample (1, 1023) == -0.25f);
+        proc.releaseResources();
     }
 };
 static AnalysisProcessorTests analysisProcessorTests;
