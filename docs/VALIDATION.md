@@ -51,3 +51,6 @@ GCC 14.2.0 optimized C++17 with -Werror and ASan/UBSan: 70 checks each, zero fai
 
 ## Phase 5.3 standalone saturation controls
 GCC 14.2.0 optimized -Werror and ASan/UBSan: 68 checks each, zero failures. Seven clock rates, analytic ramps and retargeting, model morph, intensity/mix, invalid values and four independent Python transfer fixtures. JUCE allocation case and whole-plugin CI pending. See [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md).
+
+## Phase 5.4 standalone DC and compensation
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 70 checks each, zero failures. Six base rates, analytic impulse and steady-state response, DC step, gain reference and bounds, invalid inputs, channel isolation, ramp and retargeting. JUCE allocation case and whole-plugin CI pending. See [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md).

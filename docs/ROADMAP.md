@@ -8,7 +8,7 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 | 2 | Modular DSP routing, gain, bypass, state, latency | Consolidated |
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
-| 5 | Four saturation models and oversampling | 5.3 standalone controls implemented; CI pending |
+| 5 | Four saturation models and oversampling | 5.4 standalone DC and compensation implemented; CI pending |
 | 6 | Lookahead true-peak limiter | Planned |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
@@ -28,7 +28,7 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 1. Four distinct analog-inspired mathematical models: Tube, Tape, Transformer and Clean; standalone implementation and local validation complete; Build #29 passed. See [SATURATION.md](SATURATION.md).
 2. Oversampling x2/x4/x8; standalone FIR core and selected alias/response tests complete; Windows CI pending. See [SATURATION_OVERSAMPLING.md](SATURATION_OVERSAMPLING.md).
 3. Drive, mix, character, harmonic intensity and output controls; standalone smoothing and transfer semantics implemented, CI pending. See [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md).
-4. DC management and documented gain compensation.
+4. DC management and documented gain compensation; standalone primitives and tests implemented, CI pending. See [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md).
 5. Integrate with stable IDs, bypass, latency and dry/wet alignment; no hidden gain or clipping guarantees.
 6. Usable controls and harmonic visualization.
 7. Independent DSP reference, block/rate/allocation tests, listening and host checks; v0.5.0 only after review. True Peak limitations remain a prerequisite for Phase 6 ceiling claims.

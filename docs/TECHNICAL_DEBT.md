@@ -16,3 +16,5 @@
 - Phase 5.2 standalone oversampling is implemented; selected-bin evidence is not a broadband alias guarantee. Full rate/frequency/amplitude matrix, CPU profiling, active latency reporting, switching and dry/wet alignment remain pending. See SATURATION_OVERSAMPLING.md.
 
 - Phase 5.3 standalone controls implemented; coherent APVTS target transport, shared base/high-rate control timing, smooth model/factor transitions, wet/dry alignment, DC management and actual CPU/automation/host tests remain pending. See SATURATION_CONTROLS.md.
+
+- Phase 5.4 standalone DC and reference gain primitives implemented. IIR phase/tail and dry/wet interaction, off-thread calibration scheduling/publication, stale gain policy, integrated performance and host validation remain open. No automatic LUFS normalization or ceiling guarantee. See SATURATION_COMPENSATION.md.
