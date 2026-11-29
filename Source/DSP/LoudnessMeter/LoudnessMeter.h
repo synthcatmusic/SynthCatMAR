@@ -4,6 +4,7 @@
 #include <limits>
 #include <vector>
 
+#include "IntegratedLoudnessGate.h"
 #include "KWeighting.h"
 #include "LoudnessHistogram.h"
 
@@ -32,7 +33,6 @@ namespace synthcat::dsp
         static constexpr int    kShortTermSlices  = 300;    // 3 s
         static constexpr double kLufsOffset       = -0.691;
         static constexpr double kAbsoluteGateLufs = -70.0;
-        static constexpr double kIntegratedRelativeGateLu = 10.0;
         static constexpr double kRangeRelativeGateLu      = 20.0;
         static constexpr double kRangeStableSeconds       = 60.0;   // Tech 3341 sec. 2.4
 
@@ -41,6 +41,7 @@ namespace synthcat::dsp
             static constexpr double kNoValue = -std::numeric_limits<double>::infinity();
 
             bool   momentaryValid = false, shortTermValid = false, integratedValid = false, rangeValid = false;
+            bool   integratedGateExact = true;            // false after pooling new block energies
             bool   rangeStable = false;                       // false during the first 60 s after reset
             double momentaryLufs = kNoValue, shortTermLufs = kNoValue, integratedLufs = kNoValue;
             double loudnessRangeLu = 0.0;
@@ -93,7 +94,7 @@ namespace synthcat::dsp
         double totalRaw[kMaxChannels] {};
         uint64_t totalSamples = 0;
 
-        LoudnessHistogram blockHistogram;       // integrated loudness
+        IntegratedLoudnessGate integratedGate;  // integrated loudness
         LoudnessHistogram shortTermHistogram;   // loudness range
 
         Readings current;

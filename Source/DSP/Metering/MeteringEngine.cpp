@@ -108,6 +108,7 @@ namespace synthcat::dsp
         s.momentaryLufs = (float) r.momentaryLufs;   s.momentaryValid = r.momentaryValid;
         s.shortTermLufs = (float) r.shortTermLufs;   s.shortTermValid = r.shortTermValid;
         s.integratedLufs = (float) r.integratedLufs; s.integratedValid = r.integratedValid;
+        s.integratedGateExact = r.integratedGateExact;
         s.loudnessRangeLu = (float) r.loudnessRangeLu;
         s.rangeValid = r.rangeValid;                 s.rangeStable = r.rangeStable;
         s.momentaryMaxLufs = (float) r.momentaryMaxLufs;

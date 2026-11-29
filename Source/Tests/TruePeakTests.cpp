@@ -50,6 +50,7 @@ public:
         testEbuCases15to19();
         testEbuCases20to23();
         testAgainstIdealInterpolation();
+        testNearNyquist();
         testOtherSampleRates();
         testSilenceAndStability();
     }
@@ -67,8 +68,11 @@ private:
 
         TruePeakInterpolator tp;
         tp.prepare (48000.0);
-        expectEquals (tp.getTapsPerPhase(), 49);
-        expectEquals (tp.getDelaySamples(), 24);
+        expectEquals (tp.getTapsPerPhase(), 161);
+        expectEquals (tp.getDelaySamples(), 80);
+        tp.prepare (96000.0);
+        expectEquals (tp.getTapsPerPhase(), 129);
+        expectEquals (tp.getDelaySamples(), 64);
     }
 
     void testPhaseZeroReproducesInput()
@@ -166,6 +170,45 @@ private:
             expectWithinAbsoluteError (samplePeakDb, c.refSample, 1.0e-4, juce::String (c.name) + " sample peak");
             expectWithinAbsoluteError (tpDb, c.refTrue, 0.03, juce::String (c.name) + " true peak (meter " + juce::String (tpDb, 4)
                                                              + ", ideal " + juce::String (c.refTrue, 4) + ")");
+        }
+    }
+
+    void testNearNyquist()
+    {
+        begin ("Phase-coherent near-Nyquist regression, 17 positions within half a sample");
+        constexpr int period = 960;
+        for (double fs : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+        {
+            double worst = 0.0;
+            double referencePhase = 0.0;
+            for (int phaseStep = 0; phaseStep <= 16; ++phaseStep)
+            {
+                const double phase = (double) phaseStep / 32.0;
+                // All 22 cosines are +1 at this fractional sample. The exact peak is 0 dBTP.
+                const auto x = periodic (period, [=] (int sample)
+                {
+                    double amplitude = 0.0;
+                    for (int bin = 455; bin < 477; ++bin)
+                        amplitude += std::cos (2.0 * kPi * bin * ((double) sample - phase) / period);
+                    return amplitude / 22.0;
+                });
+                const auto measured = steadyStateTruePeakDb (x, fs);
+                worst = std::min (worst, measured);
+                if (phaseStep == 12)
+                    referencePhase = measured;   // original -0.985 dB adversarial case
+                expect (measured <= 0.02, "near-Nyquist gain at fs=" + juce::String (fs));
+            }
+            logMessage ("  fs=" + juce::String (fs) + ", phase 0.375: " + juce::String (referencePhase, 4)
+                        + " dBTP, sweep min " + juce::String (worst, 4));
+            if (fs < 96000.0)
+            {
+                expect (referencePhase >= -0.25, "original 48 kHz near-Nyquist case");
+                expect (worst >= -0.30, "4x near-Nyquist phase sweep");
+            }
+            else if (fs < 192000.0)
+                expect (worst >= -0.65, "2x near-Nyquist phase sweep");
+            else
+                expectWithinAbsoluteError (referencePhase, -0.985204, 0.001, "192 kHz sample-peak policy");
         }
     }
 

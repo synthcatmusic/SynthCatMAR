@@ -1,6 +1,9 @@
 name: build
 on: [push, pull_request, workflow_dispatch]
 
+permissions:
+  contents: read
+
 jobs:
   windows-vst3:
     runs-on: windows-2022          # Visual Studio 2022, MSVC x64
@@ -11,7 +14,7 @@ jobs:
       - name: Build tests
         run: cmake --build build --config Release --target SynthCatTests --parallel
       - name: Run tests
-        run: build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe
+        run: build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
       - name: Build VST3
         run: cmake --build build --config Release --target SynthCatMasteringToolkit_VST3 --parallel
       - uses: actions/upload-artifact@v4
@@ -19,13 +22,9 @@ jobs:
           name: SynthCat-VST3-win64
           path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/
 
-  # EXPERIMENTAL (added in 0.2.0, unverified): runs the tests against the Debug CRT so that the
-  # allocation tracker can hook *every* allocation (_CrtSetAllocHook), including malloc-based ones.
-  # The Release job above only sees operator new. continue-on-error keeps this job from ever
-  # failing the workflow while it is being validated.
+  # MSVC Debug CRT exercises malloc-family allocation tracking.
   windows-tests-debug-crt:
     runs-on: windows-2022
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - name: Configure
@@ -33,29 +32,20 @@ jobs:
       - name: Build tests (Debug)
         run: cmake --build build-debug --config Debug --target SynthCatTests --parallel
       - name: Run tests (Debug CRT, full allocation coverage expected)
-        run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe
+        run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
 
-  # EXPERIMENTAL (added in 0.3.0, unverified): evaluates the OFFICIAL EBU loudness test files if they can be downloaded.
-  # The download URL is the one used by the EBU site for the v5.0 set and has not been verified; if it fails the
-  # official-file test is reported as SKIPPED (never as passed). Also uploads screenshots of the editor rendered
-  # off-screen on Windows. continue-on-error keeps this job from ever failing the workflow.
   windows-ebu-official-files:
     runs-on: windows-2022
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Download the EBU loudness test set
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check EBU archive preparation
+        run: python -m unittest discover -s scripts -p test_prepare_ebu_test_set.py
+      - name: Download and stage the official EBU v5 loudness test set
         shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force ebu-test-set | Out-Null
-          $urls = @(
-            "https://tech.ebu.ch/files/live/sites/tech/files/shared/testmaterial/ebu-loudness-test-setv05.zip",
-            "https://tech.ebu.ch/files/live/sites/tech/files/shared/testmaterial/ebu-loudness-test-setv03.zip")
-          foreach ($u in $urls) {
-            try { Invoke-WebRequest -Uri $u -OutFile ebu.zip -ErrorAction Stop; Expand-Archive ebu.zip -DestinationPath ebu-test-set -Force; Write-Host "downloaded $u"; break }
-            catch { Write-Host "download failed: $u" }
-          }
-          Get-ChildItem -Recurse ebu-test-set | Select-Object -First 80 FullName
+        run: python scripts/prepare_ebu_test_set.py --output "$env:RUNNER_TEMP/ebu-test-set"
       - name: Configure
         run: cmake -S . -B build-ebu -G "Visual Studio 17 2022" -A x64
       - name: Build tests
@@ -63,11 +53,12 @@ jobs:
       - name: Run tests with the official EBU files and save editor screenshots
         shell: pwsh
         run: |
-          $env:SYNTHCAT_EBU_TEST_DIR = "$PWD/ebu-test-set"
+          $env:SYNTHCAT_EBU_TEST_DIR = "$env:RUNNER_TEMP/ebu-test-set"
           $env:SYNTHCAT_SCREENSHOT_DIR = "$PWD/screenshots"
-          & build-ebu/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe
+          & build-ebu/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: editor-screenshots-windows
           path: screenshots/
+          if-no-files-found: ignore

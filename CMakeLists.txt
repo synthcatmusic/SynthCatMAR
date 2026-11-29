@@ -64,6 +64,7 @@ set(SYNTHCAT_SOURCES
     Source/PluginProcessor.cpp
     Source/DSP/Chain/ModuleChain.cpp
     Source/State/PluginState.cpp
+    Source/DSP/LoudnessMeter/IntegratedLoudnessGate.cpp
     Source/DSP/LoudnessMeter/KWeighting.cpp
     Source/DSP/LoudnessMeter/LoudnessHistogram.cpp
     Source/DSP/LoudnessMeter/LoudnessMeter.cpp

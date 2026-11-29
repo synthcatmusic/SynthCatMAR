@@ -7,6 +7,7 @@
 #include "DSP/LockFreeSnapshot.h"
 #include "DSP/Metering/MeteringEngine.h"
 #include "EbuCases.h"
+#include "HistoryStress.h"
 #include "SynthCatTest.h"
 #include "TestUtils.h"
 
@@ -39,6 +40,7 @@ namespace
         bool ok = a.numChannels == b.numChannels && a.elapsedSeconds == b.elapsedSeconds
                && eq (a.momentaryLufs, b.momentaryLufs) && eq (a.shortTermLufs, b.shortTermLufs)
                && eq (a.integratedLufs, b.integratedLufs) && eq (a.loudnessRangeLu, b.loudnessRangeLu)
+               && a.integratedGateExact == b.integratedGateExact
                && eq (a.momentaryMaxLufs, b.momentaryMaxLufs) && eq (a.shortTermMaxLufs, b.shortTermMaxLufs)
                && eq (a.rms3sDb, b.rms3sDb) && eq (a.rmsIntegratedDb, b.rmsIntegratedDb) && eq (a.samplePeak3sDb, b.samplePeak3sDb)
                && eq (a.crest3sDb, b.crest3sDb) && eq (a.crestIntegratedDb, b.crestIntegratedDb);
@@ -71,6 +73,7 @@ public:
         testRobustness();
         testAudioIsNeverModified();
         testSnapshotMailboxStress();
+        testConcurrentHistory();
         testNoAllocation();
         testCpuCost();
     }
@@ -346,6 +349,16 @@ private:
         expectEquals ((int) torn, 0, "torn reads");
         expectEquals ((int) backwards, 0, "values going backwards");
         expect (reads > 1000 && published.load() > 1000, "stress run too short: " + juce::String ((int) reads) + " reads");
+    }
+
+    void testConcurrentHistory()
+    {
+        begin ("Concurrent history copies are coherent across overwrite and reset");
+        const auto result = synthcat::test::stressLoudnessHistory();
+        logMessage ("  coherent copies=" + juce::String (result.accepted)
+                    + ", contention rejections=" + juce::String (result.rejected));
+        expect (result.accepted > 0 && result.rejected > 0, "stress must exercise publication and contention");
+        expectEquals (result.inconsistent, 0);
     }
 
     void testCpuCost()

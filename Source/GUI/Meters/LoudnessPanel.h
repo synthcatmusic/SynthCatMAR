@@ -32,7 +32,7 @@ namespace synthcat::gui
 
         synthcat::dsp::MeteringEngine& metering;
         synthcat::dsp::MeterSnapshot snapshot;
-        std::vector<synthcat::dsp::LoudnessHistory::Point> points;
+        std::vector<synthcat::dsp::LoudnessHistory::Point> points, historyScratch;
         int numPoints = 0;
 
         juce::TextButton resetButton { "RESET" };

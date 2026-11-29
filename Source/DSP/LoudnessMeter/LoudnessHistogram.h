@@ -13,8 +13,8 @@ namespace synthcat::dsp
         block is binned by its loudness in 0.01 LU bins, and every bin keeps both the number of blocks and
         the exact sum of their mean-square energies:
           * the mean that forms the result uses the EXACT energy sums (no quantisation of energies),
-          * only the position of the gate edges is quantised to 0.01 LU (a block within 0.005 LU of a
-            threshold may be classified on the other side, shifting the result by far less than 0.001 LU).
+          * the gate is evaluated at the 0.01 LU bin centres. Blocks close to its edge can be
+            classified differently from an exact gate, and the error depends on their number and energy.
         Range: -70 LUFS (absolute gate) to +40 LUFS. Louder blocks are clamped into the last bin. */
     class LoudnessHistogram
     {

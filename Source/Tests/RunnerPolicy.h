@@ -6,7 +6,12 @@
 namespace synthcat::test
 {
     struct Outcome    { juce::String test, subtest; int passes = 0, failures = 0; };
-    struct SkipRecord { juce::String test, subtest, reason; };
+    enum class SkipKind { Other, MissingOfficialEbuFiles };
+    struct SkipRecord
+    {
+        juce::String test, subtest, reason;
+        SkipKind kind = SkipKind::Other;
+    };
 
     struct Verdict
     {
@@ -26,5 +31,5 @@ namespace synthcat::test
         When several apply the first of 2, 1, 3 wins. */
     Verdict evaluate (const std::vector<Outcome>& outcomes,
                       const std::vector<SkipRecord>& skips,
-                      bool failOnSkip);
+                      bool failOnSkip, bool allowMissingEbu = false);
 }

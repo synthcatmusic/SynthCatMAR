@@ -1,8 +1,11 @@
 #include "RunnerPolicy.h"
 
+#include <algorithm>
+
 namespace synthcat::test
 {
-    Verdict evaluate (const std::vector<Outcome>& outcomes, const std::vector<SkipRecord>& skips, bool failOnSkip)
+    Verdict evaluate (const std::vector<Outcome>& outcomes, const std::vector<SkipRecord>& skips,
+                      bool failOnSkip, bool allowMissingEbu)
     {
         Verdict v;
         v.testsRun = (int) outcomes.size();
@@ -36,6 +39,10 @@ namespace synthcat::test
         }
 
         v.skipped = (int) skips.size();
+        const auto unexpectedSkips = (int) std::count_if (skips.begin(), skips.end(), [allowMissingEbu] (const auto& skip)
+        {
+            return ! allowMissingEbu || skip.kind != SkipKind::MissingOfficialEbuFiles;
+        });
 
         if (! outcomes.empty() && v.checksPassed + v.checksFailed == 0)
         {
@@ -46,12 +53,12 @@ namespace synthcat::test
         if (v.checksFailed > 0)
             v.problems.add (juce::String (v.checksFailed) + " check(s) failed.");
 
-        if (failOnSkip && v.skipped > 0)
-            v.problems.add (juce::String (v.skipped) + " test(s) were skipped and --fail-on-skip is set.");
+        if (failOnSkip && unexpectedSkips > 0)
+            v.problems.add (juce::String (unexpectedSkips) + " unexpected skip(s) with --fail-on-skip.");
 
         if (policyViolation)                       v.exitCode = 2;
         else if (v.checksFailed > 0)               v.exitCode = 1;
-        else if (failOnSkip && v.skipped > 0)      v.exitCode = 3;
+        else if (failOnSkip && unexpectedSkips > 0)      v.exitCode = 3;
         else                                       v.exitCode = 0;
 
         v.passed = v.exitCode == 0;

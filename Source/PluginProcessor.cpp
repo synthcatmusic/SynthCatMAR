@@ -77,8 +77,8 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     // Metering: strictly read-only analysis of what leaves the plugin.
     metering.setOverThresholdDb (meterOverThreshold->load (std::memory_order_relaxed));
-    if (auto* playHead = getPlayHead())
-        if (const auto position = playHead->getPosition())
+    if (auto* hostPlayHead = getPlayHead())
+        if (const auto position = hostPlayHead->getPosition())
         {
             const bool playing = position->getIsPlaying();
             if (playing && ! wasPlaying && meterAutoReset->load (std::memory_order_relaxed) >= 0.5f)

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace synthcat::dsp
@@ -8,12 +10,11 @@ namespace synthcat::dsp
 
         Oversampling factor (so that the oversampled rate is at least ~176 kHz):
             fs < 96 kHz   -> 4x      96 kHz <= fs < 192 kHz -> 2x      fs >= 192 kHz -> 1x (sample peak)
-        The interpolation filter is our own design (BS.1770 gives an example filter, not a mandatory one):
-        a Kaiser-windowed sinc (beta = 9) with cut-off at the INPUT Nyquist frequency, 49 taps per phase for
-        4x and 65 for 2x. Its centre tap is exactly 1 and falls on a multiple of the factor, so phase 0 of the
-        output reproduces the (delayed) input sample exactly and the reported true peak can never be lower
-        than the sample peak. The measurement is delayed by getDelaySamples() input samples (24 for 4x);
-        flush with that many zeros to see the very end of a file.
+        Kaiser-windowed sinc (beta = 3), cut-off at input Nyquist, with 161 / 129 taps including the
+        integral phase. The exact delayed input is the integral phase and a lower bound on the result.
+        Fractional phases use 160 / 128 in-support taps, normalised for unity at DC.
+        The analysis delay is 80 samples at 4x, 64 at 2x, and zero at 1x.
+        Flush the filter with zeros when measuring a finite file.
 
         process() allocates nothing. prepare() allocates. */
     class TruePeakInterpolator
@@ -46,18 +47,26 @@ namespace synthcat::dsp
             if (++pos == taps) pos = 0;
             const float* w = history.data() + pos;           // oldest ... newest
 
-            float peak = 0.0f;
+            const float delayed = std::abs (w[delay]);
+            float peak = delayed;
+            const auto phaseTaps = taps - 1;   // the oldest sample has zero weight in every fractional phase
             const float* c = coeffs.data();
-            for (int k = 0; k < factor; ++k, c += taps)
+            ++w;
+
+            for (int k = 1; k < factor; ++k, c += phaseTaps)
             {
-                float acc = 0.0f;
-                for (int i = 0; i < taps; ++i)
-                    acc += c[i] * w[i];
-                peak = acc < 0.0f ? (-acc > peak ? -acc : peak) : (acc > peak ? acc : peak);
+                float sum0 = 0.0f, sum1 = 0.0f, sum2 = 0.0f, sum3 = 0.0f;
+                for (int i = 0; i < phaseTaps; i += 4)
+                {
+                    sum0 += c[i] * w[i];
+                    sum1 += c[i + 1] * w[i + 1];
+                    sum2 += c[i + 2] * w[i + 2];
+                    sum3 += c[i + 3] * w[i + 3];
+                }
+                peak = std::max (peak, std::abs ((sum0 + sum1) + (sum2 + sum3)));
             }
 
-            const float d = w[taps - 1 - delay];
-            return { peak, d < 0.0f ? -d : d };
+            return { peak, delayed };
         }
 
         int getFactor() const noexcept       { return factor; }
@@ -65,7 +74,7 @@ namespace synthcat::dsp
         int getTapsPerPhase() const noexcept { return taps; }
 
     private:
-        int factor = 4, taps = 49, delay = 24, pos = 0;
+        int factor = 1, taps = 1, delay = 0, pos = 0;
         std::vector<float> history;      // 2 * taps (duplicated so that a window is always contiguous)
         std::vector<float> coeffs;       // factor * taps, each phase stored oldest-sample-first
     };

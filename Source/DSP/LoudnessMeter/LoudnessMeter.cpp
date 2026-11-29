@@ -32,7 +32,7 @@ namespace synthcat::dsp
         kRing.assign ((size_t) kShortTermSlices * kMaxChannels, 0.0);
         rawRing.assign ((size_t) kShortTermSlices * kMaxChannels, 0.0);
         peakRing.assign ((size_t) kShortTermSlices, 0.0f);
-        blockHistogram.prepare();
+        integratedGate.prepare();
         shortTermHistogram.prepare();
         prepared = true;
         reset();
@@ -50,7 +50,7 @@ namespace synthcat::dsp
         sliceCount = 0;
         totalSamples = 0;
         hopCompleted = false;
-        blockHistogram.reset();
+        integratedGate.reset();
         shortTermHistogram.reset();
         current = Readings();
     }
@@ -165,11 +165,12 @@ namespace synthcat::dsp
         {
             const double lk = lufsFromEnergy (zM);
             if (lk > kAbsoluteGateLufs)
-                blockHistogram.add (lk, zM);
+                integratedGate.add (zM);
 
-            const auto g = blockHistogram.gatedMean (kIntegratedRelativeGateLu);
-            r.integratedValid = g.valid;
-            r.integratedLufs = g.valid ? g.loudnessLufs : kNegInf;
+            const auto g = integratedGate.measure();
+            r.integratedGateExact = g.exact;
+            r.integratedValid = g.blocks != 0;
+            r.integratedLufs = lufsFromEnergy (g.meanSquare);
         }
 
         if (sliceCount >= (uint64_t) kShortTermSlices)

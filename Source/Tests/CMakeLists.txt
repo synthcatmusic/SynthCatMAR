@@ -1,5 +1,9 @@
 # Automated DSP / processor tests (JUCE UnitTest framework, no external dependencies).
 juce_add_console_app(SynthCatTests PRODUCT_NAME "SynthCatTests")
+# Use the same JUCE application mode as the linked plugin shared code.
+get_target_property(synthcat_test_definitions SynthCatTests COMPILE_DEFINITIONS)
+list(REMOVE_ITEM synthcat_test_definitions JUCE_STANDALONE_APPLICATION=1)
+set_property(TARGET SynthCatTests PROPERTY COMPILE_DEFINITIONS "${synthcat_test_definitions}")
 
 target_sources(SynthCatTests PRIVATE
     Main.cpp
@@ -10,6 +14,7 @@ target_sources(SynthCatTests PRIVATE
     ChainTests.cpp
     StateTests.cpp
     LoudnessMeterTests.cpp
+    IntegratedLoudnessGateTests.cpp
     TruePeakTests.cpp
     MeteringEngineTests.cpp
     MeteringProcessorTests.cpp

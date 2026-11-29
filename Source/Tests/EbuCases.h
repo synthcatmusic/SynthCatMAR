@@ -11,7 +11,7 @@
 #include "DSP/TruePeakMeter/TruePeakInterpolator.h"
 #include "TestUtils.h"
 
-/** EBU Tech 3341 (Table 1, test cases 1-23) and EBU Tech 3342 (Table 1, cases 1-4) as executable checks.
+/** EBU Tech 3341 (Table 1, test cases 1-23) and EBU Tech 3342 (Table 1, cases 1-6) as executable checks.
 
     The same `verify*` functions are used on
       (a) signals REGENERATED here from the written specification (these tests run everywhere), and
@@ -216,10 +216,10 @@ namespace synthcat::test::ebu
         return { near ("max M", measure (a).maxMomentary, -23.0, 0.1) };
     }
 
-    /** Tech 3342 cases 1-4: LRA = 10, 5, 20, 15 LU +-1; expectation unchanged if the signal is repeated. */
+    /** Tech 3342 tone cases 1-4: LRA = 10, 5, 20, 15 LU +-1. */
     inline std::vector<Check> verify3342 (int c, const Audio& a)
     {
-        static const double expected[] = { 0.0, 10.0, 5.0, 20.0, 15.0, 5.0, 15.0 };   // index = case number (5, 6: authentic programmes)
+        static const double expected[] = { 0.0, 10.0, 5.0, 20.0, 15.0 };   // index = case number
         std::vector<Check> out;
         out.push_back (near ("LRA", measure (a).lra, expected[c], 1.0));
 
@@ -230,7 +230,31 @@ namespace synthcat::test::ebu
         return out;
     }
 
-    // ------------------------------------------------------------------------------------------ true peak
+    /** The same original WAV is used for Tech 3341 case 7 or 8 and Tech 3342 case 5 or 6. */
+    inline std::vector<Check> verifyOriginalProgramme (const Audio& a, double expectedLra)
+    {
+        // Feed a complete programme (or two consecutive copies) without resetting the meter.
+        const auto measureProgramme = [&a] (int repetitions, double silence)
+        {
+            synthcat::dsp::LoudnessMeter meter;
+            meter.prepare (a.fs, 2);
+            const auto zeros = std::vector<float> ((size_t) std::lround (silence * a.fs), 0.0f);
+            const float* padding[] { zeros.data(), zeros.data() };
+            meter.process (padding, (int) zeros.size());
+            const float* channels[] { a.left.data(), a.right.data() };
+            for (int rep = 0; rep < repetitions; ++rep)
+                meter.process (channels, a.size());
+            return meter.readings();
+        };
+
+        return { near ("integrated", measureProgramme (1, 0.0).integratedLufs, -23.0, 0.1),
+                 near ("integrated (programme repeated)", measureProgramme (2, 0.0).integratedLufs, -23.0, 0.1),
+                 near ("LRA (with 1.5 s leading silence)", measureProgramme (1, 1.5).loudnessRangeLu, expectedLra, 1.0),
+                 near ("LRA (programme repeated after 1.5 s leading silence)",
+                       measureProgramme (2, 1.5).loudnessRangeLu, expectedLra, 1.0) };
+    }
+
+
     inline double measureTruePeakDb (const Audio& a)
     {
         synthcat::dsp::TruePeakInterpolator tp[2];

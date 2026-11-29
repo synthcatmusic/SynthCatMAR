@@ -160,7 +160,7 @@ private:
                     auto out = in;
                     processRange (rig.proc, out, 0, out.getNumSamples(), block);
 
-                    if (maxAbsDiff (in, out) != 0.0f)
+                    if (! juce::exactlyEqual (maxAbsDiff (in, out), 0.0f))
                     {
                         ++failures;
                         logMessage ("  mismatch at sr=" + juce::String (sr) + " block=" + juce::String (block)

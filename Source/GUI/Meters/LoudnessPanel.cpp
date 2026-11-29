@@ -42,6 +42,7 @@ namespace synthcat::gui
           autoResetAttachment (p.apvts, pid::meterAutoReset, autoResetButton)
     {
         points.resize ((size_t) LoudnessHistory::kCapacity);
+        historyScratch.resize (points.size());
 
         resetButton.setTooltip ("Resets integrated loudness, loudness range, maxima, peak holds, clip counters and the history graph together.");
         resetButton.onClick = [this] { metering.requestReset(); };
@@ -58,7 +59,11 @@ namespace synthcat::gui
     void LoudnessPanel::timerCallback()
     {
         metering.readSnapshot (snapshot);
-        numPoints = metering.getHistory().copyLatest (points.data(), (int) points.size());
+        if (const auto count = metering.getHistory().copyLatest (historyScratch.data(), (int) historyScratch.size()); count >= 0)
+        {
+            points.swap (historyScratch);
+            numPoints = count;
+        }
         repaint();
     }
 
@@ -207,8 +212,12 @@ namespace synthcat::gui
         const float vh = juce::jlimit (18.0f, 34.0f, row.getHeight() * 0.42f);
         const auto cell = [&] { auto c = row.removeFromLeft (w); row.removeFromLeft (gap); return c; };
 
+        auto integratedDetail = juce::String();
+        if (have)
+            integratedDetail = s.integratedGateExact ? "measured " + juce::String ((int) s.elapsedSeconds) + " s"
+                                                    : juce::String ("approx. (gate capacity)");
         drawReadout (g, cell(), "INTEGRATED", number (s.integratedLufs, have && s.integratedValid), "LUFS",
-                     have ? "measured " + juce::String ((int) s.elapsedSeconds) + " s" : "", t::cyan, vh);
+                     integratedDetail, t::cyan, vh);
         drawReadout (g, cell(), "SHORT-TERM  3 s", number (s.shortTermLufs, have && s.shortTermValid), "LUFS",
                      "max " + number (s.shortTermMaxLufs, have && s.shortTermValid), t::text, vh);
         drawReadout (g, cell(), "MOMENTARY  400 ms", number (s.momentaryLufs, have && s.momentaryValid), "LUFS",

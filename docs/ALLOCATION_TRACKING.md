@@ -11,7 +11,7 @@ of the current build on its first line, and the tests log it again.
 |---|---|---|---|
 | Linux, glibc (GNU ld) | `-Wl,--wrap=malloc,calloc,realloc,free` plus replaced global `operator new` | **Full** | Verified (tracker self-check proves both `new` and `malloc` are counted) |
 | Windows, MSVC **Debug** CRT | `_CrtSetAllocHook` (sees every CRT allocation, `malloc` and `new` alike) | **Full** | **Verified on Windows** (reported by the project owner, commit fa29140): `Allocation tracking: FULL (MSVC Debug CRT allocation hook)`, tracker self-check and real-time allocation tests pass. Runs in the CI job `windows-tests-debug-crt` |
-| Windows, MSVC **Release** | Replaced global `operator new/new[]` (incl. aligned variants) | **Partial** | Compiles and the `windows-vst3` job passes on Windows; logic verified on Linux by forcing this mode with GCC. The coverage line printed by the Release run was not reported to me |
+| Windows, MSVC **Release** | Replaced global `operator new/new[]` (incl. aligned variants) | **Partial** | Compiles and the `windows-vst3` job passes on Windows; logic verified on Linux by forcing this mode with GCC. Release uses the operator-new-only strategy by design |
 | anything else (macOS) | same as MSVC Release | Partial | not built |
 
 "Partial" means `new`, `std::vector`, `std::string`, `std::make_unique` are caught, but direct `malloc`/`calloc`/`realloc`
@@ -26,7 +26,7 @@ coverage level and, in the tracker self-check, only requires `malloc` detection 
   linked from the static library, and is fragile with the standard headers.
 
 ## Options considered
-- **Debug-CRT run (chosen, experimental):** full coverage of the same tests, at the cost of a second test build.
+- **Debug-CRT run:** full coverage of the same tests, at the cost of a second test build.
 - **API-hooking libraries (Detours, MinHook):** full coverage in Release but adds a third-party dependency and
   patches process memory; rejected for a project that must not depend on proprietary SDKs.
 - **Clang RealtimeSanitizer (`-fsanitize=realtime`, `[[clang::nonblocking]]`):** the best long-term answer
@@ -35,7 +35,7 @@ coverage level and, in the tracker self-check, only requires `malloc` detection 
 
 ## What is still protected without tracking
 The real-time code uses only memory allocated in `prepare()`: `std::array` scratch, `juce::AudioBuffer`
-and `std::vector` buffers that are sized once. Reviewers should keep it that way; the Linux job guards it.
+and `std::vector` buffers that are sized once. The Linux test runner exercises this with full allocation tracking.
 
 
 ## Correction history

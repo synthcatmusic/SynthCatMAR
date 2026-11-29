@@ -25,6 +25,7 @@ namespace synthcat::dsp
         float momentaryLufs = 0, shortTermLufs = 0, integratedLufs = 0, loudnessRangeLu = 0;
         float momentaryMaxLufs = 0, shortTermMaxLufs = 0;
         bool  momentaryValid = false, shortTermValid = false, integratedValid = false;
+        bool  integratedGateExact = true;
         bool  rangeValid = false, rangeStable = false;
 
         float rms400Db[kChannels] = { 0, 0 };    // per channel, unweighted, dBFS
