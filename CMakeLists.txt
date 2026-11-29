@@ -71,6 +71,7 @@ set(SYNTHCAT_SOURCES
     Source/DSP/TruePeakMeter/TruePeakInterpolator.cpp
     Source/DSP/Metering/MeteringEngine.cpp
     Source/GUI/Meters/LoudnessPanel.cpp
+    Source/GUI/Meters/AnalysisPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp

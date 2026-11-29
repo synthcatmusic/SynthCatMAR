@@ -14,6 +14,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       inputMeter  (p.inputPeak,  "IN"),
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),
+      analysisPanel (p),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -32,6 +33,10 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
                                 (juce::Component*) &bypassButton, (juce::Component*) &latencyLabel })
         addAndMakeVisible (c);
 
+    addChildComponent (analysisPanel);
+    addAndMakeVisible (analysisViewButton);
+    analysisViewButton.setTooltip ("Switch between loudness and spectral/stereo analysis.");
+    analysisViewButton.onClick = [this] { setAnalysisVisible (!analysisPanel.isVisible()); };
     setResizeLimits (880, 560, 1800, 1100);
     setResizable (true, true);
     setSize (1000, 580);
@@ -44,6 +49,14 @@ SynthCatEditor::~SynthCatEditor()
 {
     stopTimer();
     setLookAndFeel (nullptr);
+}
+
+void SynthCatEditor::setAnalysisVisible (bool visible)
+{
+    loudnessPanel.setVisible (!visible);
+    analysisPanel.setVisible (visible);
+    analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
+    if (visible) analysisPanel.refreshNow();
 }
 
 void SynthCatEditor::timerCallback()
@@ -103,7 +116,9 @@ void SynthCatEditor::resized()
 
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
-    latencyLabel.setBounds (l.footer.reduced (20, 0));
+    auto footer = l.footer.reduced (20, 0);
+    analysisViewButton.setBounds (footer.removeFromRight (120).reduced (0, 2));
+    latencyLabel.setBounds (footer);
 
     auto left = l.left.reduced (12);
     const int meterWidth = juce::jlimit (28, 44, left.getWidth() / 7);
@@ -115,4 +130,5 @@ void SynthCatEditor::resized()
     outputKnob.setBounds (left.reduced (4));
 
     loudnessPanel.setBounds (l.right);
+    analysisPanel.setBounds (l.right);
 }

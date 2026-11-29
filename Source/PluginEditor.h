@@ -4,6 +4,7 @@
 
 #include "GUI/Components/LabelledKnob.h"
 #include "GUI/Meters/LoudnessPanel.h"
+#include "GUI/Meters/AnalysisPanel.h"
 #include "GUI/Meters/PeakMeter.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
@@ -18,7 +19,9 @@ public:
     void resized() override;
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { loudnessPanel.refreshNow(); }
+    void refreshMetersNow() { loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); }
+    void setAnalysisVisible (bool visible);
+    bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
 
 private:
     struct Layout { juce::Rectangle<int> header, left, right, footer; };
@@ -33,6 +36,8 @@ private:
     synthcat::gui::LabelledKnob inputKnob, outputKnob;
     synthcat::gui::PeakMeter    inputMeter, outputMeter;
     synthcat::gui::LoudnessPanel loudnessPanel;
+    synthcat::gui::AnalysisPanel analysisPanel;
+    juce::TextButton analysisViewButton { "SPECTRUM" };
 
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
