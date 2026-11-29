@@ -72,6 +72,7 @@ set(SYNTHCAT_SOURCES
     Source/DSP/Metering/MeteringEngine.cpp
     Source/GUI/Meters/LoudnessPanel.cpp
     Source/GUI/Meters/AnalysisPanel.cpp
+    Source/GUI/Modules/SaturationPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp

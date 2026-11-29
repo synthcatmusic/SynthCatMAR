@@ -1,5 +1,7 @@
 # Changelog
 
+Phase 5.6 (unreleased candidate): saturation view with APVTS-bound controls and static transfer/harmonic preview; CI pending.
+
 Phase 5.5b (unreleased candidate): register saturation in the processor, add stable host parameters and latency-aware regression tests; CI pending.
 
 Phase 5.5a (unreleased): composite saturation engine with fixed dry/wet alignment and smooth model/enable transitions; host registration pending.

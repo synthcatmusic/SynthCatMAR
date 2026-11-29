@@ -137,6 +137,69 @@ public:
         }
         e->setStereoViewVisible (false);
         e->setAnalysisVisible (false);
+        begin ("Saturation view: real APVTS controls, bounds and offscreen rendering");
+        e->setSaturationVisible (true);
+        e->setSize (880, 560);
+        auto* panel = e->findChildWithID ("saturation_panel");
+        expect (panel != nullptr && panel->isVisible());
+        if (panel == nullptr) return;
+        namespace pid = synthcat::params::id;
+        auto* drive = dynamic_cast<juce::Slider*> (panel->findChildWithID (pid::saturationDrive));
+        auto* mix = dynamic_cast<juce::Slider*> (panel->findChildWithID (pid::saturationMix));
+        auto* model = dynamic_cast<juce::ComboBox*> (panel->findChildWithID (pid::saturationModel));
+        auto* factor = dynamic_cast<juce::ComboBox*> (panel->findChildWithID (pid::saturationFactor));
+        auto* bypass = dynamic_cast<juce::ToggleButton*> (panel->findChildWithID (pid::saturationBypass));
+        expect (drive != nullptr && mix != nullptr && model != nullptr && factor != nullptr && bypass != nullptr);
+        if (drive == nullptr || mix == nullptr || model == nullptr || factor == nullptr || bypass == nullptr) return;
+        for (auto* id : {pid::saturationDrive, pid::saturationMix, pid::saturationCharacter,
+                         pid::saturationIntensity, pid::saturationOutput, pid::saturationModel,
+                         pid::saturationFactor, pid::saturationBypass})
+        {
+            auto* control = panel->findChildWithID (id);
+            expect (control != nullptr && control->isVisible() && !control->getBounds().isEmpty()
+                    && panel->getLocalBounds().contains (control->getBounds()), juce::String (id));
+        }
+        drive->setValue (12, juce::sendNotificationSync);
+        mix->setValue (55, juce::sendNotificationSync);
+        model->setSelectedId (3, juce::sendNotificationSync);
+        factor->setSelectedId (2, juce::sendNotificationSync);
+        bypass->setToggleState (false, juce::sendNotificationSync);
+        expectWithinAbsoluteError (proc.apvts.getRawParameterValue (pid::saturationDrive)->load(), 12.f, .001f);
+        expectWithinAbsoluteError (proc.apvts.getRawParameterValue (pid::saturationMix)->load(), 55.f, .001f);
+        expectEquals (proc.apvts.getRawParameterValue (pid::saturationModel)->load(), 2.f);
+        expectEquals (proc.apvts.getRawParameterValue (pid::saturationFactor)->load(), 1.f);
+        expectEquals (proc.apvts.getRawParameterValue (pid::saturationBypass)->load(), 0.f);
+        e->refreshMetersNow();
+        for (auto size : {juce::Point<int> (880,560), juce::Point<int> (1400,800)})
+        {
+            e->setSize (size.x,size.y);
+            auto satImage = e->createComponentSnapshot (e->getLocalBounds(), true, 1.0f);
+            expectEquals (satImage.getWidth(), size.x);
+            expectEquals (satImage.getHeight(), size.y);
+            int cyan = 0;
+            const auto region = panel->getBounds();
+            for (int y=region.getY();y<region.getBottom();y+=2)
+                for (int x=region.getX();x<region.getRight();x+=2)
+                {
+                    const auto colour = satImage.getPixelAt (x,y);
+                    if (colour.getBlue()>180 && colour.getGreen()>150 && colour.getRed()<90) ++cyan;
+                }
+            expect (cyan>20, "Saturation panel should render its curve and accents");
+            if (dir != nullptr)
+            {
+                const juce::File out { juce::String (dir) }; out.createDirectory();
+                auto file = out.getChildFile ("editor_saturation_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");
+                file.deleteFile();
+                if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                    juce::PNGImageFormat().writeImageToStream (satImage, *stream);
+            }
+        }
+        e->setSaturationVisible (false);
+        expect (!panel->isVisible());
+        e->setAnalysisVisible (true);
+        expect (!panel->isVisible());
+        e->setAnalysisVisible (false);
+
     }
 };
 

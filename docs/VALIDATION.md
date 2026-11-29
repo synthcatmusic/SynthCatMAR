@@ -60,3 +60,6 @@ GCC 14.2.0 optimized -Werror and ASan/UBSan: 36 checks each, zero failures; orig
 
 ## Phase 5.5b host integration candidate
 Processor regression expectations updated for explicit 112-sample fixed delay, without relaxing aligned exact equality; state repair includes the new module. New host tests cover all factors, active wet, global bypass, old/new state and active allocation tracking. These tests are added but not executed locally; Windows CI required. No claim of passing build or FL Studio validation.
+
+## Phase 5.6 saturation UI candidate
+Builds #29-#34 completed successfully; #34 Windows Release, Debug CRT, Python preparer succeeded, external EBU job skipped. Owner reported FL Studio operation. New editor tests verify control bounds at minimum size, real APVTS changes, rendering at minimum and large size and return to existing views. Screenshots are saved when configured. Tests for this new revision have not been executed locally; CI and host visual review pending.
