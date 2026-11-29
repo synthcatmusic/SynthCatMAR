@@ -42,3 +42,48 @@ See [PHASE_4_AUDIT.md](PHASE_4_AUDIT.md) for baseline, independent EBU and DFT r
 ## Phase 4 closeout evidence (supersedes earlier pending notes)
 Build #24 ([run 46289622611](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46289622611), commit `62f4b71e2d35a6790aab36e0d83b8d99ce4c4a07`, 2026-11-29) passed Windows x64 Release (104 tests, 4081 checks, 0 failures, 1 allowed external EBU omission) and Debug CRT (104 tests, 4082 checks, 0 failures, 1 allowed external EBU omission). Release allocation tracking is partial (operator new only); Debug uses the CRT allocation hook. The Python archive preparer passed six tests. The official-file Windows job was skipped by design. The owner reported successful FL Studio operation and supplied a screenshot bearing the audited build revision, with live spectrum and zero reported drops. The earlier audition and preference checks were owner-reported on Builds #22 and #23 respectively. This is baseline evidence, not execution of the new version-bump commit.
 The audit fixes have passed the ordinary CI suite, including active-frame transfer and module-registration regressions. Independent local EBU 118/118 and DFT 1152/1152 results remain scoped to the recorded harnesses; snapshot ASan/UBSan/TSan is isolated. The v0.4.0 version-bump commit has not yet been validated. See [release checklist](PHASE_4_RELEASE.md) and [technical debt](TECHNICAL_DEBT.md).
+
+## Phase 5.1 standalone saturation validation
+C++17 GCC 14.2.0 standalone optimized build: 16559 checks, zero failures; ASan/UBSan build: same 16559 checks, zero failures, no diagnostics observed. Four transfer sweeps of 4096 samples each dominate the count (16384 checks); not 16559 independent test scenarios. NumPy 2.3.5 reference: 12 coherent sine cases (4 models x 3 amplitudes), DC, fundamental, H2–H9, tolerance 2e-12 absolute in linear units; C++ direct DFT compares against NumPy FFT. Block partition, finite bounds, invalid values, symmetry and model differentiation checked. JUCE allocation tracking cases added, not run locally; Windows CI pending. Exact local source and golden blob hashes verified on upload. See [SATURATION.md](SATURATION.md).
+
+## Phase 5.2 standalone oversampling validation
+GCC 14.2.0 optimized C++17 with -Werror and ASan/UBSan: 70 checks each, zero failures, no sanitizer diagnostics. 24 independent NumPy convolution sample comparisons, three factors, four models, impulse latency 64/96/112 samples, DC unity, 20 kHz round-trip response at 44.1 kHz within +/-0.005 dB, selected folded bins reduced >60 dB, partition and channel isolation. Allocation tracking and Windows CI pending. Phase 5.1 Build #29 completed successfully; separate from 5.2. See [SATURATION_OVERSAMPLING.md](SATURATION_OVERSAMPLING.md).
+
+## Phase 5.3 standalone saturation controls
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 68 checks each, zero failures. Seven clock rates, analytic ramps and retargeting, model morph, intensity/mix, invalid values and four independent Python transfer fixtures. JUCE allocation case and whole-plugin CI pending. See [SATURATION_CONTROLS.md](SATURATION_CONTROLS.md).
+
+## Phase 5.4 standalone DC and compensation
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 70 checks each, zero failures. Six base rates, analytic impulse and steady-state response, DC step, gain reference and bounds, invalid inputs, channel isolation, ramp and retargeting. JUCE allocation case and whole-plugin CI pending. See [SATURATION_COMPENSATION.md](SATURATION_COMPENSATION.md).
+
+## Phase 5.5a composite engine validation
+GCC 14.2.0 optimized -Werror and ASan/UBSan: 36 checks each, zero failures; original oversampling regression 70 checks, zero failures. JUCE allocation case registered, not executed locally. See [SATURATION_ENGINE.md](SATURATION_ENGINE.md).
+
+## Phase 5.5b host integration candidate
+Processor regression expectations updated for explicit 112-sample fixed delay, without relaxing aligned exact equality; state repair includes the new module. New host tests cover all factors, active wet, global bypass, old/new state and active allocation tracking. These tests are added but not executed locally; Windows CI required. No claim of passing build or FL Studio validation.
+
+## Phase 5.6 saturation UI candidate
+Builds #29-#34 completed successfully; #34 Windows Release, Debug CRT, Python preparer succeeded, external EBU job skipped. Owner reported FL Studio operation. New editor tests verify control bounds at minimum size, real APVTS changes, rendering at minimum and large size and return to existing views. Screenshots are saved when configured. Tests for this new revision have not been executed locally; CI and host visual review pending.
+
+## Phase 5.7 audit increment
+Build #35 passed. Owner screenshot shows revision 145fd7742ff4 in FL Studio, saturation view displayed with controls and plots. Source review identified requested/active oversampling ambiguity, unlabeled dBc axis, possible transfer plot clipping and extreme-finite cancellation/overflow at composite output. Candidate fixes and 72 rate/factor/model cases plus two extreme-finite regressions, active-factor lifecycle and editor status checks added. Not locally built/run; CI pending. No claim of full audit completion.
+
+Phase 5.7 GUI responsiveness increment: added deterministic preview timer start/stop/interval checks to editor regression. No local JUCE build or measured host frame time; CI pending. DFT basis uses the same reference sample phases and summation order as prior code.
+
+Phase 5.7 spectrum responsiveness candidate: adaptive overlap, unchanged FFT sizes and calibration, actual-hop smoothing coefficient. Added cadence/calibration checks for all sizes and analytical large-window DC step averaging; not executed locally, CI pending.
+
+Phase 5.7 live oversampling candidate adds 31 standalone transition checks and extends host/allocation tests. Existing Builds #36–#38 passed before this commit; new tests not executed locally. CI pending.
+
+Phase 5.7 Auto Gain: 560 table vs direct reference comparisons, 0.005 dB tolerance; invalid input, no-editor host reference sine RMS within 0.1 dB, state and UI binding tests added. Not run locally; CI pending. Build #39 passed for prior live factor change.
+
+Phase 5.7 performance: standalone C++17 benchmark and separate Windows/Linux workflow with 396 cases, observational timing and numerical/cadence sanity checks. Pending execution. Not a real-time certification or host performance test.
+
+Phase 5.7 performance #1 completed, 396 cases on each platform. New mirrored polyphase FIR rings and 12 legacy-stream comparisons added; existing checks unchanged. Candidate not yet compiled or timed locally; CI pending.
+
+Performance #2 completed 396 cases per platform. Paired ABBA workflow added to control runner differences, pending execution; full Build #42 still pending at review. Timing is observational; existing numerical tests remain release gates.
+
+Paired performance #1 passed, 3168 case executions; summary in PERFORMANCE.md. Build #42 Debug CRT passed, Release still running at review. New Auto Gain initial-state and DC tail tests added, not run locally; CI pending.
+
+Final Phase 5 candidate: independent NumPy direct-convolution sweep (864 cases, 1,769,472 samples, 2e-10 absolute tolerance) plus standalone ASan/UBSan tests of five suites. Diagnostic nonharmonic residual is not total aliasing. New jobs not executed locally, CI pending. See PHASE_5_RELEASE_GATE.md.
+
+## Phase 5 integration candidate validation
+Build #46 passed Windows Release 120 tests/21,743 checks and Debug CRT 120 tests/21,744 checks, zero failures and one allowed external EBU omission each. Saturation Audit #1: 864 cases, 1,769,472 samples, max absolute error 1.5543122344752192e-15; standalone ASan/UBSan 17,484 checks, zero failures. See PHASE_5_RELEASE.md for provenance, scope and remaining versioned CI.

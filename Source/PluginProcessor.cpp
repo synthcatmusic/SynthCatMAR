@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "DSP/Chain/GainModule.h"
+#include "DSP/Saturation/SaturationModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
 
@@ -28,9 +29,11 @@ SynthCatProcessor::SynthCatProcessor()
             && meterOverThreshold != nullptr && meterAutoReset != nullptr);
 
     // Module IDs are part of the saved state: never rename them.
-    // Phase 2 ships only the two anchored gain stages. Further modules (saturation, dynamics,
-    // limiter, ...) are registered here as they are implemented in later phases.
+    // Saturation is warm-bypassed by default; all paths retain its fixed latency.
     chain.addModule ({ "input_gain",  "Input Gain",  Anchor::First, false }, std::make_unique<GainModule> (inputGainDb));
+    chain.addModule ({ "saturation", "Saturation", Anchor::None, true },
+                     std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
+    chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
 }
@@ -61,6 +64,7 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
 
 void SynthCatProcessor::releaseResources()
 {
+    activeSaturationFactor.store (0, std::memory_order_release);
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);
     monitor.reset();

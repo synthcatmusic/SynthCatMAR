@@ -70,6 +70,12 @@ namespace
             for (std::uint32_t i = 0; i < size; ++i) push (i);
             check (publications == before+1 && frame.valid && frame.length == size, "exact frame length");
             check (std::abs (frame.spectrum[0][size/16]+6.0206f) < 0.001f, "calibration at selected size");
+            const auto hop = size >= 8192u ? size/4u : size/2u;
+            for (std::uint32_t i = size; i < size+hop-1; ++i) push (i);
+            check (publications == before+1, "No premature overlapped frame");
+            push (size+hop-1);
+            check (publications == before+2 && frame.endPosition == size+hop, "Adaptive overlap publication cadence");
+            check (std::abs (frame.spectrum[0][size/16]+6.0206f) < 0.001f, "Overlapped frame remains calibrated");
         }
         check (!a.configure (3000, false), "reject invalid size");
         check (a.configure (1024, true), "configure power smoothing");
@@ -88,6 +94,18 @@ namespace
         dc (5000, 0.0f);
         for (std::uint64_t i = 5001; i < 6024; ++i) dc (i, 0.0f);
         check (frame.valid && frame.spectrum[0][0] < -159.0f && frame.peak[0][0] < -159.0f, "gap clears average and peaks");
+        check (a.configure (8192, true), "Large FFT power smoothing");
+        const int beforeLarge = publications;
+        for (std::uint64_t i = 0; i < 8192; ++i) dc (i, 1.0f);
+        for (std::uint64_t i = 8192; i < 10240; ++i) dc (i, 0.0f);
+        double remainingWeight = 0;
+        for (unsigned i = 0; i < 6144; ++i)
+            remainingWeight += .5-.5*std::cos (2*SpectrumAnalysis::pi*i/8192.);
+        const double amplitude = remainingWeight/4096.;
+        const double largeAlpha = std::exp (-2048./(48000.*.15));
+        const double largeExpected = 10*std::log10 (largeAlpha+(1-largeAlpha)*amplitude*amplitude);
+        check (publications == beforeLarge+2 && frame.endPosition == 10240, "75 percent overlap with smoothing");
+        check (std::abs (frame.spectrum[0][0]-largeExpected)<.002, "150 ms averaging uses actual large-window hop");
         check (!worker.requestConfiguration (3000, true), "worker rejects invalid size");
         check (worker.requestConfiguration (1024, true) && worker.prepare (48000), "worker uses requested settings");
         worker.begin (x.data(), nullptr, 1024); worker.finish (x.data(), nullptr, 1024);

@@ -12,6 +12,7 @@ namespace
 
     constexpr double kRates[]      = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
     constexpr int    kBlockSizes[] = { 1, 7, 64, 480, 512, 2048, 4096, 5000, 10000 };
+    constexpr int kLatency = 112;
     constexpr double kPi           = 3.14159265358979323846;
 
     juce::AudioBuffer<float> makeSine (int channels, int numSamples, double sr, double freq, float amp)
@@ -86,10 +87,10 @@ namespace
         return m;
     }
 
-    float maxStep (const juce::AudioBuffer<float>& b, int ch)
+    float maxStep (const juce::AudioBuffer<float>& b, int ch, int start = 1)
     {
         float m = 0.0f;
-        for (int i = 1; i < b.getNumSamples(); ++i)
+        for (int i = juce::jmax (1, start); i < b.getNumSamples(); ++i)
             m = juce::jmax (m, std::abs (b.getSample (ch, i) - b.getSample (ch, i - 1)));
         return m;
     }
@@ -131,8 +132,8 @@ private:
         begin ("Metadata, parameters and bus layouts");
         Rig rig (48000.0, 512, 2);
 
-        expectEquals (rig.proc.getLatencySamples(), 0);               // Phase 1 has no latency source
-        expectEquals (rig.proc.getParameters().size(), 5);   // 3 since 0.1.0 + 2 metering controls (0.3.0)
+        expectEquals (rig.proc.getLatencySamples(), kLatency);
+        expectEquals (rig.proc.getParameters().size(), 14); // five frozen plus nine saturation parameters
         expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
 
         using Layout = juce::AudioProcessor::BusesLayout;
@@ -160,7 +161,11 @@ private:
                     auto out = in;
                     processRange (rig.proc, out, 0, out.getNumSamples(), block);
 
-                    if (! juce::exactlyEqual (maxAbsDiff (in, out), 0.0f))
+                    bool exact = true;
+                    for (int ch = 0; ch < channels; ++ch)
+                        for (int i = 0; i < out.getNumSamples(); ++i)
+                            exact = exact && out.getSample (ch, i) == (i < kLatency ? 0.0f : in.getSample (ch, i-kLatency));
+                    if (! exact)
                     {
                         ++failures;
                         logMessage ("  mismatch at sr=" + juce::String (sr) + " block=" + juce::String (block)
@@ -205,7 +210,7 @@ private:
             processRange (rig.proc, buf, 0, buf.getNumSamples(), 64);
 
             const float target = 0.1f * juce::Decibels::decibelsToGain (12.0f);
-            expect (maxStep (buf, 0) < 2.0e-3f, "step too large at sr=" + juce::String (sr));
+            expect (maxStep (buf, 0, kLatency+1) < 2.0e-3f, "step too large at sr=" + juce::String (sr));
             expectWithinAbsoluteError (buf.getSample (0, buf.getNumSamples() - 1), target, 1.0e-5f);
 
             bool monotonic = true;
@@ -248,7 +253,7 @@ private:
             float settledDiff = 0.0f;
             for (int ch = 0; ch < 2; ++ch)
                 for (int i = (int) (sr * 0.1); i < n; ++i)
-                    settledDiff = juce::jmax (settledDiff, std::abs (out2.getSample (ch, i) - in.getSample (ch, i)));
+                    settledDiff = juce::jmax (settledDiff, std::abs (out2.getSample (ch, i) - in.getSample (ch, i-kLatency)));
             expectEquals (settledDiff, 0.0f);
         }
     }
@@ -351,9 +356,10 @@ private:
         Rig d (48000.0, 512, 2, false);
         d.proc.setStateInformation (blobC.getData(), (int) blobC.getSize());
         d.proc.prepareToPlay (48000.0, 512);
-        auto buf = makeDC (2, 64, 0.1f);
-        processRange (d.proc, buf, 0, 64, 64);
-        expectWithinAbsoluteError (buf.getSample (0, 0), 0.1f * juce::Decibels::decibelsToGain (6.0f), 1.0e-6f);
+        auto buf = makeDC (2, kLatency+64, 0.1f);
+        processRange (d.proc, buf, 0, kLatency+64, 64);
+        expectEquals (buf.getMagnitude (0, 0, kLatency), 0.0f);
+        expectWithinAbsoluteError (buf.getSample (0, kLatency), 0.1f * juce::Decibels::decibelsToGain (6.0f), 1.0e-6f);
 
         // Garbage / foreign state must not crash or alter parameters.
         const char garbage[] = "this is not a valid state blob";
@@ -375,14 +381,14 @@ private:
             rig.proc.getChain().addModule ({ "probe_delay", "Probe", synthcat::dsp::Anchor::None, true },
                                            std::make_unique<synthcat::test::DelayScaleModule> (64, 0.5f));
             rig.proc.prepareToPlay (sr, 512);
-            expectEquals (rig.proc.getLatencySamples(), 64, "reported latency at sr=" + juce::String (sr));
+            expectEquals (rig.proc.getLatencySamples(), kLatency+64, "reported latency at sr=" + juce::String (sr));
 
             const int at = (int) (sr * 0.1), total = at + 1000;
 
             auto active = makeDC (2, total, 0.0f);
             for (int ch = 0; ch < 2; ++ch) active.setSample (ch, at, 1.0f);
             processRange (rig.proc, active, 0, total, 512);
-            expectWithinAbsoluteError (active.getSample (0, at + 64), 0.5f, 1.0e-6f, "active: processed impulse");
+            expectWithinAbsoluteError (active.getSample (0, at + kLatency + 64), 0.5f, 1.0e-6f, "active: processed impulse");
 
             rig.setBypass (true);
             auto bypassed = makeDC (2, total, 0.0f);
@@ -390,10 +396,10 @@ private:
             processRange (rig.proc, bypassed, 0, total, 512);
             for (int ch = 0; ch < 2; ++ch)
             {
-                expectWithinAbsoluteError (bypassed.getSample (ch, at + 64), 1.0f, 1.0e-6f, "bypassed: impulse delayed by the chain latency");
+                expectWithinAbsoluteError (bypassed.getSample (ch, at + kLatency + 64), 1.0f, 1.0e-6f, "bypassed: impulse delayed by the chain latency");
                 expectEquals (bypassed.getSample (ch, at), 0.0f, "bypassed: nothing at the undelayed position");
             }
-            expectEquals (rig.proc.getLatencySamples(), 64, "latency must not change with bypass");
+            expectEquals (rig.proc.getLatencySamples(), kLatency+64, "latency must not change with bypass");
         }
     }
 

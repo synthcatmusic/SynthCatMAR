@@ -1,4 +1,4 @@
-# Architecture (v0.4.0 integration candidate)
+# Architecture (v0.5.0 integration candidate)
 
 ## Signal path today
 ```
@@ -71,4 +71,8 @@ way through atomics (`requestReset()`, `setOverThresholdDb()`), and the two mete
 are normal APVTS parameters that never touch the audio. Details, definitions and validation: `docs/MEASUREMENT.md`.
 
 ## Analysis and audition (0.4.0)
-Audio callback publishes paired PRE/POST samples through a bounded SPSC queue. The sole analysis worker assembles contiguous windows with 50% overlap and publishes active payloads through a triple buffer. GUI consumes snapshots without retaining slot references. Configuration is atomic; prepare/release and module registration require quiescent audio. Invalid/overflow/late module registrations return -1. The monitor matrix is after all analysis taps, with a 20 ms ramp for live transitions and immediate reset on host-declared non-realtime processing. See [ANALYSIS.md](ANALYSIS.md) and [PHASE_4_AUDIT.md](PHASE_4_AUDIT.md).
+Audio callback publishes paired PRE/POST samples through a bounded SPSC queue. The sole analysis worker assembles contiguous windows with 50% overlap through 4096 samples and 75% at 8192–32768 (Phase 5.7 candidate) and publishes active payloads through a triple buffer. GUI consumes snapshots without retaining slot references. Configuration is atomic; prepare/release and module registration require quiescent audio. Invalid/overflow/late module registrations return -1. The monitor matrix is after all analysis taps, with a 20 ms ramp for live transitions and immediate reset on host-declared non-realtime processing. See [ANALYSIS.md](ANALYSIS.md) and [PHASE_4_AUDIT.md](PHASE_4_AUDIT.md).
+
+Phase 5.5b candidate: the saturation module is registered as a free module, bypassed by default, with fixed 112-sample latency, including when bypassed. See [SATURATION_HOST.md](SATURATION_HOST.md) for the new host parameter IDs, preparation-only factor selection, and unresolved validation. Prior phase descriptions are historical.
+
+Current Phase 5 architecture: saturation registered between anchored gains; fixed 112 samples, warm bypass, live factor switching, nine APVTS IDs and immutable reference RMS lookup initialized outside processing. State format remains v3. Prior descriptions are historical. See [SATURATION_HOST.md](SATURATION_HOST.md).

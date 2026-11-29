@@ -1,0 +1,62 @@
+name: DSP paired performance
+on:
+  push:
+    branches: [feature/phase-5]
+    paths:
+      - '.github/workflows/performance-paired.yml'
+      - 'tools/benchmark/compare_paired.py'
+      - 'Source/DSP/Saturation/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 20a1d9a81122026bcb7d31856eb951ea3a0bf111
+          path: paired-baseline-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Configure and build both revisions
+        shell: pwsh
+        run: |
+          cmake -S paired-baseline-source/tools/benchmark -B paired-base-build -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build paired-base-build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -S tools/benchmark -B paired-candidate-build -DCMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build paired-candidate-build --config Release --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compare ABBA on this runner
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force paired-results | Out-Null
+          if ($IsWindows) {
+            Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Out-File paired-results/environment.txt
+            $a = "paired-base-build/Release/SynthCatDspBenchmark.exe"
+            $b = "paired-candidate-build/Release/SynthCatDspBenchmark.exe"
+          } else {
+            lscpu | Out-File paired-results/environment.txt
+            $a = "paired-base-build/SynthCatDspBenchmark"
+            $b = "paired-candidate-build/SynthCatDspBenchmark"
+          }
+          git rev-parse HEAD | Out-File -Append paired-results/environment.txt
+          git -C paired-baseline-source rev-parse HEAD | Out-File -Append paired-results/environment.txt
+          python tools/benchmark/compare_paired.py --baseline $a --candidate $b --output paired-results
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dsp-paired-${{ matrix.os }}
+          path: paired-results/

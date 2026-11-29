@@ -1,0 +1,41 @@
+name: DSP performance
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure standalone release benchmark
+        run: cmake -S tools/benchmark -B perf-build -DCMAKE_BUILD_TYPE=Release
+      - name: Build benchmark
+        run: cmake --build perf-build --config Release --parallel
+      - name: Record environment and benchmark CSV
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force perf-results | Out-Null
+          if ($IsWindows) {
+            Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors | Out-File perf-results/environment.txt
+            $exe = "./perf-build/Release/SynthCatDspBenchmark.exe"
+          } else {
+            lscpu | Out-File perf-results/environment.txt
+            $exe = "./perf-build/SynthCatDspBenchmark"
+          }
+          git rev-parse HEAD | Out-File -Append perf-results/environment.txt
+          cmake --version | Out-File -Append perf-results/environment.txt
+          & $exe 2> perf-results/diagnostics.txt | Out-File -Encoding utf8 perf-results/benchmark.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $rows = @(Import-Csv perf-results/benchmark.csv)
+          if ($rows.Count -ne 396) { throw "Expected 396 benchmark cases, got $($rows.Count)" }
+          $rows | Sort-Object { [double]$_.mean_budget_pct } -Descending | Select-Object -First 12 suite,mode,rate_hz,block_or_fft,factor,model,mean_budget_pct,max_budget_pct | Format-Table
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dsp-performance-${{ matrix.os }}
+          path: perf-results/

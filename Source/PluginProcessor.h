@@ -34,7 +34,8 @@ public:
     bool acceptsMidi() const override  { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    // Conservative finite reporting horizon for the active 2 Hz IIR tail.
+    double getTailLengthSeconds() const override { return 6.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -56,6 +57,7 @@ public:
     /** The module chain. Modules must be added before prepareToPlay(); the plugin registers its own
         in the constructor, tests may add probe modules. */
     synthcat::dsp::ModuleChain& getChain() noexcept { return chain; }
+    const std::atomic<unsigned>& getActiveSaturationFactor() const noexcept { return activeSaturationFactor; }
 
     /** Loudness / peak / clipping analysis of the OUTPUT signal (after the chain and the global bypass).
         Read-only; measures the master before temporary audition and never modifies audio. */
@@ -97,6 +99,9 @@ private:
     std::atomic<float>*        meterAutoReset     = nullptr;
     bool                       wasPlaying = false;
 
+    // Zero means no prepared stream. Module publishes the selected DSP factor.
+    std::atomic<unsigned> activeSaturationFactor { 0 };
+    static_assert (std::atomic<unsigned>::is_always_lock_free, "Factor mailbox must be lock-free");
     synthcat::dsp::ModuleChain chain;
     synthcat::dsp::MeteringEngine metering;
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.

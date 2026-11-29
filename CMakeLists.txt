@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SynthCatMasteringToolkit VERSION 0.4.0 LANGUAGES C CXX)
+project(SynthCatMasteringToolkit VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -72,6 +72,7 @@ set(SYNTHCAT_SOURCES
     Source/DSP/Metering/MeteringEngine.cpp
     Source/GUI/Meters/LoudnessPanel.cpp
     Source/GUI/Meters/AnalysisPanel.cpp
+    Source/GUI/Modules/SaturationPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp

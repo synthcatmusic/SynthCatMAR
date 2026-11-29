@@ -1,9 +1,28 @@
 # Changelog
 
-All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`;
-a MINOR bump = one completed development phase of the specification.
+All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
-## [0.4.0] - Phase 4: spectrum and stereo analysis (integration candidate)
+## [0.5.0] — Phase 5 integration candidate (PR #3, pending merge)
+
+### Added
+- Tube, Tape, Transformer and Clean mathematical saturation curves, drive, mix, character, intensity and output.
+- Cascaded 129-tap halfband FIR x2/x4/x8, live factor selection through a bounded aligned-dry transition, fixed 112-sample host latency.
+- 2 Hz DC rejection and optional bounded reference RMS Auto Gain, 50 ms live smoothing, calibrated startup on prepare/reset.
+- Nine stable saturation parameter IDs, default bypass, state v3 compatibility, target transfer and H1-H9 harmonic preview.
+- Independent C++/NumPy audit, standalone ASan/UBSan suites, Windows/Linux timing and paired ABBA workflow.
+
+### Changed
+- Mirrored polyphase FIR histories reduce sample storage by 25%; paired median case mean time improved 5.41% Windows / 18.25% Linux (isolated shared-runner measurements).
+- Saturation preview uses nominal 60 Hz timer and cached reference basis; FFT overlap 75% for 8192–32768, 50% otherwise, actual-hop averaging.
+- Explicit composite endpoints and representable float clamp; no mastering ceiling guarantee.
+
+### Validation
+- Pre-version Builds #44–#46 passed. #46: 120 tests per Windows suite, 21,743 Release / 21,744 Debug CRT checks, zero failures, one allowed external EBU omission each.
+- Independent saturation audit: 864 cases, 1,769,472 samples, max error 1.5543122344752192e-15, no failures; 17,484 standalone sanitizer checks passed.
+- Owner FL Studio smoke confirmation; no whole-plugin real-time certification, complete host profiling, full plugin sanitizer coverage or external EBU certification. True Peak detector limitations remain.
+- Versioned candidate CI pending, no merge/tag/public release. See [release record](docs/PHASE_5_RELEASE.md).
+
+## [0.4.0] - Phase 4: spectrum and stereo analysis
 
 ### Added
 - Calibrated one-sided FFT with six sizes and four windows (Hann, Hamming, Blackman-Harris, rectangular), independent PRE/POST stereo and BOTH overlay.
@@ -79,3 +98,5 @@ Fixed during validation: `return TRUE;` did not compile in the MSVC Debug-CRT al
 
 ## [0.1.0] - Phase 1: project skeleton
 - JUCE 8 / CMake VST3 skeleton, parameter architecture (`global_bypass`, `input_gain`, `output_gain`), click-free bypass and gain smoothing, sample-peak meters, resizable editor, test harness. Validated on Windows x64 (GitHub Actions) and in FL Studio.
+
+Phase 4 consolidation follow-up: Builds #25 and #26 passed; owner demonstrated v0.4.0 in FL Studio and approved PR #2, merged at 40af0fe. No public release or tag created.

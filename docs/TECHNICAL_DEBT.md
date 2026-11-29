@@ -5,8 +5,43 @@
 - EBU download returns HTTP 403 from hosted runners. Local original-corpus audit passed 118 comparisons on 64 WAVs for the corrected DSP; six files outside that audit scope. Full external Windows validation remains separate.
 - Windows Release allocation tracking is partial; Debug CRT and Linux tracking have different coverage. Tests are evidence only for exercised scenarios.
 - Preserve the Phase 2 documented reorder transition through dry audio and evaluate audibility/latency when real processors are introduced.
-- Phase 4 Build #24 passed both routine Windows suites; owner observed operation in FL Studio. Version-bump CI and owner review pending. See [audit](PHASE_4_AUDIT.md) and [release gate](PHASE_4_RELEASE.md).
+- Phase 4 Build #24 passed both routine Windows suites; owner observed operation in FL Studio. Version-bump CI (#25/#26) passed and owner approved merge; v0.4.0 consolidated. See [audit](PHASE_4_AUDIT.md) and [release gate](PHASE_4_RELEASE.md).
 - FFT edge-bin amplitude caveat (especially Blackman-Harris); no PSD or calibrated band-level claim. Full GUI CPU, high-rate maximum-size BOTH/averaging performance, multi-instance RAM and long-session profiling remain unmeasured on Windows. The worker currently also runs with the editor hidden and during offline renders.
 - Host-declared offline audition guard tested in automated scenarios and observed in FL Studio; real-time exports and other host lifecycle behavior are not universally detectable. Select Stereo before export. REAPER/Ableton host verification and pluginval/validator coverage remain open.
 - Full-plugin sanitizers, broader lifecycle/concurrent state tests, malformed-state fuzzing and third-party dependency/security review remain open; the isolated transfer sanitizer results do not cover the whole plugin.
 - FIR tail measurement for finite files, LRA histogram quantization and nonstandard rates remain documented in MEASUREMENT.md.
+
+- Phase 5.1 curves are memoryless fixed mathematical models, not physical analog emulations. Tube produces DC, all curves produce harmonics that may alias, some can exceed unity. Oversampling/filter latency, DC rejection, smooth controls/model changes, gain compensation, dry/wet alignment and actual module/host performance remain pending. Do not route the raw kernel into the master yet. See SATURATION.md.
+
+- Phase 5.2 standalone oversampling is implemented; selected-bin evidence is not a broadband alias guarantee. Full rate/frequency/amplitude matrix, CPU profiling, active latency reporting, switching and dry/wet alignment remain pending. See SATURATION_OVERSAMPLING.md.
+
+- Phase 5.3 standalone controls implemented; coherent APVTS target transport, shared base/high-rate control timing, smooth model/factor transitions, wet/dry alignment, DC management and actual CPU/automation/host tests remain pending. See SATURATION_CONTROLS.md.
+
+- Phase 5.4 standalone DC and reference gain primitives implemented. IIR phase/tail and dry/wet interaction, off-thread calibration scheduling/publication, stale gain policy, integrated performance and host validation remain open. No automatic LUFS normalization or ceiling guarantee. See SATURATION_COMPENSATION.md.
+
+- Phase 5.5a composes saturation primitives but does not register them in the plugin. Fixed latency 112 samples requires explicit processor regression changes; live factor switching, automation alignment, calibration scheduling, CPU and host tests remain open. See SATURATION_ENGINE.md.
+
+- Phase 5.5b host candidate uses fixed 112-sample latency even when bypassed. Oversampling is selected at prepare, not live; host UI may show requested rather than active factor until prepare. Reference compensation intentionally remains unexposed; no off-thread publication policy yet. Independent APVTS reads are block-boundary targets, not atomic multi-parameter transactions or sample-accurate automation. Full regression/host/tail/CPU tests pending.
+
+- Phase 5.6 preview is a static reference calculation, not actual output harmonics. UI render/control CI and manual accessibility/host review pending. Live factor switching, actual-factor display, reference gain scheduling/publication, full CPU and tail validation remain open.
+
+- Phase 5.7 audit increment addresses active/requested factor display, harmonic axes and extreme composite output conversion. Live factor switching, reference compensation scheduling, full CPU and tail/host validation remain outstanding. Extreme float-range clamp is numerical protection only, not a mastering limiter; upstream/downstream gain stages may still overflow extreme signals.
+
+- Adaptive large-window overlap doubles nominal analysis publications and may increase worker CPU/drop risk; profile PRE/POST, all rates, x8 saturation and multiple instances before further increases. No measured improvement yet. Large FFT retains intrinsic window duration.
+
+- Live oversampling candidate uses brief dry detour, not simultaneous wet crossfade; audible transparency during factor change, DC settling, rapid requests, offline behavior and CPU remain to be tested. Reference compensation still not exposed. Historical prepare-only documentation superseded by candidate note in SATURATION_HOST.md.
+
+- Auto Gain candidate supersedes prior unexposed compensation notes: fixed reference RMS lookup, not dynamic programme normalization. Startup table cost, CPU under automation, offline/host testing and actual musical loudness comparison remain pending. Compensation capped +/-12 dB and may increase peaks.
+
+- Performance harness added (PERFORMANCE.md); actual runner measurements and concurrent DAW/GUI/multi-instance measurements remain pending. Warm bypass optimization deferred until evidence and regressions support it.
+
+- Baseline #1 confirms high-rate x8 automation is costly on shared runners. Polyphase ring candidate requires regression and repeat benchmark. Warm bypass optimization and simultaneous host/GUI/FFT profiling remain open.
+
+- Separate-run FIR timings are mixed; same-runner ABBA comparison added. Full regression, actual host CPU/drop behavior and wider alias validation remain open. No speedup claim or merge until evidence.
+
+- Paired timing supports retaining FIR optimization (5.41%/18.25% median case-time reduction on Windows/Linux), subject to full regression. High-rate worst cases, one analysis over-budget observation, and actual concurrent host CPU remain caveats. Auto Gain startup correction and tail regression pending CI.
+
+- Consolidated Phase 5 release gate now in PHASE_5_RELEASE_GATE.md; expanded independent sweep and standalone ASan/UBSan pending. Full plugin/thread/host sanitization and concurrent DAW profiling remain separate. Historical notes above record limitations at earlier increments; consult gate for current status.
+
+## Current Phase 5 closeout status
+The historical Phase 5 pending notes above are superseded for the implemented functionality by PHASE_5_RELEASE_GATE.md and PHASE_5_RELEASE.md. Builds #44–#46 and independent/standalone sanitizer audit passed. Remaining: full concurrent host CPU/drop/RAM profiling, cross-host and validator tests, full-plugin sanitizers/fuzzing, external EBU Windows run, broader alias/listening evidence and extreme gain overflow outside saturation. True Peak correction is prerequisite to Phase 6 ceiling claims. Versioned candidate CI and approval pending.

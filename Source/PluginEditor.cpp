@@ -15,6 +15,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),
       analysisPanel (p),
+      saturationPanel (p.apvts, p.getActiveSaturationFactor()),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -35,6 +36,10 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 
     addChildComponent (analysisPanel);
     addAndMakeVisible (analysisViewButton);
+    addChildComponent (saturationPanel);
+    addAndMakeVisible (saturationViewButton);
+    saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
+    saturationViewButton.onClick = [this] { setSaturationVisible (!saturationVisible); };
     monitorSelector.addItem ("Stereo", 1);
     monitorSelector.addItem ("Mid solo", 2);
     monitorSelector.addItem ("Side solo", 3);
@@ -52,7 +57,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     monitorWarning.setTooltip ("Audition changes the audible signal. Host-declared offline rendering disables it, but real-time exports may not be detectable.");
     addAndMakeVisible (monitorWarning);
     analysisViewButton.setTooltip ("Switch between loudness and spectral/stereo analysis.");
-    analysisViewButton.onClick = [this] { setAnalysisVisible (!analysisPanel.isVisible()); };
+    analysisViewButton.onClick = [this] { setAnalysisVisible (!processor.getAnalysisVisible()); };
     setResizeLimits (880, 560, 1800, 1100);
     setResizable (true, true);
     setSize (1000, 580);
@@ -72,20 +77,29 @@ SynthCatEditor::~SynthCatEditor()
 void SynthCatEditor::setAnalysisVisible (bool visible)
 {
     processor.setAnalysisVisible (visible);
-    applyAnalysisVisible (visible);
+    setSaturationVisible (false);
 }
 
 void SynthCatEditor::applyAnalysisVisible (bool visible)
 {
-    loudnessPanel.setVisible (!visible);
-    analysisPanel.setVisible (visible);
+    loudnessPanel.setVisible (!visible && !saturationVisible);
+    analysisPanel.setVisible (visible && !saturationVisible);
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
-    if (visible) analysisPanel.refreshNow();
+    if (analysisPanel.isVisible()) analysisPanel.refreshNow();
+}
+
+void SynthCatEditor::setSaturationVisible (bool visible)
+{
+    saturationVisible = visible;
+    saturationPanel.setVisible (visible);
+    saturationViewButton.setButtonText (visible ? "RETURN" : "SATURATION");
+    applyAnalysisVisible (processor.getAnalysisVisible());
+    if (visible) saturationPanel.refreshNow();
 }
 
 void SynthCatEditor::timerCallback()
 {
-    if (analysisPanel.isVisible() != processor.getAnalysisVisible())
+    if (!saturationVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
@@ -155,6 +169,8 @@ void SynthCatEditor::resized()
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
     auto footer = l.footer.reduced (20, 0);
+    saturationViewButton.setBounds (footer.removeFromRight (110).reduced (0, 2));
+    footer.removeFromRight (8);
     analysisViewButton.setBounds (footer.removeFromRight (120).reduced (0, 2));
     footer.removeFromRight (8);
     monitorSelector.setBounds (footer.removeFromRight (122).reduced (0, 1));
@@ -173,4 +189,5 @@ void SynthCatEditor::resized()
 
     loudnessPanel.setBounds (l.right);
     analysisPanel.setBounds (l.right);
+    saturationPanel.setBounds (l.right);
 }
