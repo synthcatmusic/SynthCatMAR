@@ -36,3 +36,5 @@
 - Performance harness added (PERFORMANCE.md); actual runner measurements and concurrent DAW/GUI/multi-instance measurements remain pending. Warm bypass optimization deferred until evidence and regressions support it.
 
 - Baseline #1 confirms high-rate x8 automation is costly on shared runners. Polyphase ring candidate requires regression and repeat benchmark. Warm bypass optimization and simultaneous host/GUI/FFT profiling remain open.
+
+- Separate-run FIR timings are mixed; same-runner ABBA comparison added. Full regression, actual host CPU/drop behavior and wider alias validation remain open. No speedup claim or merge until evidence.

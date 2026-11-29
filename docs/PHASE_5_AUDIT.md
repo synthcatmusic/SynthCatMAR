@@ -27,3 +27,5 @@ Build #39 passed; owner reported satisfactory live factor switching in FL Studio
 Build #40 passed. Owner confirmed Auto Gain interface in FL Studio. Added standalone Windows/Linux Release benchmark of saturation and analysis assembly, including reference lookup, warm bypass, automation and deadline percentiles. See [PERFORMANCE.md](PERFORMANCE.md). No performance numbers until runs complete; no DSP changes.
 
 Performance #1 passed both platforms. High-rate x8 automation dominates the displayed top rows. Candidate optimization changes only FIR ring storage/indexing, with legacy-stream comparisons. See PERFORMANCE.md. No release or merge; new CI pending.
+
+Performance #2 passed on Windows/Linux, but mixed results from separate shared runners do not establish the FIR speedup. Added same-runner ABBA comparison with pinned baseline, full CSV and JSON outputs. Build #42 full regression still running; no production DSP changes, no release.

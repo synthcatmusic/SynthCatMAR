@@ -78,3 +78,5 @@ Phase 5.7 Auto Gain: 560 table vs direct reference comparisons, 0.005 dB toleran
 Phase 5.7 performance: standalone C++17 benchmark and separate Windows/Linux workflow with 396 cases, observational timing and numerical/cadence sanity checks. Pending execution. Not a real-time certification or host performance test.
 
 Phase 5.7 performance #1 completed, 396 cases on each platform. New mirrored polyphase FIR rings and 12 legacy-stream comparisons added; existing checks unchanged. Candidate not yet compiled or timed locally; CI pending.
+
+Performance #2 completed 396 cases per platform. Paired ABBA workflow added to control runner differences, pending execution; full Build #42 still pending at review. Timing is observational; existing numerical tests remain release gates.
