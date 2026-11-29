@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
 #include "../../DSP/Analysis/AnalysisWorker.h"
+#include "../../DSP/Analysis/ScopeHistory.h"
 
 class SynthCatProcessor;
 
@@ -26,9 +27,10 @@ namespace synthcat::gui
         std::unique_ptr<synthcat::dsp::AnalysisFrame> frameStorage = std::make_unique<synthcat::dsp::AnalysisFrame>();
         synthcat::dsp::AnalysisFrame& frame = *frameStorage;
         double lastFrameMs = 0.0;
-        juce::TextButton source { "POST" }, smooth { "SMOOTH" }, hold { "PEAK HOLD" }, reset { "RESET PEAK" };
+        juce::TextButton smooth { "SMOOTH" }, hold { "PEAK HOLD" }, reset { "RESET PEAK" }, trails { "TRAILS" };
         juce::TextButton scopeButton { "STEREO" };
-        juce::ComboBox fftSize, octave;
+        juce::ComboBox source, fftSize, octave, sensitivity;
+        std::unique_ptr<synthcat::dsp::ScopeHistory> history = std::make_unique<synthcat::dsp::ScopeHistory>();
         synthcat::dsp::OctaveSmoother octaveSmoother;
     };
 }

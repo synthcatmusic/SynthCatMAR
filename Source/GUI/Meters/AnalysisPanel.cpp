@@ -10,11 +10,16 @@ namespace synthcat::gui
 
     AnalysisPanel::AnalysisPanel (SynthCatProcessor& p) : processor (p)
     {
-        source.setClickingTogglesState (true);
-        source.setTooltip ("Switch between pre-chain and post-chain spectrum and stereo readings. No audio changes.");
-        source.onClick = [this]
+        source.addItem ("POST", 1);
+        source.addItem ("PRE", 2);
+        source.addItem ("BOTH", 3);
+        source.setSelectedId (1, juce::dontSendNotification);
+        source.setTooltip ("PRE or POST; BOTH overlays spectra, stereo values remain POST. No audio changes.");
+        source.onChange = [this]
         {
-            source.setButtonText (source.getToggleState() ? "PRE" : "POST");
+            history->clear();
+            if (scopeButton.getToggleState() && hasLiveFrame())
+                history->push (source.getSelectedId() == 2 ? frame.preScope : frame.postScope, lastFrameMs);
             repaint();
         };
         const auto config = processor.analysisConfiguration();
@@ -49,6 +54,21 @@ namespace synthcat::gui
         scopeButton.onClick = [this] { setStereoVisible (scopeButton.getToggleState()); };
         addAndMakeVisible (octave);
         addAndMakeVisible (scopeButton);
+        sensitivity.addItem ("Zoom: Auto", 1);
+        sensitivity.addItem ("Zoom: x1", 2);
+        sensitivity.addItem ("Zoom: x2", 3);
+        sensitivity.addItem ("Zoom: x4", 4);
+        sensitivity.addItem ("Zoom: x8", 5);
+        sensitivity.addItem ("Zoom: x16", 6);
+        sensitivity.setSelectedId (1, juce::dontSendNotification);
+        sensitivity.setTooltip ("Display gain only; Auto uses recent M/S peak, bounded from x1 to x16.");
+        sensitivity.onChange = [this] { repaint(); };
+        trails.setClickingTogglesState (true);
+        trails.setToggleState (true, juce::dontSendNotification);
+        trails.setTooltip ("Fade previous scope snapshots; does not change the audio.");
+        trails.onClick = [this] { repaint(); };
+        addChildComponent (sensitivity);
+        addChildComponent (trails);
         for (juce::Component* c : { static_cast<juce::Component*> (&source), static_cast<juce::Component*> (&fftSize),
                                   static_cast<juce::Component*> (&smooth), static_cast<juce::Component*> (&hold),
                                   static_cast<juce::Component*> (&reset) })
@@ -60,28 +80,46 @@ namespace synthcat::gui
     {
         auto area = getLocalBounds().reduced (12);
         auto top = area.removeFromTop (28);
-        source.setBounds (top.removeFromRight (80));
+        source.setBounds (top.removeFromRight (88));
         top.removeFromRight (6);
         fftSize.setBounds (top.removeFromRight (88));
         area.removeFromTop (6);
         auto controls = area.removeFromTop (28);
-        smooth.setBounds (controls.removeFromLeft (92));
-        controls.removeFromLeft (6);
-        hold.setBounds (controls.removeFromLeft (100));
-        controls.removeFromLeft (6);
-        reset.setBounds (controls.removeFromLeft (100));
-        controls.removeFromLeft (6);
-        octave.setBounds (controls.removeFromLeft (100));
-        controls.removeFromLeft (6);
-        scopeButton.setBounds (controls.removeFromLeft (86));
+        if (scopeButton.getToggleState())
+        {
+            sensitivity.setBounds (controls.removeFromLeft (112));
+            controls.removeFromLeft (6);
+            trails.setBounds (controls.removeFromLeft (82));
+            controls.removeFromLeft (6);
+            scopeButton.setBounds (controls.removeFromLeft (100));
+        }
+        else
+        {
+            const int w = std::max (0, std::min (104, (controls.getWidth()-24)/5));
+            for (juce::Component* c : { static_cast<juce::Component*> (&smooth), static_cast<juce::Component*> (&hold),
+                                       static_cast<juce::Component*> (&reset), static_cast<juce::Component*> (&octave),
+                                       static_cast<juce::Component*> (&scopeButton) })
+            {
+                c->setBounds (controls.removeFromLeft (w));
+                controls.removeFromLeft (6);
+            }
+        }
     }
 
     void AnalysisPanel::setStereoVisible (bool visible)
     {
         scopeButton.setToggleState (visible, juce::dontSendNotification);
         scopeButton.setButtonText (visible ? "SPECTRUM" : "STEREO");
-        smooth.setEnabled (!visible); hold.setEnabled (!visible);
-        reset.setEnabled (!visible); octave.setEnabled (!visible);
+        smooth.setVisible (!visible); hold.setVisible (!visible);
+        reset.setVisible (!visible); octave.setVisible (!visible);
+        sensitivity.setVisible (visible); trails.setVisible (visible);
+        if (visible && source.getSelectedId() == 3)
+            source.setSelectedId (1, juce::dontSendNotification);
+        source.setItemEnabled (3, !visible);
+        history->clear();
+        if (visible && hasLiveFrame())
+            history->push (source.getSelectedId() == 2 ? frame.preScope : frame.postScope, lastFrameMs);
+        resized();
         repaint();
     }
 
@@ -89,7 +127,7 @@ namespace synthcat::gui
     {
         g.setColour (t::background); g.fillRect (plot);
         auto gauge = plot.removeFromBottom (38.0f).reduced (16.0f, 4.0f);
-        const auto side = std::min (plot.getWidth()-24.0f, plot.getHeight()-28.0f);
+        const auto side = std::min (plot.getWidth()-24.0f, plot.getHeight()-24.0f);
         if (side <= 10.0f || gauge.getWidth() <= 0.0f) return;
         const juce::Rectangle<float> square (plot.getCentreX()-side*0.5f, plot.getCentreY()-side*0.5f, side, side);
         const auto cx = square.getCentreX(), cy = square.getCentreY();
@@ -105,18 +143,39 @@ namespace synthcat::gui
         g.drawText ("R", juce::Rectangle<float> (square.getRight()-20.0f, square.getY(), 20.0f, 14.0f).toNearestInt(), juce::Justification::centred);
         g.drawText ("SIDE", juce::Rectangle<float> (cx-30.0f, square.getBottom()+1.0f, 60.0f, 14.0f).toNearestInt(), juce::Justification::centred);
         const auto& trace = pre ? frame.preScope : frame.postScope;
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const int zoom = sensitivity.getSelectedId();
+        // Keep the latest frame visible until the normal stale timeout, even at large FFT sizes.
+        const float gain = zoom <= 1 ? history->autoGain (std::min (now, lastFrameMs+349.0))
+                                     : static_cast<float> (1u << (zoom-2));
         std::size_t outside = 0;
         if (live)
         {
             juce::Graphics::ScopedSaveState saved (g);
             g.reduceClipRegion (square.toNearestInt());
-            g.setColour (t::cyan.withAlpha (0.50f));
-            for (std::size_t i = 0; i < trace.count; ++i)
+            const auto drawTrace = [&](const synthcat::dsp::ScopeTrace& points, float alpha, bool current)
             {
-                const auto p = trace.points[i];
-                if (std::abs (p.side) > 1.0f || std::abs (p.mid) > 1.0f) { ++outside; continue; }
-                g.fillEllipse (cx+p.side*side*0.5f-1.0f, cy-p.mid*side*0.5f-1.0f, 2.0f, 2.0f);
-            }
+                g.setColour (t::cyan.withAlpha (alpha));
+                for (std::size_t i = 0; i < points.count; ++i)
+                {
+                    const auto p = points.points[i];
+                    const float x = p.side*gain, y = p.mid*gain;
+                    if (!std::isfinite (x) || !std::isfinite (y) || std::abs (x) > 1.0f || std::abs (y) > 1.0f)
+                    {
+                        if (current) ++outside;
+                        continue;
+                    }
+                    g.fillEllipse (cx+x*side*0.5f-1.0f, cy-y*side*0.5f-1.0f, 2.0f, 2.0f);
+                }
+            };
+            if (trails.getToggleState())
+                for (std::size_t i = 0; i+1 < history->size(); ++i)
+                {
+                    const auto& e = history->at (i);
+                    const auto alpha = synthcat::dsp::ScopeHistory::opacity (now-e.timeMs);
+                    if (alpha > 0.0f) drawTrace (e.trace, alpha, false);
+                }
+            drawTrace (trace, 0.65f, true);
         }
         else
         {
@@ -129,6 +188,19 @@ namespace synthcat::gui
             g.drawText ("Points outside scale: " + juce::String (static_cast<juce::int64> (outside)), plot.toNearestInt(), juce::Justification::topRight);
         }
         const auto& stereo = pre ? frame.preStereo : frame.postStereo;
+        // Put status labels beside the square when space allows; do not distort M/S aspect.
+        if (square.getX()-plot.getX() >= 95.0f)
+        {
+            auto info = plot.withRight (square.getX()-6.0f).reduced (6.0f).toNearestInt();
+            g.setColour (t::textDim);
+            g.drawText (juce::String (zoom <= 1 ? "AUTO x" : "ZOOM x") + juce::String (gain, 1),
+                        info.removeFromTop (18), juce::Justification::centredLeft);
+            if (live && stereo.correlationValid && stereo.correlation < 0.0)
+            {
+                g.setColour (t::warning);
+                g.drawFittedText ("MONO CHECK", info.removeFromTop (26), juce::Justification::centredLeft, 2);
+            }
+        }
         auto bar = gauge.removeFromTop (10.0f);
         g.setColour (t::track); g.fillRoundedRectangle (bar, 3.0f);
         g.setColour (t::textDim);
@@ -152,8 +224,22 @@ namespace synthcat::gui
 
     void AnalysisPanel::refreshNow()
     {
-        if (processor.readAnalysisSnapshot (frame))
+        const auto oldEnd = frame.endPosition;
+        const auto oldDrops = frame.dropped;
+        const auto oldLength = frame.length;
+        const auto oldRate = frame.sampleRate;
+        const bool oldSmooth = frame.smoothed;
+        const bool fresh = processor.readAnalysisSnapshot (frame);
+        if (fresh)
+        {
             lastFrameMs = juce::Time::getMillisecondCounterHiRes();
+            if (!frame.valid || frame.endPosition <= oldEnd || frame.dropped != oldDrops
+                || frame.length != oldLength || frame.sampleRate != oldRate || frame.smoothed != oldSmooth)
+                history->clear();
+            if (scopeButton.getToggleState() && hasLiveFrame())
+                history->push (source.getSelectedId() == 2 ? frame.preScope : frame.postScope, lastFrameMs);
+        }
+        if (!hasLiveFrame()) history->clear();
         repaint();
     }
 
@@ -174,7 +260,7 @@ namespace synthcat::gui
         g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
         auto area = getLocalBounds().reduced (12);
         auto header = area.removeFromTop (34);
-        header.removeFromRight (182);
+        header.removeFromRight (188);
         area.removeFromTop (34);
         g.setColour (t::text);
         g.setFont (juce::Font (juce::FontOptions (15.0f)));
@@ -191,7 +277,8 @@ namespace synthcat::gui
         const auto plot = area.withTrimmedLeft (36).withTrimmedBottom (22).toFloat();
         if (plot.getWidth() <= 0.0f || plot.getHeight() <= 0.0f) return;
         const bool live = hasLiveFrame();
-        const bool pre = source.getToggleState();
+        const bool pre = source.getSelectedId() == 2;
+        const bool both = source.getSelectedId() == 3 && !stereoView;
         if (stereoView)
             drawScope (g, area.toFloat(), live, pre);
         else
@@ -234,10 +321,13 @@ namespace synthcat::gui
         {
             juce::Graphics::ScopedSaveState saved (g);
             g.reduceClipRegion (plot.toNearestInt());
-            for (std::size_t channel = 0; channel < 2; ++channel)
+            for (std::size_t line = 0; line < (both ? 4u : 2u); ++line)
             {
-                const auto idx = (pre ? 0u : 2u)+channel;
-                const auto colour = channel == 0 ? t::cyan : t::electricBlue;
+                const auto channel = line%2;
+                const auto idx = both ? line : (pre ? 0u : 2u)+channel;
+                const auto colour = both && idx < 2
+                    ? (channel == 0 ? t::warning : juce::Colour (0xffdb9bff))
+                    : (channel == 0 ? t::cyan : t::electricBlue);
                 auto draw = [&](const auto& bins, bool held)
                 {
                     const int divisions = held || octave.getSelectedId() == 1 ? 0 : octave.getSelectedId();
@@ -293,19 +383,27 @@ namespace synthcat::gui
             g.setColour (t::text); g.setFont (juce::Font (juce::FontOptions (22.0f)));
             g.drawText (value, r, juce::Justification::centred);
         };
-        cell (stats.removeFromLeft (w), "CORRELATION", live && stereo.correlationValid ? juce::String (stereo.correlation, 2) : "--");
-        cell (stats.removeFromLeft (w), "SIDE ENERGY WIDTH", live && stereo.widthValid ? juce::String (100.0*stereo.width, 1)+"%" : "--");
-        cell (stats, "BALANCE R-L", live && stereo.balanceValid ? juce::String (stereo.balanceDb, 1)+" dB" : "--");
+        cell (stats.removeFromLeft (w), both ? "POST CORRELATION" : "CORRELATION", live && stereo.correlationValid ? juce::String (stereo.correlation, 2) : "--");
+        cell (stats.removeFromLeft (w), both ? "POST WIDTH" : "SIDE ENERGY WIDTH", live && stereo.widthValid ? juce::String (100.0*stereo.width, 1)+"%" : "--");
+        cell (stats, both ? "POST BALANCE R-L" : "BALANCE R-L", live && stereo.balanceValid ? juce::String (stereo.balanceDb, 1)+" dB" : "--");
         g.setFont (juce::Font (juce::FontOptions (10.0f)));
         if (stereoView)
         {
             g.setColour (t::textDim);
-            g.drawText ("M/S fixed scale +/-1 / latest 1024 samples / Drops: "
-                        + juce::String (static_cast<juce::int64> (frame.dropped)), footer, juce::Justification::centredLeft);
+            const auto note = live && stereo.correlationValid && stereo.correlation < 0.0
+                ? juce::String ("MONO CHECK / ") : juce::String();
+            if (note.isNotEmpty()) g.setColour (t::warning);
+            g.drawFittedText (note + "M/S display zoom / Drops: "
+                        + juce::String (static_cast<juce::int64> (frame.dropped)), footer, juce::Justification::centredLeft, 1);
             return;
         }
-        g.setColour (t::cyan); g.drawText ("L", footer.removeFromLeft (18), juce::Justification::centredLeft);
-        g.setColour (t::electricBlue); g.drawText ("R", footer.removeFromLeft (18), juce::Justification::centredLeft);
+        if (both)
+        {
+            g.setColour (t::warning); g.drawText ("PRE L", footer.removeFromLeft (37), juce::Justification::centredLeft);
+            g.setColour (juce::Colour (0xffdb9bff)); g.drawText ("PRE R", footer.removeFromLeft (37), juce::Justification::centredLeft);
+        }
+        g.setColour (t::cyan); g.drawText (both ? "POST L" : "L", footer.removeFromLeft (both ? 43 : 18), juce::Justification::centredLeft);
+        g.setColour (t::electricBlue); g.drawText (both ? "POST R" : "R", footer.removeFromLeft (both ? 43 : 18), juce::Justification::centredLeft);
         g.setColour (t::textDim);
         g.drawText (juce::String (smooth.getToggleState() ? "Avg dBFS" : "Peak dBFS")
                     + " / Hann / 50% overlap / Drops: " + juce::String (static_cast<juce::int64> (frame.dropped))
