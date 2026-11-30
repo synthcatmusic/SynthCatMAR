@@ -21,6 +21,10 @@ int main()
         const auto b=s->bins[0];
         check(b.inputPeak==2.f&&b.outputPeak==.5f&&b.limiterGain==.5f&&b.guardGain==.25f&&b.totalGain==.4f);
         h->reset();check(h->read(*s)&&s->count==0);
+        for(unsigned i=0;i<n;++i)h->push(.8f,.9f,.5,.5,.25,.2f,i==0?.25f:.5f,i==0?4u:1u);
+        check(h->read(*s)&&s->count==1&&s->bins[0].outputPeak==.9f&&s->bins[0].wetOutputPeak==.2f
+              &&s->bins[0].ceilingMin==.25f&&s->bins[0].ceilingMax==.5f&&s->bins[0].flags==5u
+              &&s->bins[0].lastTotalGain==.25f);
     }
     h->prepare(48000.);
     for(unsigned b=0;b<LimiterHistory::capacity+8;++b)
@@ -36,7 +40,7 @@ int main()
         for(unsigned b=1;b<=10000;++b)
         {
             if(b%997==0)h->reset();
-            for(unsigned i=0;i<240;++i)h->push(static_cast<float>(b),static_cast<float>(b)*2.f,.5,.5,.25);
+            for(unsigned i=0;i<240;++i)h->push(static_cast<float>(b),static_cast<float>(b)*2.f,.5,.5,.25,static_cast<float>(b)*.5f,.5f,2u);
         }
         done.store(true);
     });
@@ -46,7 +50,7 @@ int main()
             for(unsigned i=0;i<s->count;++i)
             {
                 const auto b=s->bins[i];
-                check(b.outputPeak==2*b.inputPeak&&b.limiterGain==.5f&&b.guardGain==.5f&&b.totalGain==.25f);
+                check(b.outputPeak==2*b.inputPeak&&b.limiterGain==.5f&&b.guardGain==.5f&&b.totalGain==.25f&&b.wetOutputPeak==.5f*b.inputPeak&&b.flags==2u&&b.ceilingMin==.5f&&b.ceilingMax==.5f);
                 if(i>0)check(b.inputPeak==s->bins[i-1].inputPeak+1.f);
             }
     }while(!done.load());

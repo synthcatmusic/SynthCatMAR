@@ -103,6 +103,53 @@ public:
             expectEquals(p.getLatencySamples(),d);
             p.releaseResources();
         }
+        begin("Output trim survives local bypass; actual master history and global bypass");
+        {
+            using Flags=synthcat::dsp::ProcessingModule;
+            SynthCatProcessor p;
+            set(p,id::limiterDrive,18.f);set(p,id::limiterOutputTrim,-6.f);
+            p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
+            juce::AudioBuffer<float> audio(2,8192);
+            auto history=std::make_unique<synthcat::dsp::LimiterHistory::Snapshot>();
+            auto render=[&]{
+                for(int ch=0;ch<2;++ch)
+                    for(int i=0;i<audio.getNumSamples();++i)audio.setSample(ch,i,.5f);
+                p.processBlock(audio,midi);
+            };
+            render();
+            const auto trim=juce::Decibels::decibelsToGain(-6.f);
+            expectWithinAbsoluteError(audio.getSample(0,8191),.5f*trim,1e-6f);
+            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::LocalBypass));
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count)
+            {
+                const auto b=history->bins[history->count-1];
+                expect(b.flags==Flags::LocalBypass&&b.inputPeak>3.f);
+                expectWithinAbsoluteError(b.outputPeak,.5f*trim,1e-6f);
+            }
+            set(p,id::limiterBypass,0.f);render();
+            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::Wet));
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count)
+            {
+                const auto b=history->bins[history->count-1];
+                expect(b.flags==Flags::Wet&&b.outputPeak==b.wetOutputPeak&&b.totalGain<.5f);
+                expect(b.ceilingMin==b.ceilingMax&&b.ceilingMin<1.f);
+            }
+            set(p,id::globalBypass,1.f);render();
+            expectEquals(audio.getSample(0,8191),.5f);
+            expect((p.limiterOutputStatus()&Flags::GlobalBypass)!=0);
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count)
+            {
+                const auto b=history->bins[history->count-1];
+                expect((b.flags&Flags::GlobalBypass)!=0&&b.outputPeak==.5f);
+            }
+            expectEquals(p.getLatencySamples(),d);
+            p.releaseResources();
+            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::Unavailable));
+            expect(!p.readLimiterHistory(*history)&&history->count==0);
+        }
         begin("State round trip and old state defaults");
         {
             SynthCatProcessor a,b;

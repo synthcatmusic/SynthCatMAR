@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../Chain/ProcessingModule.h"
+#include "../Chain/ModuleChain.h"
 #include "GuardedLimiterEngine.h"
 #include "LimiterHistory.h"
 #include <atomic>
@@ -31,10 +32,12 @@ namespace synthcat::dsp
               releaseMsParam(releaseParam),linkPercentParam(linkParam),lookaheadMsParam(lookaheadParam) {}
         bool readHistory(LimiterHistory::Snapshot& snapshot) const noexcept
         {return history.read(snapshot);}
+        unsigned outputStatus() const noexcept {return status.load(std::memory_order_acquire);}
 
         void prepare(double sampleRate,int,int numChannels) override
         {
             ready=false;
+            status.store(Unavailable,std::memory_order_release);
             history.prepare(sampleRate);
             if(!std::isfinite(sampleRate)||sampleRate<44100.||sampleRate>192000.
                ||numChannels<1||numChannels>2)return;
@@ -59,11 +62,14 @@ namespace synthcat::dsp
         void reset() noexcept override
         {
             history.reset();
+            cachedCount=0;settling=LimiterPeakDetector::flushSamples;
+            status.store(ready?Settling:Unavailable,std::memory_order_release);
             if(!ready)return;
             updateRecovery();
             engine.reset();inputDelay.fill(0.f);pos=0;
             driveGain.setCurrentAndTargetValue(target(driveDb,0.f,24.f));
             trimGain.setCurrentAndTargetValue(target(trimDb,-24.f,0.f));
+            trimDelay.fill(trimGain.getCurrentValue());trimPos=0;
             ceilingGain.setCurrentAndTargetValue(ceilingTarget());
             lookaheadControl.setCurrentAndTargetValue(lookaheadTarget());
         }
@@ -77,7 +83,9 @@ namespace synthcat::dsp
         {
             // Unsupported prepare is explicit to the future host adapter:
             // passthrough with zero delay, protection unavailable.
+            cachedCount=0;
             if(!ready||numChannels!=preparedChannels||numSamples<=0)return;
+            const bool cache=numSamples<=ModuleChain::kMaxChunk;
             driveGain.setTargetValue(target(driveDb,0.f,24.f));
             trimGain.setTargetValue(target(trimDb,-24.f,0.f));
             ceilingGain.setTargetValue(ceilingTarget());
@@ -93,16 +101,70 @@ namespace synthcat::dsp
                 const double requested=ceilingGain.getNextValue();
                 float cap=static_cast<float>(requested);
                 if(static_cast<double>(cap)>requested)cap=std::nextafter(cap,0.f);
-                const auto f=engine.process(l,r,trimGain.getNextValue(),cap,lookaheadControl.getNextValue());
+                const float trim=trimGain.getNextValue();
+                // Wet trim is applied immediately before the 1040-sample
+                // guard. Delay the identical gain to the aligned dry output.
+                trimDelay[trimPos]=trim;
+                if(++trimPos==trimDelay.size())trimPos=0;
+                const auto f=engine.process(l,r,trim,cap,lookaheadControl.getNextValue());
                 channels[0][i]=f.audio[0];
                 if(numChannels==2)channels[1][i]=f.audio[1];
-                if(f.valid)
-                    history.push(inputDelay[pos],std::max(std::abs(f.audio[0]),std::abs(f.audio[1])),
-                                 std::min(f.limiterGain[0],f.limiterGain[1]),f.guardGain,
-                                 std::min(f.totalGain[0],f.totalGain[1]));
+                if(cache)
+                {
+                    auto& q=frames[static_cast<unsigned>(i)];
+                    q.valid=f.valid;q.trim=trimDelay[trimPos];q.input=inputDelay[pos];
+                    q.wet=std::max(std::abs(f.audio[0]),std::abs(f.audio[1]));
+                    q.limiter=std::min(f.limiterGain[0],f.limiterGain[1]);q.guard=f.guardGain;
+                    q.total=std::min(f.totalGain[0],f.totalGain[1]);q.ceiling=f.ceiling;
+                }
+            }
+            if(cache)cachedCount=numSamples;
+        }
+
+        void processAlignedDry(float* const* channels,int numChannels,int numSamples) noexcept override
+        {
+            if(!ready||cachedCount!=numSamples)return;
+            for(int i=0;i<numSamples;++i)
+            {
+                const float g=frames[static_cast<unsigned>(i)].trim;
+                if(g==1.f)continue; // exact unity, including special float values
+                for(int ch=0;ch<numChannels;++ch)channels[ch][i]*=g;
             }
         }
+
+        void observeMasterOutput(const float* const* channels,int numChannels,int numSamples,unsigned flags) noexcept override
+        {
+            if(!ready||cachedCount!=numSamples)
+            {
+                status.store(Unavailable,std::memory_order_release);return;
+            }
+            unsigned latest=flags;
+            for(int i=0;i<numSamples;++i)
+            {
+                const auto& q=frames[static_cast<unsigned>(i)];
+                if(!q.valid)
+                {
+                    latest=flags|Settling;settling=LimiterPeakDetector::flushSamples;continue;
+                }
+                latest=flags;
+                // FIR support following bypass/route transitions is not
+                // covered by wet-only reconstruction evidence.
+                if(flags!=Wet)settling=LimiterPeakDetector::flushSamples;
+                else if(settling!=0){latest|=Settling;--settling;}
+                const float master=std::max(std::abs(channels[0][i]),
+                                            numChannels==2?std::abs(channels[1][i]):0.f);
+                history.push(q.input,master,q.limiter,q.guard,q.total,q.wet,q.ceiling,latest);
+            }
+            status.store(latest,std::memory_order_release);
+            cachedCount=0;
+        }
     private:
+        struct CachedFrame
+        {
+            double limiter=1.,guard=1.,total=1.;
+            float input=0.f,wet=0.f,trim=1.f,ceiling=1.f;
+            bool valid=false;
+        };
         static float plain(const std::atomic<float>* p,float lo,float hi,float fallback) noexcept
         {
             const float v=p?p->load(std::memory_order_relaxed):fallback;
@@ -139,7 +201,11 @@ namespace synthcat::dsp
         GuardedLimiterEngine engine;
         LimiterHistory history;
         std::array<float,GuardedLimiterEngine::maxLatency+1> inputDelay{};
-        unsigned pos=0;
+        std::array<CachedFrame,ModuleChain::kMaxChunk> frames{};
+        std::array<float,2*guardBlock+LimiterPeakDetector::flushSamples+1> trimDelay{};
+        std::atomic<unsigned> status{Unavailable};
+        unsigned pos=0,trimPos=0,settling=0;
+        int cachedCount=0;
         int preparedChannels=0;
         bool ready=false;
     };

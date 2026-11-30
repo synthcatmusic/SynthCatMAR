@@ -81,8 +81,9 @@ public:
     synthcat::state::AnalysisSettings getAnalysisSettings() const noexcept;
     void setAnalysisSettings (synthcat::state::AnalysisSettings settings) noexcept;
 
-    // Wet limiter telemetry only; does not describe bypassed master audio.
+    // Aligned actual master peaks (pre-monitor), with wet-only GR and flags.
     bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&) const noexcept;
+    unsigned limiterOutputStatus() const noexcept;
 
     // Temporary audition, deliberately not a parameter or part of saved state.
     using MonitorMode = synthcat::dsp::MonitorMode;
@@ -121,6 +122,7 @@ private:
     std::atomic<bool> monitorActive { false };
     static_assert (std::atomic<MonitorMode>::is_always_lock_free && std::atomic<bool>::is_always_lock_free,
                    "Audition communication must be lock-free");
+    std::atomic<bool> limiterStreamActive{false};
     bool prepared = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SynthCatProcessor)

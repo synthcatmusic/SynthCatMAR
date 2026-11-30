@@ -115,3 +115,5 @@ Phase 6.5b audit #2 passed 127 tests / 21,963 checks / zero failures / one expec
 Phase 6.5c2 adds dynamic envelope analytical reference and abrupt ceiling timeline reconstructed-grid tests across six sample rates, host parameter persistence and automation allocation candidate tests. Existing fixed DSP tests unchanged. All 6.5c1/c2 tests still pending execution; no new CI requested.
 
 Phase 6.5c3: independent offline variable scheduler reference, six-rate dynamic composite guard reference and flush reconstruction tests, host state and allocation checks, latency-aware regression fixtures. Tolerances retained. No CI dispatched; cumulative 6.5c1–c3 validation pending.
+
+Phase 6.5c4 adds history flags/ceiling range/actual master output, local-bypass trim and global-bypass/release regression tests; not compiled. Full standalone and host tests remain manual; no new run.

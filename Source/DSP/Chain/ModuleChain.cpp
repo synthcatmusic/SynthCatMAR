@@ -15,6 +15,7 @@ namespace synthcat::dsp
         const std::atomic<float>* bypassSource = nullptr;
         std::atomic<bool> bypassRequest { false };
         int latency = 0;
+        unsigned outputFlags = ProcessingModule::Wet;
         DelayLine dryDelay;
         juce::AudioBuffer<float> dry { kMaxChannels, kMaxChunk };
         juce::SmoothedValue<float, Linear> bypassMix;       // 0 = module, 1 = aligned dry
@@ -373,7 +374,18 @@ namespace synthcat::dsp
             for (int c = 0; c < nCh; ++c)
                 ptrs[c] = channels[c] + pos;
 
+            // Capture before the ramps advance. A segment containing any
+            // bypass/routing mix is deliberately not labelled fully wet.
+            unsigned flags = 0;
+            if (globalBypassMix.isSmoothing() || globalBypassMix.getTargetValue() > 0.0f)
+                flags |= ProcessingModule::GlobalBypass;
+            if (phase != Phase::Idle) flags |= ProcessingModule::RoutingTransition;
             processSegment (ptrs, nCh, n);
+            if (numActive > 0)
+            {
+                auto& last = *slots[(size_t) activeOrder[(size_t) (numActive-1)]];
+                last.module->observeMasterOutput(ptrs,nCh,n,flags | last.outputFlags);
+            }
             advancePhase (n);
             pos += n;
         }
@@ -385,6 +397,7 @@ namespace synthcat::dsp
     {
         if (! s.info.bypassable)
         {
+            s.outputFlags = ProcessingModule::Wet;
             s.module->process (ch, nCh, n);
             return;
         }
@@ -392,6 +405,8 @@ namespace synthcat::dsp
         const bool smoothing    = s.bypassMix.isSmoothing();
         const bool targetBypass = s.bypassMix.getTargetValue() >= 0.5f;
         const bool steadyActive = ! smoothing && ! targetBypass;
+        s.outputFlags = smoothing ? ProcessingModule::LocalTransition
+                                  : targetBypass ? ProcessingModule::LocalBypass : ProcessingModule::Wet;
 
         float* const* dry = s.dry.getArrayOfWritePointers();
 
@@ -409,6 +424,7 @@ namespace synthcat::dsp
         if (steadyActive)
             return;
 
+        s.module->processAlignedDry(dry,nCh,n);
         if (! smoothing)                                    // fully bypassed
         {
             copyChannels (dry, ch, nCh, n);

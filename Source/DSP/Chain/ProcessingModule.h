@@ -39,5 +39,19 @@ namespace synthcat::dsp
         virtual void reset() noexcept = 0;
         virtual void process (float* const* channels, int numChannels, int numSamples) noexcept = 0;
         virtual int  getLatencySamples() const noexcept { return 0; }
+
+        // Opt-in final-stage observation. Status describes the entire segment
+        // conservatively, including any bypass/routing transition.
+        enum OutputFlags : unsigned
+        {
+            Wet=1u, LocalBypass=2u, LocalTransition=4u, GlobalBypass=8u,
+            RoutingTransition=16u, Unavailable=32u, Settling=64u
+        };
+        // Called after process() only on the already latency-aligned local
+        // dry buffer when it will be used. Ordinary modules leave it unchanged.
+        virtual void processAlignedDry(float* const*,int,int) noexcept {}
+        // Called on the last slot after local/global/routing mixing. Read-only,
+        // before any processor monitor audition. No pointers retained.
+        virtual void observeMasterOutput(const float* const*,int,int,unsigned) noexcept {}
     };
 }

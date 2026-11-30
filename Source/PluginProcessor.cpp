@@ -53,7 +53,17 @@ SynthCatProcessor::SynthCatProcessor()
 
 bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out) const noexcept
 {
-    return limiterModule != nullptr && limiterModule->readHistory(out);
+    if(!limiterStreamActive.load(std::memory_order_acquire)||limiterModule==nullptr)
+    {out.count=0;return false;}
+    if(!limiterModule->readHistory(out)||!limiterStreamActive.load(std::memory_order_acquire))
+    {out.count=0;return false;}
+    return true;
+}
+
+unsigned SynthCatProcessor::limiterOutputStatus() const noexcept
+{
+    return limiterStreamActive.load(std::memory_order_acquire)&&limiterModule!=nullptr
+        ?limiterModule->outputStatus():synthcat::dsp::ProcessingModule::Unavailable;
 }
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -69,6 +79,7 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
+    limiterStreamActive.store(false,std::memory_order_release);
     const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
@@ -78,10 +89,12 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
     setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
+    limiterStreamActive.store(true,std::memory_order_release);
 }
 
 void SynthCatProcessor::releaseResources()
 {
+    limiterStreamActive.store(false,std::memory_order_release);
     activeSaturationFactor.store (0, std::memory_order_release);
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);
