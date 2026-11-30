@@ -56,3 +56,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.3a release/link audit passed. Phase 6.2b composite input-peak engine implemented independently, with sample ceiling only; diagnostic remeasurement of actual output pending. Fixed host latency and output-constrained policy remain open. No presets or host parameters added. See LIMITER_ENGINE.md.
 
 - Composite limiter audit #4 confirms scalar correctness but output peak excess up to +0.813 dB FIR. Offline guard candidate bounds finite FIR grid by absolute contribution budgets; substantial attenuation and additional latency/cost possible, full-record allocation explicitly not realtime. Ideal near-Nyquist error and FFT-grid excess remain open. See OUTPUT_PEAK_GUARD.md.
+
+- Offline guard audit #5 passed on selected stimuli. Streaming candidate uses bounded slots and delay 2B+528, potentially high CPU and latency; benchmark pending, no runtime verifier or universal true-peak guarantee. No host integration. See STREAMING_OUTPUT_PEAK_GUARD.md.

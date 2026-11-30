@@ -15,3 +15,6 @@ Offline C++ research prototype, not realtime: dynamically allocates entire bound
 
 ## Next decision
 Measure over-attenuation and runtime before selecting production architecture. Need a standalone streaming prototype with latency/cost evaluation or a less conservative reconstruction-constrained solver. A defensible True Peak claim requires specified estimator/bandwidth scope, independent output tests, and ordering constraints (no positive post-limiter gain). Existing meter, VST3 and main unchanged.
+
+## Audit #5 verified
+[Run 46453289105](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46453289105) passed optimized and ASan/UBSan 162,236 checks each, zero failures; 49,152 frames, max gain error 1.5543122344752192e-15 and exact float audio reference. Max FIR excess -0.20008668866024593 dB, max FFT32x excess -0.12618577781920765 dB, worst RMS change -1.2786526731391241 dB. Selected records only. Streaming equivalent candidate in STREAMING_OUTPUT_PEAK_GUARD.md.

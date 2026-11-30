@@ -11,6 +11,7 @@ on:
       - 'Source/Tests/LimiterGainEnvelopeStandalone.cpp'
       - 'Source/Tests/LimiterEngineStandalone.cpp'
       - 'Source/Tests/OutputPeakGuardResearchStandalone.cpp'
+      - 'Source/Tests/StreamingOutputPeakGuardStandalone.cpp'
       - 'tools/reference/output_peak_guard_audit.py'
       - 'tools/reference/limiter_engine_audit.py'
       - 'tools/reference/limiter_gain_envelope_audit.py'
@@ -77,3 +78,12 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/OutputPeakGuardResearchStandalone.cpp -o guard-san
           ./guard-san
+      - name: Streaming guard equivalence and benchmark
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/StreamingOutputPeakGuardStandalone.cpp -o streaming-guard-test
+          ./streaming-guard-test
+          ./streaming-guard-test --benchmark
+      - name: Streaming guard ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingOutputPeakGuardStandalone.cpp -o streaming-guard-san
+          ./streaming-guard-san
