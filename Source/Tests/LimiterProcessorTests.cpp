@@ -88,6 +88,12 @@ public:
                 const auto b=history->bins[history->count-1];
                 expect(b.inputPeak>1.5f&&b.outputPeak<=std::pow(10.,-1.2/20.)&&b.totalGain<.7f);
             }
+            set(p,id::limiterCeiling,-9.f);
+            set(p,id::limiterRelease,20.f);set(p,id::limiterStereoLink,0.f);
+            render();
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count>0)
+                expect(history->bins[history->count-1].outputPeak<=std::pow(10.,-9.2/20.));
             set(p,id::limiterOutputTrim,-12.f);render();
             expect(p.readLimiterHistory(*history)&&history->count>0);
             if(history->count>0)
@@ -100,11 +106,15 @@ public:
             SynthCatProcessor a,b;
             set(a,id::limiterBypass,0.f);
             set(a,id::limiterDrive,12.f);set(a,id::limiterOutputTrim,-6.f);
+            set(a,id::limiterCeiling,-8.f);set(a,id::limiterRelease,450.f);set(a,id::limiterStereoLink,37.f);
             juce::MemoryBlock state;a.getStateInformation(state);
             b.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
             expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),0.f);
             expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterDrive)->load(),12.f,.001f);
             expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterOutputTrim)->load(),-6.f,.001f);
+            expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterCeiling)->load(),-8.f,.001f);
+            expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterRelease)->load(),450.f,.001f);
+            expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterStereoLink)->load(),37.f,.001f);
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             old.createNewChildElement("CHAIN")->setAttribute("order","input_gain,saturation,output_gain");
             juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(old,legacy);
@@ -112,6 +122,9 @@ public:
             expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterDrive)->load(),0.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterOutputTrim)->load(),0.f);
+            expectEquals(b.apvts.getRawParameterValue(id::limiterCeiling)->load(),-1.f);
+            expectEquals(b.apvts.getRawParameterValue(id::limiterRelease)->load(),150.f);
+            expectEquals(b.apvts.getRawParameterValue(id::limiterStereoLink)->load(),100.f);
             expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
         }
         begin("Active limiter processBlock allocation tracking");
@@ -125,6 +138,8 @@ public:
             for(int i=0;i<16;++i)
             {
                 fill(audio);
+                set(p,id::limiterCeiling,-static_cast<float>(i));
+                set(p,id::limiterRelease,5.f+100.f*i);set(p,id::limiterStereoLink,6.f*i);
                 synthcat::test::ScopedAllocationCounter counter;
                 p.processBlock(audio,midi);
                 allocations+=counter.finish();

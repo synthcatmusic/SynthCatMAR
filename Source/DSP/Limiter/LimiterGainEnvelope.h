@@ -19,26 +19,63 @@ namespace synthcat::dsp
             std::array<double,2> reduction{1.,1.};
         };
 
-        // Configuration is fixed until the next quiescent prepare. Runtime
-        // parameter smoothing/publication belongs to the future host adapter.
+        // Prepare establishes sample rate. Recovery targets may be updated by
+        // the audio owner without resetting either independent envelope.
         bool prepare(double rate,double releaseMs,double stereoLink) noexcept
         {
             if(!std::isfinite(rate)||rate<44100.||rate>192000.||
                !std::isfinite(releaseMs)||releaseMs<5.||releaseMs>2000.||
                !std::isfinite(stereoLink)||stereoLink<0.||stereoLink>1.)
                 return false;
-            alpha=-std::expm1(-1000./(rate*releaseMs));
-            link=stereoLink;
+            sampleRate=rate;
+            rampLength=static_cast<unsigned>(std::llround(rate*.02));
+            requestedRelease=releaseMs;
+            alphaTarget=-std::expm1(-1000./(rate*releaseMs));
+            linkTarget=stereoLink;
             prepared=true;
             reset();
             return true;
         }
 
-        void reset() noexcept { independent={1.,1.}; }
+        // At most one expm1 on a changed release request, outside the
+        // per-frame loop. Repeated identical requests do not restart ramps.
+        bool setRecovery(double releaseMs,double stereoLink) noexcept
+        {
+            if(!prepared||!std::isfinite(releaseMs)||releaseMs<5.||releaseMs>2000.
+               ||!std::isfinite(stereoLink)||stereoLink<0.||stereoLink>1.)return false;
+            if(releaseMs!=requestedRelease)
+            {
+                requestedRelease=releaseMs;
+                alphaTarget=-std::expm1(-1000./(sampleRate*releaseMs));
+                alphaStep=(alphaTarget-alpha)/rampLength;alphaRemaining=rampLength;
+            }
+            if(stereoLink!=linkTarget)
+            {
+                linkTarget=stereoLink;
+                linkStep=(linkTarget-link)/rampLength;linkRemaining=rampLength;
+            }
+            return true;
+        }
+        void reset() noexcept
+        {
+            independent={1.,1.};
+            alpha=alphaTarget;link=linkTarget;
+            alphaRemaining=linkRemaining=0;
+        }
 
         Frame process(double leftCap,double rightCap) noexcept
         {
             if(!prepared)return {};
+            if(alphaRemaining!=0)
+            {
+                if(--alphaRemaining==0)alpha=alphaTarget;
+                else alpha=std::clamp(alpha+alphaStep,0.,1.);
+            }
+            if(linkRemaining!=0)
+            {
+                if(--linkRemaining==0)link=linkTarget;
+                else link=std::clamp(link+linkStep,0.,1.);
+            }
             const std::array<double,2> caps{sanitise(leftCap),sanitise(rightCap)};
             for(unsigned ch=0;ch<2;++ch)
             {
@@ -66,7 +103,9 @@ namespace synthcat::dsp
         static double sanitise(double x) noexcept
         {return std::isfinite(x)?std::clamp(x,0.,1.):0.;}
         std::array<double,2> independent{1.,1.};
-        double alpha=0.,link=1.;
+        double alpha=0.,link=1.,sampleRate=48000.,requestedRelease=150.;
+        double alphaTarget=0.,linkTarget=1.,alphaStep=0.,linkStep=0.;
+        unsigned rampLength=1,alphaRemaining=0,linkRemaining=0;
         bool prepared=false;
     };
 }

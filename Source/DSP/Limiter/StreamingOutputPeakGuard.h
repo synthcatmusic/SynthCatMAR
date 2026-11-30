@@ -28,7 +28,8 @@ namespace synthcat::dsp
                !std::isfinite(ceiling)||ceiling<.01||ceiling>1.||
                !std::isfinite(marginDb)||marginDb<0.||marginDb>3.)return false;
             channels_=channels;block_=block;latency_=2*block+tail;
-            target_=ceiling*std::pow(10.,-marginDb/20.);
+            marginFactor_=std::pow(10.,-marginDb/20.);
+            target_=ceiling*marginFactor_;
             safe_=target_*(1.-1.e-5);
             for(auto& slot:slots)
                 for(unsigned ch=0;ch<channels_;++ch)
@@ -46,16 +47,26 @@ namespace synthcat::dsp
             for(auto& slot:slots)slot.active=false;
             caps.fill(1.);
             for(auto& v:audioDelay)v={};
-            time_=0;pos_=0;
+            safeDelay.fill(safe_);
+            time_=0;pos_=0;targetPos=0;
         }
         unsigned latencySamples()const noexcept{return prepared_?latency_:0;}
         double target()const noexcept{return prepared_?target_:0.;}
 
-        Frame process(float left,float right=0.f) noexcept
+        // The optional linear ceiling belongs to this input frame. The
+        // causal reconstruction at t represents t-detectorDelay. Each
+        // component cap uses the minimum safe target across its entire
+        // support and maximum absolute contribution budget across that
+        // support, preserving the triangle-inequality bound.
+        Frame process(float left,float right=0.f,double frameCeiling=0.) noexcept
         {
             if(!prepared_)return {};
             const Sample x{clean(left),channels_==2?clean(right):0.f};
             const auto t=time_;
+            safeDelay[targetPos]=std::isfinite(frameCeiling)&&frameCeiling>=.06&&frameCeiling<=1.
+                ?frameCeiling*marginFactor_*(1.-1.e-5):safe_;
+            if(++targetPos==safeDelay.size())targetPos=0;
+            const double gridSafe=safeDelay[targetPos];
             if(t==0)start(0);
             if(t%block_==0)start(t/block_+1);
 
@@ -83,9 +94,10 @@ namespace synthcat::dsp
             {
                 if(!slot.active)continue;
                 slot.peak=std::max(slot.peak,peak);
+                slot.minSafe=std::min(slot.minSafe,gridSafe);
                 if(t+1==slot.end)
                 {
-                    caps[slot.id%capSlots]=slot.peak>safe_?safe_/slot.peak:1.;
+                    caps[slot.id%capSlots]=slot.peak>slot.minSafe?slot.minSafe/slot.peak:1.;
                     slot.active=false;
                 }
             }
@@ -112,14 +124,14 @@ namespace synthcat::dsp
             std::array<peakdetail::InterpolationStage<2,256,Sparse>,2> first;
             std::array<peakdetail::InterpolationStage<4,16,Sparse>,2> second;
             std::uint64_t id=0,center=0,end=0;
-            double peak=0.;
+            double peak=0.,minSafe=1.;
             bool active=false;
         };
         static float clean(float x) noexcept{return std::isfinite(x)?x:0.f;}
         void start(std::uint64_t b) noexcept
         {
             auto& s=slots[b%activeSlots];
-            s.id=b;s.center=b*block_;s.end=s.center+block_+tail;s.peak=0.;s.active=true;
+            s.id=b;s.center=b*block_;s.end=s.center+block_+tail;s.peak=0.;s.minSafe=1.;s.active=true;
             for(unsigned ch=0;ch<channels_;++ch)
             {
                 s.first[ch].reset();s.second[ch].reset();
@@ -130,7 +142,9 @@ namespace synthcat::dsp
         std::array<Sample,maxDelay+1> audioDelay{};
         std::uint64_t time_=0;
         unsigned channels_=0,block_=0,latency_=0,pos_=0;
-        double target_=0.,safe_=0.;
+        double target_=0.,safe_=0.,marginFactor_=1.;
+        std::array<double,LimiterPeakDetector::delaySamples+1> safeDelay{};
+        unsigned targetPos=0;
         bool prepared_=false;
     };
 

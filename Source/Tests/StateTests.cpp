@@ -91,6 +91,9 @@ private:
             { pid::limiterBypass, true, 0, 1, 1, 4 },
             { pid::limiterDrive, false, 0, 24, 0, 4 },
             { pid::limiterOutputTrim, false, -24, 0, 0, 4 },
+            { pid::limiterCeiling, false, -24, 0, -1, 4 },
+            { pid::limiterRelease, false, 5, 2000, 150, 4 },
+            { pid::limiterStereoLink, false, 0, 100, 100, 4 },
         };
 
         for (auto& e : frozen)

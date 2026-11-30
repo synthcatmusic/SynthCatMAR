@@ -169,6 +169,72 @@ static void trimModulation(GuardedLimiterEngine& engine,LimiterEngine& bare)
     }
 }
 
+// Deliberate abrupt ceiling changes, faster than the host's 20 ms ramp.
+// Verify the reconstructed emitted waveform against the request for the
+// corresponding original sample (including detector reconstruction delay).
+static void dynamicCeiling(GuardedLimiterEngine& engine,LimiterEngine& bare)
+{
+    constexpr unsigned size=8193;
+    for(double rate:rates)for(unsigned mode:{1u,2u,3u})
+    {
+        auto c=config(rate,mode);
+        const auto x=stimulus(size,mode);
+        if(!engine.prepare(c)||!bare.prepare(c.limiter)){check(false,"dynamic prepare");continue;}
+        const unsigned d=engine.latencySamples(),l=bare.latencySamples();
+        const float initial=bare.sampleCeiling();
+        const auto cap=[&](unsigned i){
+            if(i>=size)i=size-1;
+            if(i<400)return initial;
+            return i%1031<203?.0631f:i%1031<550?.25f:i%1031<803?1.f:.5f;
+        };
+        std::vector<Sample> out(size);
+        for(unsigned i=0;i<size+d;++i)
+        {
+            if(i%127==0)
+            {
+                const double ms=i%254==0?5.:2000.;
+                const double link=i%381==0?0.:1.;
+                check(engine.setRecovery(ms,link)&&bare.setRecovery(ms,link),"dynamic recovery update");
+            }
+            const auto v=i<size?x[i]:Sample{};
+            const auto p=bare.process(v[0],v[1],cap(i));
+            const auto f=engine.process(v[0],v[1],1.,cap(i));
+            check(p.valid==(i>=l)&&f.valid==(i>=d),"dynamic latency");
+            if(p.valid)
+            {
+                check(p.ceiling==cap(i-l),"primary ceiling aligned");
+                for(unsigned ch=0;ch<2;++ch)
+                {
+                    check(std::abs(p.audio[ch])<=p.ceiling,"primary sample ceiling");
+                    // independently relate gain to delayed sample, including
+                    // strict cap and clamp (no clamp may hide a scheduler error).
+                    if(i-l<size)
+                        check(std::abs(static_cast<double>(x[i-l][ch])*p.gain[ch])<=p.ceiling+1e-12,
+                              "dynamic primary cap alignment");
+                }
+            }
+            if(f.valid)
+            {
+                out[i-d]=f.audio;
+                for(unsigned ch=0;ch<2;++ch)
+                    check(std::isfinite(f.audio[ch])&&f.totalGain[ch]>=0.&&f.totalGain[ch]<=1.,"dynamic finite gain");
+            }
+        }
+        LimiterPeakDetector verify;
+        const double margin=std::pow(10.,-c.marginDb/20.);
+        for(unsigned ch=0;ch<2;++ch)
+        {
+            verify.prepare();
+            for(unsigned i=0;i<size+LimiterPeakDetector::flushSamples;++i)
+            {
+                const auto peak=verify.process(i<size?out[i][ch]:0.f).truePeak;
+                const auto target=i<LimiterPeakDetector::delaySamples?initial:cap(i-LimiterPeakDetector::delaySamples);
+                check(peak<=target*margin,"dynamic reconstructed grid ceiling");
+            }
+        }
+    }
+}
+
 static int benchmark(GuardedLimiterEngine& e)
 {
     using Clock=std::chrono::steady_clock;
@@ -207,6 +273,7 @@ int main(int argc,char** argv)
     for(double r:rates)for(unsigned m=0;m<4;++m)compare(*e,*bare,r,m,dump);
     if(dump)return failures?1:0;
     trimModulation(*e,*bare);
+    dynamicCeiling(*e,*bare);
     auto c=config(48000.,1);
     check(e->prepare(c),"valid config");
     const auto d=e->latencySamples();

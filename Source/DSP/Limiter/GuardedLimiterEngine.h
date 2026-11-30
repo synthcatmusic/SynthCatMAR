@@ -54,10 +54,13 @@ namespace synthcat::dsp
         {return prepared?limiter.latencySamples()+guard.latencySamples():0;}
         double reconstructionTarget()const noexcept{return prepared?guard.target():0.;}
 
-        Frame process(float left,float right=0.f,double trim=1.) noexcept
+        bool setRecovery(double releaseMs,double stereoLink) noexcept
+        {return prepared&&limiter.setRecovery(releaseMs,stereoLink);}
+
+        Frame process(float left,float right=0.f,double trim=1.,float frameCeiling=0.f) noexcept
         {
             if(!prepared)return {};
-            const auto limited=limiter.process(left,right);
+            const auto limited=limiter.process(left,right,frameCeiling);
             // Do not feed leading invalid silence to guard. Its window
             // origin is aligned to the first real limited frame.
             if(!limited.valid)return {};
@@ -67,7 +70,7 @@ namespace synthcat::dsp
             // modulation is included in the guard's actual input waveform.
             const double t=std::isfinite(trim)?std::clamp(trim,0.,1.):1.;
             const auto corrected=guard.process(static_cast<float>(limited.audio[0]*t),
-                                               static_cast<float>(limited.audio[1]*t));
+                                               static_cast<float>(limited.audio[1]*t),limited.ceiling);
             if(!corrected.valid)return {};
             Frame out;
             out.valid=true;out.audio=corrected.audio;

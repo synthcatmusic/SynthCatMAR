@@ -40,7 +40,10 @@ SynthCatProcessor::SynthCatProcessor()
     // The aligned dry path preserves timing while the limiter is bypassed.
     auto limiter = std::make_unique<synthcat::dsp::LimiterModule> (
         apvts.getRawParameterValue (pid::limiterDrive),
-        apvts.getRawParameterValue (pid::limiterOutputTrim));
+        apvts.getRawParameterValue (pid::limiterOutputTrim),
+        apvts.getRawParameterValue (pid::limiterCeiling),
+        apvts.getRawParameterValue (pid::limiterRelease),
+        apvts.getRawParameterValue (pid::limiterStereoLink));
     limiterModule = limiter.get();
     chain.addModule ({ "limiter", "Limiter", Anchor::Last, true }, std::move(limiter));
     chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));

@@ -12,8 +12,8 @@ namespace synthcat::dsp
 {
     // Phase 6.5b candidate: final module in SynthCatProcessor.
     // The chain owns the latency-aligned warm bypass.
-    // Fixed limiter timing; drive and trim read per block and smoothed.
-    // No coefficient reconfiguration on the audio thread. Large object: construct on the heap.
+    // Fixed timing; drive, trim, ceiling, release and stereo link read per chunk.
+    // No detector/guard coefficient reconfiguration on the audio thread. Large object: construct on the heap.
     class LimiterModule final : public ProcessingModule
     {
     public:
@@ -22,8 +22,12 @@ namespace synthcat::dsp
         static constexpr double stereoLink=1.;
 
         explicit LimiterModule(const std::atomic<float>* drive=nullptr,
-                               const std::atomic<float>* trim=nullptr) noexcept
-            : driveDb(drive),trimDb(trim) {}
+                               const std::atomic<float>* trim=nullptr,
+                               const std::atomic<float>* ceilingParam=nullptr,
+                               const std::atomic<float>* releaseParam=nullptr,
+                               const std::atomic<float>* linkParam=nullptr) noexcept
+            : driveDb(drive),trimDb(trim),ceilingDbParam(ceilingParam),
+              releaseMsParam(releaseParam),linkPercentParam(linkParam) {}
         bool readHistory(LimiterHistory::Snapshot& snapshot) const noexcept
         {return history.read(snapshot);}
 
@@ -37,24 +41,27 @@ namespace synthcat::dsp
             c.limiter.sampleRate=sampleRate;
             c.limiter.channels=static_cast<unsigned>(numChannels);
             c.limiter.lookahead=static_cast<unsigned>(std::llround(sampleRate*lookaheadMs/1000.));
-            c.limiter.ceilingDb=ceilingDb;
-            c.limiter.releaseMs=releaseMs;
-            c.limiter.stereoLink=stereoLink;
+            c.limiter.ceilingDb=plain(ceilingDbParam,-24.f,0.f,static_cast<float>(ceilingDb));
+            c.limiter.releaseMs=plain(releaseMsParam,5.f,2000.f,static_cast<float>(releaseMs));
+            c.limiter.stereoLink=.01*plain(linkPercentParam,0.f,100.f,100.f);
             c.guardBlock=guardBlock;
             c.marginDb=marginDb;
             ready=engine.prepare(c);
             preparedChannels=numChannels;
             driveGain.reset(sampleRate,.02);
             trimGain.reset(sampleRate,.02);
+            ceilingGain.reset(sampleRate,.02);
             reset();
         }
         void reset() noexcept override
         {
             history.reset();
             if(!ready)return;
+            updateRecovery();
             engine.reset();inputDelay.fill(0.f);pos=0;
             driveGain.setCurrentAndTargetValue(target(driveDb,0.f,24.f));
             trimGain.setCurrentAndTargetValue(target(trimDb,-24.f,0.f));
+            ceilingGain.setCurrentAndTargetValue(ceilingTarget());
         }
         bool isReady() const noexcept {return ready;}
         int getLatencySamples() const noexcept override
@@ -69,6 +76,8 @@ namespace synthcat::dsp
             if(!ready||numChannels!=preparedChannels||numSamples<=0)return;
             driveGain.setTargetValue(target(driveDb,0.f,24.f));
             trimGain.setTargetValue(target(trimDb,-24.f,0.f));
+            ceilingGain.setTargetValue(ceilingTarget());
+            updateRecovery();
             for(int i=0;i<numSamples;++i)
             {
                 const auto g=driveGain.getNextValue();
@@ -76,7 +85,10 @@ namespace synthcat::dsp
                 const float r=numChannels==2?driven(channels[1][i],g):0.f;
                 inputDelay[pos]=std::max(std::abs(l),std::abs(r));
                 if(++pos==engine.latencySamples()+1)pos=0;
-                const auto f=engine.process(l,r,trimGain.getNextValue());
+                const double requested=ceilingGain.getNextValue();
+                float cap=static_cast<float>(requested);
+                if(static_cast<double>(cap)>requested)cap=std::nextafter(cap,0.f);
+                const auto f=engine.process(l,r,trimGain.getNextValue(),cap);
                 channels[0][i]=f.audio[0];
                 if(numChannels==2)channels[1][i]=f.audio[1];
                 if(f.valid)
@@ -86,6 +98,18 @@ namespace synthcat::dsp
             }
         }
     private:
+        static float plain(const std::atomic<float>* p,float lo,float hi,float fallback) noexcept
+        {
+            const float v=p?p->load(std::memory_order_relaxed):fallback;
+            return std::isfinite(v)?std::clamp(v,lo,hi):fallback;
+        }
+        double ceilingTarget() const noexcept
+        {return std::pow(10.,plain(ceilingDbParam,-24.f,0.f,static_cast<float>(ceilingDb))/20.);}
+        void updateRecovery() noexcept
+        {
+            engine.setRecovery(plain(releaseMsParam,5.f,2000.f,static_cast<float>(releaseMs)),
+                               .01*plain(linkPercentParam,0.f,100.f,100.f));
+        }
         static float target(const std::atomic<float>* p,float lo,float hi) noexcept
         {
             const float v=p?p->load(std::memory_order_relaxed):0.f;
@@ -99,7 +123,11 @@ namespace synthcat::dsp
         }
         const std::atomic<float>* driveDb;
         const std::atomic<float>* trimDb;
+        const std::atomic<float>* ceilingDbParam;
+        const std::atomic<float>* releaseMsParam;
+        const std::atomic<float>* linkPercentParam;
         juce::SmoothedValue<float,juce::ValueSmoothingTypes::Multiplicative> driveGain,trimGain;
+        juce::SmoothedValue<double,juce::ValueSmoothingTypes::Linear> ceilingGain;
         GuardedLimiterEngine engine;
         LimiterHistory history;
         std::array<float,GuardedLimiterEngine::maxLatency+1> inputDelay{};

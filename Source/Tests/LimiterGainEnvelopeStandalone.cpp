@@ -86,6 +86,48 @@ int main(int argc,char** argv)
     e.reset();
     check(e.process(-1.,2.).gain==std::array<double,2>{0.,1.},"out-of-range caps clamped");
 
+    // Independent time-varying recurrence; interruption and unchanged
+    // target requests do not reset state or extend an in-progress ramp.
+    for(double rate:rates)
+    {
+        check(e.prepare(rate,150,1),"dynamic prepare");
+        const auto n=static_cast<unsigned>(std::llround(rate*.02));
+        const double a0=-std::expm1(-1000./(rate*150.));
+        const double a1=-std::expm1(-1000./(rate*5.));
+        const double a2=-std::expm1(-1000./(rate*2000.));
+        std::array<double,2> own{1.,1.};
+        double aStart=a0,aEnd=a1,lStart=1.,lEnd=0.;
+        double alpha=a0,link=1.;
+        unsigned start=0;
+        std::uint32_t seed=37;
+        for(unsigned i=0;i<3*n;++i)
+        {
+            if(i==0)check(e.setRecovery(5,0),"first request");
+            if(i==n/2)
+            {
+                aStart=alpha;lStart=link;aEnd=a2;lEnd=.7;start=i;
+                check(e.setRecovery(2000,.7),"interrupted ramp");
+            }
+            if(i>n/2&&i%29==0)check(e.setRecovery(2000,.7),"repeated target");
+            if(i==n)check(!e.setRecovery(nan,.1)&&!e.setRecovery(150,inf),"invalid live targets");
+            const auto f=std::min(1.,static_cast<double>(i-start+1)/n);
+            alpha=aStart+(aEnd-aStart)*f;link=lStart+(lEnd-lStart)*f;
+            const auto cap=caps(i,seed);
+            const auto actual=e.process(cap[0],cap[1]);
+            for(unsigned ch=0;ch<2;++ch)
+                own[ch]=cap[ch]<=own[ch]?cap[ch]:own[ch]+alpha*(cap[ch]-own[ch]);
+            for(unsigned ch=0;ch<2;++ch)
+            {
+                const double expected=(1.-link)*own[ch]+link*std::min(own[0],own[1]);
+                check(std::abs(actual.gain[ch]-expected)<2e-10,"independent dynamic envelope reference");
+                check(actual.gain[ch]>=0.&&actual.gain[ch]<=cap[ch],"dynamic cap bound");
+            }
+        }
+        e.reset();
+        const auto f=e.process(.25,1.);
+        check(std::abs(f.gain[1]-.475)<2e-12,"reset adopts current target");
+    }
+
     // Compose two already-tested lookahead schedulers with the new stage.
     // The final gains must respect the original delayed scalar caps.
     auto l=std::make_unique<LookaheadGainScheduler>();

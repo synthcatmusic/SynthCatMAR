@@ -11,7 +11,8 @@ namespace synthcat::dsp
 {
     // Experimental standalone input-peak-controlled limiter. The scalar
     // sample ceiling is enforced; reconstructed output TP is NOT guaranteed.
-    // Configuration is fixed during a stream. No allocation in process/reset.
+    // Timing is fixed during a stream. Per-input-frame ceiling and live
+    // recovery preserve the detector/scheduler/sample alignment.
     class LimiterEngine final
     {
     public:
@@ -32,6 +33,7 @@ namespace synthcat::dsp
             std::array<double,2> gain{1.,1.};
             std::array<double,2> reduction{};
             bool valid=false;
+            float ceiling=0.f; // request associated with this emitted input frame
         };
 
         bool prepare(Config c) noexcept
@@ -68,25 +70,35 @@ namespace synthcat::dsp
             }
             envelope.reset();
             for(auto& slot:delay)slot={};
+            ceilings.fill(ceiling);
             pos=0;seen=0;
         }
 
         unsigned latencySamples()const noexcept{return prepared?latency:0;}
         float sampleCeiling()const noexcept{return prepared?ceiling:0.f;}
 
-        Frame process(float left,float right=0.f) noexcept
+        bool setRecovery(double releaseMs,double stereoLink) noexcept
+        {return prepared&&envelope.setRecovery(releaseMs,stereoLink);}
+
+        // Zero sentinel means the original fixed prepared ceiling. The host
+        // supplies a positive, rounded-down linear gain for each input frame.
+        Frame process(float left,float right=0.f,float frameCeiling=0.f) noexcept
         {
             if(!prepared)return {};
             const std::array<float,2> input{clean(left),channels==2?clean(right):0.f};
             delay[pos]=input;
+            ceilings[pos]=std::isfinite(frameCeiling)&&frameCeiling>=.06f&&frameCeiling<=1.f
+                ?frameCeiling:ceiling;
             if(++pos==latency+1)pos=0;
             const auto delayed=delay[pos];
+            const float delayedCeiling=ceilings[pos];
+            const float detectorCeiling=ceilings[(pos+latency-detectorDelay)%(latency+1)];
 
             std::array<double,2> cap{1.,1.};
             for(unsigned ch=0;ch<channels;++ch)
             {
                 const auto p=detectors[ch].process(input[ch]);
-                const double requested=p.truePeak>ceiling?static_cast<double>(ceiling)/p.truePeak:1.;
+                const double requested=p.truePeak>detectorCeiling?static_cast<double>(detectorCeiling)/p.truePeak:1.;
                 cap[ch]=schedulers[ch].process(requested).gain;
             }
             if(channels==1)cap[1]=cap[0];
@@ -98,6 +110,7 @@ namespace synthcat::dsp
             const auto g=envelope.process(cap[0],cap[1]);
             Frame out;
             out.valid=true;
+            out.ceiling=delayedCeiling;
             out.gain=g.gain;
             out.reduction=g.reduction;
             for(unsigned ch=0;ch<channels;++ch)
@@ -106,8 +119,8 @@ namespace synthcat::dsp
                 // imply |sample * gain| <= ceiling. Clamp is a final
                 // floating-point representability guard only, not a TP stage.
                 const double y=static_cast<double>(delayed[ch])*g.gain[ch];
-                out.audio[ch]=static_cast<float>(std::clamp(y,-static_cast<double>(ceiling),
-                                                            static_cast<double>(ceiling)));
+                out.audio[ch]=static_cast<float>(std::clamp(y,-static_cast<double>(delayedCeiling),
+                                                            static_cast<double>(delayedCeiling)));
             }
             return out;
         }
@@ -117,6 +130,7 @@ namespace synthcat::dsp
         std::array<LookaheadGainScheduler,2> schedulers;
         LimiterGainEnvelope envelope;
         std::array<std::array<float,2>,maxLatency+1> delay{};
+        std::array<float,maxLatency+1> ceilings{};
         unsigned channels=0,latency=0,pos=0,seen=0;
         float ceiling=0.f;
         bool prepared=false;
