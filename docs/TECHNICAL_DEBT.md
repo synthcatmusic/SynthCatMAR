@@ -86,3 +86,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.6c: preset values are listening-test candidates, not loudness compliance targets. Host notifications are sequential; automation may override individual values, and no atomic four-parameter transaction is promised. No DSP or state version changes. Full JUCE tests and DAW audition remain pending.
 
 - Phase 6.7a: static preset selection race mitigation (timer must not erase a selection before onChange), uncompiled; added deterministic regression. Focused Windows workflow now collects actual editor screenshots. Need verify real message-loop behavior and screenshot layout. Remaining validation gate in PHASE_6_VALIDATION_GATE.md.
+
+- Phase 6.7c: focused Linux #12 and Windows #5 passed; actual limiter screenshots at three sizes reviewed, owner FL Studio live smoke evidence obtained. Original +15.3 dBTP hold followed by -1.2 dBTP hold; historical origin/reset not verified. Remaining: full Debug CRT, external EBU corpus where available, DAW automation/export/PDC/CPU, other hosts and listening, documented DSP limitations. No release certification. See PHASE_6_VALIDATION_GATE.md.
