@@ -7,7 +7,7 @@ struct CompressorMixSettings {
     double makeupDb = 0.0, mix = 1.0, link = 1.0;
     DetectorMode mode = DetectorMode::Peak;
 };
-struct CompressorFrame { float left, right; };
+struct CompressorFrame { float left, right; StereoGain wetGain; };
 
 // Single-owner, zero-lookahead candidate; prepare only while processing is stopped.
 class CompressorMixCore {
@@ -46,7 +46,7 @@ public:
         const double k = link.next(), d = mode.next();
         if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining) updateCurve();
         const auto g = stereo.processBlend(l,r,d,k);
-        return {render(l,g.left,gain,m), render(r,g.right,gain,m)};
+        return {render(l,g.left,gain,m), render(r,g.right,gain,m), g};
     }
 private:
     struct Ramp {

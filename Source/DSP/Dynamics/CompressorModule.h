@@ -5,6 +5,7 @@
 #include "../Chain/ProcessingModule.h"
 #include "../Chain/ModuleChain.h"
 #include "CompressorBlockCore.h"
+#include "CompressorTelemetry.h"
 
 namespace synthcat::dsp
 {
@@ -28,12 +29,14 @@ namespace synthcat::dsp
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
         {
+            telemetry.invalidate();
             static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
             ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
                  && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
         }
         void reset() noexcept override
         {
+            telemetry.invalidate();
             if (ready)
             {
                 block.setTargets (curve(), mixTargets());
@@ -45,8 +48,12 @@ namespace synthcat::dsp
         {
             if (!ready || numSamples <= 0) return;
             block.setTargets (curve(), mixTargets());
-            (void) block.process (channels, numChannels, numSamples);
+            if (block.process (channels, numChannels, numSamples))
+                telemetry.publish (block.lastMinimumGain());
+            else telemetry.invalidate();
         }
+
+        bool readTelemetry(dynamics::CompressorTelemetry::Snapshot& out) const noexcept { return telemetry.read(out); }
 
     private:
         static_assert (std::atomic<float>::is_always_lock_free, "APVTS values must be lock-free");
@@ -76,6 +83,7 @@ namespace synthcat::dsp
         const std::atomic<float>* stereoLink = nullptr;
         const std::atomic<float>* detector = nullptr;
         dynamics::CompressorBlockCore block;
+        dynamics::CompressorTelemetry telemetry;
         bool ready = false;
     };
 }

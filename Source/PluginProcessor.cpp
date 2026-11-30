@@ -36,8 +36,9 @@ SynthCatProcessor::SynthCatProcessor()
     chain.addModule ({ "saturation", "Saturation", Anchor::None, true },
                      std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
     chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
-    chain.addModule ({ "compressor", "Compressor", Anchor::None, true },
-                     std::make_unique<synthcat::dsp::CompressorModule> (apvts));
+    auto compressor = std::make_unique<synthcat::dsp::CompressorModule> (apvts);
+    compressorModule = compressor.get();
+    chain.addModule ({ "compressor", "Compressor", Anchor::None, true }, std::move(compressor));
     chain.setBypassSource ("compressor", apvts.getRawParameterValue (pid::compressorBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
@@ -57,17 +58,24 @@ SynthCatProcessor::SynthCatProcessor()
 
 bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out) const noexcept
 {
-    if(!limiterStreamActive.load(std::memory_order_acquire)||limiterModule==nullptr)
+    if(!processingStreamActive.load(std::memory_order_acquire)||limiterModule==nullptr)
     {out.count=0;return false;}
-    if(!limiterModule->readHistory(out)||!limiterStreamActive.load(std::memory_order_acquire))
+    if(!limiterModule->readHistory(out)||!processingStreamActive.load(std::memory_order_acquire))
     {out.count=0;return false;}
     return true;
 }
 
 unsigned SynthCatProcessor::limiterOutputStatus() const noexcept
 {
-    return limiterStreamActive.load(std::memory_order_acquire)&&limiterModule!=nullptr
+    return processingStreamActive.load(std::memory_order_acquire)&&limiterModule!=nullptr
         ?limiterModule->outputStatus():synthcat::dsp::ProcessingModule::Unavailable;
+}
+
+bool SynthCatProcessor::readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot& out) const noexcept
+{
+    if (processingStreamActive.load(std::memory_order_acquire) && compressorModule != nullptr
+        && compressorModule->readTelemetry(out) && processingStreamActive.load(std::memory_order_acquire)) return true;
+    out = {}; return false;
 }
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -83,7 +91,7 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
-    limiterStreamActive.store(false,std::memory_order_release);
+    processingStreamActive.store(false,std::memory_order_release);
     const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
@@ -93,12 +101,12 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
     setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
-    limiterStreamActive.store(true,std::memory_order_release);
+    processingStreamActive.store(true,std::memory_order_release);
 }
 
 void SynthCatProcessor::releaseResources()
 {
-    limiterStreamActive.store(false,std::memory_order_release);
+    processingStreamActive.store(false,std::memory_order_release);
     activeSaturationFactor.store (0, std::memory_order_release);
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);

@@ -31,6 +31,8 @@ public:
             SynthCatProcessor p;
             expect (p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","output_gain","limiter"});
             expectEquals(raw(p,id::compressorBypass),1.f);
+            synthcat::dynamics::CompressorTelemetry::Snapshot gr;
+            expect(!p.readCompressorTelemetry(gr));
             set(p,id::compressorThreshold,-20.f);
             set(p,id::compressorRatio,4.f);
             set(p,id::compressorKnee,0.f);
@@ -42,17 +44,27 @@ public:
             for(int i=0;i<n;++i)
                 exact=exact && audio.getSample(0,i)==(i<latency?0.f:.5f) && audio.getSample(1,i)==(i<latency?0.f:.25f);
             expect(exact,"default bypass preserves delayed dry signal");
+            expect(p.readCompressorTelemetry(gr),"warm bypass still updates wet GR");
+            const auto bypassSequence=gr.sequence;
+            const float expectedGr=static_cast<float>(15.0*std::log10(5.0));
+            expectWithinAbsoluteError(gr.leftDb,expectedGr,.006f);
+            expectEquals(gr.leftDb,gr.rightDb);
             set(p,id::compressorBypass,0.f);fill(audio);p.processBlock(audio,midi);
             const float expected=.1f*std::pow(5.f,.25f);
             expectWithinAbsoluteError(audio.getSample(0,n-1),expected,2e-6f);
             expectWithinAbsoluteError(audio.getSample(1,n-1),expected*.5f,2e-6f);
+            expect(p.readCompressorTelemetry(gr)&&gr.sequence!=bypassSequence);
+            expectWithinAbsoluteError(gr.leftDb,expectedGr,.006f);
             set(p,id::compressorMix,0.f);fill(audio);p.processBlock(audio,midi);
             expectEquals(audio.getSample(0,n-1),.5f);
+            expect(p.readCompressorTelemetry(gr));
+            expectWithinAbsoluteError(gr.leftDb,expectedGr,.006f);
             set(p,id::compressorMix,100.f);
             set(p,id::globalBypass,1.f);fill(audio);p.processBlock(audio,midi);
             expectEquals(audio.getSample(0,n-1),.5f);
             expectEquals(p.getLatencySamples(),latency);
             p.releaseResources();
+            expect(!p.readCompressorTelemetry(gr)&&gr.sequence==0);
         }
         begin ("Current state round-trip and genuine pre-compressor v3 state defaults");
         {

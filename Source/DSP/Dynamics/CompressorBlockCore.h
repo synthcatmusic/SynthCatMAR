@@ -11,10 +11,12 @@ public:
         preparedChannels = 0;
         if (!std::isfinite(fs) || fs < 8000 || fs > 384000 || (channels != 1 && channels != 2)) return false;
         core.prepare(fs, settings, rmsMs, mix);
+        minimumGain = {1.0,1.0};
         preparedChannels = channels;
         return true;
     }
-    void reset() noexcept { if (preparedChannels) core.reset(); }
+    void reset() noexcept { if (preparedChannels) core.reset(); minimumGain = {1.0,1.0}; }
+    StereoGain lastMinimumGain() const noexcept { return minimumGain; }
     void setTargets(CompressorSettings settings, CompressorMixSettings mix) noexcept {
         if (!preparedChannels) return;
         core.setDynamicsTargets(settings); core.setTargets(mix);
@@ -26,18 +28,26 @@ public:
         if (!preparedChannels || channelCount != preparedChannels || count < 0 || count > maxBlockSize) return false;
         if (count == 0) return true;
         if (!channels || !channels[0] || (channelCount == 2 && (!channels[1] || channels[0] == channels[1]))) return false;
+        minimumGain = {1.0,1.0};
         auto* l = channels[0];
         if (channelCount == 1) {
-            for (int i=0; i<count; ++i) l[i] = core.process(l[i], l[i]).left;
+            for (int i=0; i<count; ++i) {
+                const auto y = core.process(l[i], l[i]); l[i] = y.left; observe(y.wetGain);
+            }
         } else {
             auto* r = channels[1];
             for (int i=0; i<count; ++i) {
-                const auto y = core.process(l[i], r[i]); l[i] = y.left; r[i] = y.right;
+                const auto y = core.process(l[i], r[i]); l[i] = y.left; r[i] = y.right; observe(y.wetGain);
             }
         }
         return true;
     }
 private:
+    void observe(StereoGain g) noexcept {
+        minimumGain.left = std::min(minimumGain.left,g.left);
+        minimumGain.right = std::min(minimumGain.right,g.right);
+    }
+    StereoGain minimumGain{1.0,1.0};
     CompressorMixCore core;
     int preparedChannels = 0;
 };
