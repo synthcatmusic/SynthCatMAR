@@ -33,6 +33,8 @@ public:
             expectEquals(raw(p,id::compressorBypass),1.f);
             synthcat::dynamics::CompressorTelemetry::Snapshot gr;
             expect(!p.readCompressorTelemetry(gr));
+            synthcat::dynamics::CompressorHistory::Snapshot history;
+            expect(!p.readCompressorHistory(history));
             set(p,id::compressorThreshold,-20.f);
             set(p,id::compressorRatio,4.f);
             set(p,id::compressorKnee,0.f);
@@ -49,6 +51,17 @@ public:
             const float expectedGr=static_cast<float>(15.0*std::log10(5.0));
             expectWithinAbsoluteError(gr.leftDb,expectedGr,.006f);
             expectEquals(gr.leftDb,gr.rightDb);
+            expect(p.readCompressorHistory(history));
+            expectEquals(static_cast<int>(history.count),n/480);
+            expectWithinAbsoluteError(history.secondsPerBin,.010,1e-12);
+            if(history.count)
+            {
+                const auto& last=history.bins[history.count-1];
+                expectEquals(last.input[0],.5f);expectEquals(last.input[1],.25f);
+                expectWithinAbsoluteError(last.output[0],.1f*std::pow(5.f,.25f),2e-6f);
+                expectWithinAbsoluteError(last.output[1],.05f*std::pow(5.f,.25f),2e-6f);
+                expectWithinAbsoluteError(-20.f*std::log10(last.gain[0]),expectedGr,.006f);
+            }
             set(p,id::compressorBypass,0.f);fill(audio);p.processBlock(audio,midi);
             const float expected=.1f*std::pow(5.f,.25f);
             expectWithinAbsoluteError(audio.getSample(0,n-1),expected,2e-6f);
@@ -65,6 +78,7 @@ public:
             expectEquals(p.getLatencySamples(),latency);
             p.releaseResources();
             expect(!p.readCompressorTelemetry(gr)&&gr.sequence==0);
+            expect(!p.readCompressorHistory(history)&&history.count==0);
         }
         begin ("Current state round-trip and genuine pre-compressor v3 state defaults");
         {

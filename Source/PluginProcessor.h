@@ -9,6 +9,7 @@
 #include "DSP/LockFree.h"
 #include "DSP/Limiter/LimiterHistory.h"
 #include "DSP/Dynamics/CompressorTelemetry.h"
+#include "DSP/Dynamics/CompressorHistory.h"
 
 namespace synthcat::dsp { class LimiterModule; class CompressorModule; }
 #include "DSP/Metering/MeteringEngine.h"
@@ -85,6 +86,7 @@ public:
     // Aligned actual master peaks (pre-monitor), with wet-only GR and flags.
     bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&) const noexcept;
     unsigned limiterOutputStatus() const noexcept;
+    bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
 
     // Temporary audition, deliberately not a parameter or part of saved state.

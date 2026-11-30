@@ -1,5 +1,6 @@
 #pragma once
 #include "CompressorMixCore.h"
+#include "CompressorHistory.h"
 
 namespace synthcat::dynamics {
 // Single processing owner. The host chain, not this adapter, owns warm bypass.
@@ -9,13 +10,15 @@ public:
     bool prepare(double fs, int channels, CompressorSettings settings = {},
                  double rmsMs = 30.0, CompressorMixSettings mix = {}) noexcept {
         preparedChannels = 0;
+        history.prepare(fs);
         if (!std::isfinite(fs) || fs < 8000 || fs > 384000 || (channels != 1 && channels != 2)) return false;
         core.prepare(fs, settings, rmsMs, mix);
         minimumGain = {1.0,1.0};
         preparedChannels = channels;
         return true;
     }
-    void reset() noexcept { if (preparedChannels) core.reset(); minimumGain = {1.0,1.0}; }
+    void reset() noexcept { if (preparedChannels) core.reset(); minimumGain = {1.0,1.0}; history.reset(); }
+    bool readHistory(CompressorHistory::Snapshot& out) const noexcept { return history.read(out); }
     StereoGain lastMinimumGain() const noexcept { return minimumGain; }
     void setTargets(CompressorSettings settings, CompressorMixSettings mix) noexcept {
         if (!preparedChannels) return;
@@ -32,12 +35,12 @@ public:
         auto* l = channels[0];
         if (channelCount == 1) {
             for (int i=0; i<count; ++i) {
-                const auto y = core.process(l[i], l[i]); l[i] = y.left; observe(y.wetGain);
+                const auto y = core.process(l[i], l[i]); history.push(l[i],l[i],y.left,y.left,y.wetGain); l[i] = y.left; observe(y.wetGain);
             }
         } else {
             auto* r = channels[1];
             for (int i=0; i<count; ++i) {
-                const auto y = core.process(l[i], r[i]); l[i] = y.left; r[i] = y.right; observe(y.wetGain);
+                const auto y = core.process(l[i], r[i]); history.push(l[i],r[i],y.left,y.right,y.wetGain); l[i] = y.left; r[i] = y.right; observe(y.wetGain);
             }
         }
         return true;
@@ -48,6 +51,7 @@ private:
         minimumGain.right = std::min(minimumGain.right,g.right);
     }
     StereoGain minimumGain{1.0,1.0};
+    CompressorHistory history;
     CompressorMixCore core;
     int preparedChannels = 0;
 };

@@ -55,11 +55,23 @@ void run(double fs,int nc) {
         int size=std::min(boundary-i,1+static_cast<int>(rng()%2048));
         float* p[2]{l.data()+i,r.data()+i};valid=b.process(p,nc,size)&&valid;i+=size;
     }
+    CompressorHistory::Snapshot history;
+    const bool readOk=b.readHistory(history);
     b.reset();
 #ifdef SYNTHCAT_WRAP_ALLOC
     tracking=false;check(allocations==0);
 #endif
     check(valid);
+    check(readOk);
+    const auto frames=static_cast<unsigned>(std::llround(fs*.010));
+    check(history.count==static_cast<unsigned>(n)/frames);
+    check(history.secondsPerBin==frames/fs);
+    for(unsigned i=0;i<history.count;++i) {
+        float left=0.f,right=0.f;
+        for(unsigned j=i*frames;j<(i+1)*frames;++j) {left=std::max(left,std::abs(refL[j]));right=std::max(right,std::abs(nc==1?refL[j]:refR[j]));}
+        check(history.bins[i].output[0]==left);check(history.bins[i].output[1]==right);
+    }
+    check(b.readHistory(history)&&history.count==0);
     for(int i=0;i<n;++i) { check(std::isfinite(l[i])&&l[i]==refL[i]);if(nc==2) check(std::isfinite(r[i])&&r[i]==refR[i]); }
     check(b.prepare(fs,nc,{ -18,1,6,10,100 },30,{0,0,1,DetectorMode::Peak}));
     float a=-0.f,c=.75f;float* p[2]{&a,&c};check(b.process(p,nc,1));check(std::signbit(a)&&c==.75f);

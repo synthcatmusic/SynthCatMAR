@@ -436,6 +436,40 @@ public:
                 if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
             }
         }
+        begin ("Compressor history: real signal, view switch and offscreen rendering");
+        auto* historyView=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_view"));
+        expect(historyView!=nullptr);
+        if(historyView&&historyView->onClick)
+        {
+            historyView->onClick();expectEquals(historyView->getButtonText(),juce::String("CURVE"));
+            for(int block=0;block<32;++block)
+            {
+                for(int j=0;j<compAudio.getNumSamples();++j)
+                {
+                    const double time=(block*compAudio.getNumSamples()+j)/48000.;
+                    const float sample=static_cast<float>((.45+.35*std::sin(6.283185307179586*time*.8))*std::sin(6.283185307179586*time*220.));
+                    compAudio.setSample(0,j,sample);compAudio.setSample(1,j,.6f*sample);
+                }
+                proc.processBlock(compAudio,midi);e->refreshMetersNow();
+            }
+            synthcat::dynamics::CompressorHistory::Snapshot h;
+            expect(proc.readCompressorHistory(h)&&h.count==synthcat::dynamics::CompressorHistory::capacity);
+            expect(comp->hasLiveReduction());
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+            {
+                e->setSize(size.x,size.y);
+                expect(comp->getLocalBounds().contains(historyView->getBounds()));
+                auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+                expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                if(dir!=nullptr)
+                {
+                    const juce::File out{juce::String(dir)};out.createDirectory();
+                    auto file=out.getChildFile("editor_compressor_history_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();
+                    if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
+                }
+            }
+            historyView->onClick();expectEquals(historyView->getButtonText(),juce::String("HISTORY"));
+        }
         e->setLimiterVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0&&lim->isVisible());
         e->setCompressorVisible(true);expect(comp->isVisible()&&!lim->isVisible());
         e->setAnalysisVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0);

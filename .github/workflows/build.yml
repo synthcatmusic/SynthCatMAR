@@ -73,6 +73,8 @@ jobs:
           /tmp/compressor-auto
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. -DSYNTHCAT_WRAP_ALLOC tools/reference/CompressorBlockStandalone.cpp -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc -o /tmp/compressor-block
           /tmp/compressor-block
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history
+          /tmp/compressor-history
       - name: Address and undefined behavior sanitizers
         run: |
           g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
@@ -85,6 +87,8 @@ jobs:
           /tmp/compressor-auto-san
           g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorBlockStandalone.cpp -o /tmp/compressor-block-san
           /tmp/compressor-block-san
+          g++ -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history-san
+          /tmp/compressor-history-san
           CXXFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
         env:
           UBSAN_OPTIONS: halt_on_error=1

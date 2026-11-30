@@ -55,6 +55,8 @@ namespace synthcat::dsp
 
         bool readTelemetry(dynamics::CompressorTelemetry::Snapshot& out) const noexcept { return telemetry.read(out); }
 
+        bool readHistory(dynamics::CompressorHistory::Snapshot& out) const noexcept { return block.readHistory(out); }
+
     private:
         static_assert (std::atomic<float>::is_always_lock_free, "APVTS values must be lock-free");
         static float read (const std::atomic<float>* p, float fallback) noexcept
