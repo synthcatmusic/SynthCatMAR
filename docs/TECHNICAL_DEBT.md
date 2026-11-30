@@ -62,3 +62,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Streaming guard audit #6 passed but isolated high-rate cost is material. Sparse exact-zero pruning candidate does not change FIR coefficients, latency or arithmetic bound, or fix extreme-edge reconstruction error. Same-binary paired benchmark and regressions pending. No claim of speedup or host readiness before evidence.
 
 - Audit #7 failed exact dense/sparse stage equality (193 mismatches); isolated local GCC/Clang reproduction passed, root cause not proven. Shared arithmetic kernel corrective candidate pending full regression and benchmark. Integration blocked until correctness is green.
+
+- Audit #8 corrective shared kernel passed exact equality and sanitizer checks; original root cause unproven. Guarded composite candidate awaits performance/output gate; no host parameter automation, fixed PDC policy or universal continuous peak guarantee. See GUARDED_LIMITER_ENGINE.md.

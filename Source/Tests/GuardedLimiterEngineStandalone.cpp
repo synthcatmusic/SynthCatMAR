@@ -1,0 +1,179 @@
+#include "../DSP/Limiter/GuardedLimiterEngine.h"
+#include "../DSP/Limiter/OutputPeakGuardResearch.h"
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace synthcat::dsp;
+using Sample=std::array<float,2>;
+static unsigned checks=0,failures=0;
+static double maxGainError=0.,maxAudioError=0.,maxExcess=-300.;
+static void check(bool ok,const char* name)
+{
+    ++checks;if(!ok){++failures;if(failures<=20)std::cerr<<name<<'\n';}
+}
+constexpr double pi=3.1415926535897932384626433832795;
+constexpr unsigned N=4099;
+constexpr std::array<double,6> rates{44100,48000,88200,96000,176400,192000};
+static std::vector<Sample> stimulus(unsigned n,unsigned mode)
+{
+    std::vector<Sample> x(n);
+    std::uint32_t s=0x9e3779b9u;
+    for(unsigned i=0;i<n;++i)
+    {
+        s=s*1664525u+1013904223u;
+        const float a=static_cast<float>(static_cast<int>(s>>16)-32768)/32768.f;
+        s=s*1664525u+1013904223u;
+        const float b=static_cast<float>(static_cast<int>(s>>16)-32768)/32768.f;
+        if(mode==0)x[i]={a*.01f,b*.02f};
+        else if(mode==1)x[i]={a*(i%512<128?2.f:.25f),b*(i%701<70?1.5f:.125f)};
+        else if(mode==2)x[i]={static_cast<float>(1.2*std::sin(pi*.5*i+pi/4)),
+                             static_cast<float>(.9*std::cos(2*pi*.493*i))};
+        else if(i%127==0||i==n-1)x[i]={1.5f,-2.f};
+    }
+    return x;
+}
+static GuardedLimiterEngine::Config config(double rate,unsigned mode)
+{
+    GuardedLimiterEngine::Config c;
+    c.limiter.sampleRate=rate;
+    c.limiter.channels=mode==0?1:2;
+    c.limiter.lookahead=mode==0?0:mode==3?4096:static_cast<unsigned>(std::llround(rate*.005));
+    c.limiter.ceilingDb=mode==2?-3.:-1.;
+    c.limiter.releaseMs=mode==1?5.:150.;
+    c.limiter.stereoLink=mode==1?.5:1.;
+    c.guardBlock=128u<<mode;
+    c.marginDb=.2;
+    return c;
+}
+static void compare(GuardedLimiterEngine& engine,LimiterEngine& bare,double rate,unsigned mode,bool dump)
+{
+    const auto c=config(rate,mode);
+    const auto x=stimulus(N,mode);
+    if(!engine.prepare(c)||!bare.prepare(c.limiter)){check(false,"prepare");return;}
+    const unsigned d=engine.latencySamples(),l=bare.latencySamples();
+    check(d==l+2*c.guardBlock+528,"exact composite latency");
+    std::vector<Sample> intermediate(N),output(N);
+    std::vector<std::array<double,2>> gains(N);
+    for(unsigned i=0;i<N+l;++i)
+    {
+        const auto v=i<N?x[i]:Sample{};
+        const auto f=bare.process(v[0],v[1]);
+        if(f.valid){intermediate[i-l]=f.audio;gains[i-l]=f.gain;}
+    }
+    OutputPeakGuardResearch::Result ref;
+    if(!OutputPeakGuardResearch::process(intermediate,c.limiter.channels,c.guardBlock,
+                                        bare.sampleCeiling(),c.marginDb,ref))
+    {check(false,"offline reference");return;}
+    // For this comparison both streams stop at exactly N original frames:
+    // the bare engine outputs zero for the subsequent zero input frames.
+    check(engine.reconstructionTarget()==ref.target,"same target");
+    for(unsigned i=0;i<N+d;++i)
+    {
+        const auto v=i<N?x[i]:Sample{};
+        const auto f=engine.process(v[0],v[1]);
+        check(f.valid==(i>=d),"startup validity");
+        if(i<d){check(f.audio==Sample{},"startup silence");continue;}
+        const unsigned k=i-d;
+        output[k]=f.audio;
+        const double ge=std::abs(f.guardGain-ref.gain[k]);
+        maxGainError=std::max(maxGainError,ge);
+        check(ge<2e-12&&f.guardGain>=0.&&f.guardGain<=1.,"guard gain reference");
+        check(f.limiterGain==gains[k],"aligned limiter telemetry");
+        for(unsigned ch=0;ch<2;++ch)
+        {
+            const double ae=std::abs(static_cast<double>(f.audio[ch])-ref.audio[k][ch]);
+            maxAudioError=std::max(maxAudioError,ae);
+            check(ae<2e-7,"offline audio reference");
+            check(f.totalGain[ch]==f.limiterGain[ch]*f.guardGain&&f.totalGain[ch]>=0.
+                  &&f.totalGain[ch]<=1.,"total gain telemetry");
+            if(ch<c.limiter.channels)
+                check(std::abs(static_cast<double>(f.audio[ch])-x[k][ch]*f.totalGain[ch])<2e-7,
+                      "aligned original multiplication");
+            else check(f.audio[ch]==0.f,"unused channel silence");
+        }
+        if(mode==0)check(f.audio[0]==x[k][0]&&f.totalGain[0]==1.,"quiet identity");
+        if(c.limiter.stereoLink==1.)check(f.totalGain[0]==f.totalGain[1],"linked gain equality");
+        if(dump)std::cout<<rate<<','<<mode<<','<<k<<','<<engine.reconstructionTarget()<<','
+                         <<intermediate[k][0]<<','<<intermediate[k][1]<<','<<f.audio[0]<<','
+                         <<f.audio[1]<<'\n';
+    }
+    LimiterPeakDetector verify;
+    double peak=0.;
+    for(unsigned ch=0;ch<c.limiter.channels;++ch)
+    {
+        verify.prepare();
+        for(unsigned i=0;i<N+528;++i)
+            peak=std::max(peak,verify.process(i<N?output[i][ch]:0.f).truePeak);
+    }
+    check(peak<=engine.reconstructionTarget(),"actual float FIR target");
+    if(peak>0.)maxExcess=std::max(maxExcess,20*std::log10(peak/engine.reconstructionTarget()));
+    engine.reset();
+    for(unsigned i=0;i<d;++i)check(!engine.process(0.,0.).valid,"reset exact delay");
+    const auto f=engine.process(0.,0.);
+    check(f.valid&&f.audio==Sample{}&&f.totalGain==std::array<double,2>{1.,1.},"reset unity silence");
+}
+
+static int benchmark(GuardedLimiterEngine& e)
+{
+    using Clock=std::chrono::steady_clock;
+    const auto x=stimulus(8192,1);
+    volatile double sink=0.;
+    std::cout<<"rate,block,channels,callback_frames,latency,mean_budget_pct,max_budget_pct,over_budget_blocks\n";
+    for(double rate:rates)for(unsigned b:{128u,256u,512u,1024u})
+        for(unsigned ch:{1u,2u})for(unsigned batch:{64u,256u,1024u})
+        {
+            auto c=config(rate,1);c.guardBlock=b;c.limiter.channels=ch;
+            if(!e.prepare(c))return 1;
+            for(auto v:x)sink+=e.process(v[0],v[1]).audio[0];
+            double sum=0.,worst=0.;unsigned over=0;
+            for(unsigned k=0;k<x.size();k+=batch)
+            {
+                const auto t=Clock::now();
+                for(unsigned i=k;i<k+batch;++i)
+                    sink+=e.process(x[i][0],x[i][1]).audio[0];
+                const double pct=std::chrono::duration<double>(Clock::now()-t).count()*rate/batch*100.;
+                sum+=pct;worst=std::max(worst,pct);if(pct>100.)++over;
+            }
+            std::cout<<rate<<','<<b<<','<<ch<<','<<batch<<','<<e.latencySamples()<<','
+                     <<sum/(x.size()/batch)<<','<<worst<<','<<over<<'\n';
+        }
+    return std::isfinite(sink)?0:1;
+}
+
+int main(int argc,char** argv)
+{
+    auto e=std::make_unique<GuardedLimiterEngine>();
+    auto bare=std::make_unique<LimiterEngine>();
+    if(argc==2&&std::string(argv[1])=="--benchmark")return benchmark(*e);
+    const bool dump=argc==2&&std::string(argv[1])=="--dump";
+    std::cout<<std::setprecision(17);
+    check(!e->process(1.,1.).valid,"unprepared invalid");
+    for(double r:rates)for(unsigned m=0;m<4;++m)compare(*e,*bare,r,m,dump);
+    if(dump)return failures?1:0;
+    auto c=config(48000.,1);
+    check(e->prepare(c),"valid config");
+    const auto d=e->latencySamples();
+    c.guardBlock=129;
+    check(!e->prepare(c)&&e->latencySamples()==d,"invalid guard preserves config");
+    c=config(48000.,1);c.limiter.ceilingDb=1.;
+    check(!e->prepare(c)&&e->latencySamples()==d,"invalid limiter preserves config");
+    e->reset();
+    for(unsigned i=0;i<d+32;++i)
+    {
+        const auto f=e->process(std::numeric_limits<float>::quiet_NaN(),std::numeric_limits<float>::infinity());
+        check(f.audio==Sample{},"nonfinite input sanitized");
+    }
+    std::cout<<"max_gain_error="<<maxGainError<<" max_audio_error="<<maxAudioError
+             <<" max_FIR_excess_relative_target_db="<<maxExcess<<" object_bytes="<<sizeof(GuardedLimiterEngine)<<'\n';
+    std::cout<<checks<<" checks, "<<failures<<" failures\n";
+    return failures?1:0;
+}

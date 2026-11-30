@@ -103,3 +103,5 @@ Phase 6.4a audit #5 passed 162,236 checks each, optimized and ASan/UBSan; 49,152
 Phase 6.4b audit #6 passed 385,689 checks each in optimized and ASan/UBSan, exact float audio vs offline, max FIR excess -0.20008657886626563 dB. B128 stereo mean isolated budget 52.1322% at 192 kHz. Phase 6.4c sparse support optimization and paired ABBA tests pending; preserve full offline comparison. No VST3 behavior change.
 
 Phase 6.4c audit #7 failed with 193/369,920 exact stage equality mismatches; earlier suites passed, sparse sanitizer not reached. Corrective shared coefficient/dot implementation and additional exact checks pending CI; no relaxation of original checks. See STREAMING_GUARD_OPTIMIZATION.md.
+
+Phase 6.4c audit #8 passed 382,242 checks each optimized and ASan/UBSan, all earlier regressions green, 16/16 optimized paired cases faster vs corrected dense variant. Phase 6.4d guarded composite adds 24 cases, 98,376 independent output frames, aligned gain telemetry and 144-case optimized performance sweep; pending CI. No host change.

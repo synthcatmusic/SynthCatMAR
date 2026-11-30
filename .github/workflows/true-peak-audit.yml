@@ -13,6 +13,8 @@ on:
       - 'Source/Tests/OutputPeakGuardResearchStandalone.cpp'
       - 'Source/Tests/StreamingOutputPeakGuardStandalone.cpp'
       - 'Source/Tests/StreamingGuardOptimizationStandalone.cpp'
+      - 'Source/Tests/GuardedLimiterEngineStandalone.cpp'
+      - 'tools/reference/guarded_limiter_audit.py'
       - 'tools/reference/output_peak_guard_audit.py'
       - 'tools/reference/limiter_engine_audit.py'
       - 'tools/reference/limiter_gain_envelope_audit.py'
@@ -98,3 +100,13 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-san
           ./sparse-san
+      - name: Guarded limiter composition and independent output reconstruction
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-test
+          ./guarded-limiter-test
+          python tools/reference/guarded_limiter_audit.py --probe ./guarded-limiter-test
+          ./guarded-limiter-test --benchmark
+      - name: Guarded limiter ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-san
+          ./guarded-limiter-san
