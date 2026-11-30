@@ -97,6 +97,16 @@ private:
             { pid::limiterRelease, false, 5, 2000, 150, 4 },
             { pid::limiterStereoLink, false, 0, 100, 100, 4 },
             { pid::limiterLookahead, false, 0, 20, 5, 4 },
+            { pid::compressorBypass, true, 0.0f, 1.0f, 1.0f, 5 },
+            { pid::compressorThreshold, false, -80.0f, 0.0f, -18.0f, 5 },
+            { pid::compressorRatio, false, 1.0f, 40.0f, 2.0f, 5 },
+            { pid::compressorKnee, false, 0.0f, 24.0f, 6.0f, 5 },
+            { pid::compressorAttack, false, 0.01f, 1000.0f, 10.0f, 5 },
+            { pid::compressorRelease, false, 1.0f, 5000.0f, 100.0f, 5 },
+            { pid::compressorMakeup, false, -24.0f, 24.0f, 0.0f, 5 },
+            { pid::compressorMix, false, 0.0f, 100.0f, 100.0f, 5 },
+            { pid::compressorStereoLink, false, 0.0f, 100.0f, 100.0f, 5 },
+            { pid::compressorDetector, false, 0.0f, 1.0f, 0.0f, 5 },
         };
 
         for (auto& e : frozen)
@@ -140,6 +150,12 @@ private:
                     expectEquals (p->convertFrom0to1 (p->convertTo0to1 (static_cast<float> (ms))),
                                   static_cast<float> (ms), "release discrete round trip");
             }
+            else if (e.versionHint == 5)
+            {
+                // Check legal snapped defaults separately from initial raw float rounding.
+                expectEquals (p->convertFrom0to1 (p->getDefaultValue()), range.snapToLegalValue (e.def));
+                expectWithinAbsoluteError (range.snapToLegalValue (e.def), e.def, 1.0e-5f);
+            }
             else
                 expectWithinAbsoluteError (range.convertFrom0to1 (p->getDefaultValue()), e.def, 1.0e-6f, juce::String (e.id) + " default");
             expect ((dynamic_cast<juce::AudioParameterBool*> (p) != nullptr) == e.isBool, juce::String (e.id) + " type");
@@ -165,7 +181,7 @@ private:
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 3.5f, 1.0e-4f);
         expectWithinAbsoluteError (rig.raw (pid::outputGain), -7.2f, 1.0e-4f);
         expect (rig.raw (pid::globalBypass) >= 0.5f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "x", "y", "output_gain", "limiter" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "compressor", "x", "y", "output_gain", "limiter" },
                 "missing CHAIN node must leave the default order");
 
         // Exactly what 0.1.0 wrote: the APVTS tree with stateVersion = 1.
@@ -186,7 +202,7 @@ private:
         begin ("Current state round-trips parameters and module order");
         StateRig a;
         a.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (a.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (-4.5f));
-        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "output_gain", "limiter" }));
+        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" }));
 
         auto xml = a.save();
         expect (xml != nullptr);
@@ -196,14 +212,14 @@ private:
         auto* chain = xml->getChildByName ("CHAIN");
         expect (chain != nullptr, "CHAIN node missing");
         if (chain != nullptr)
-            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,output_gain,limiter"));
+            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,compressor,output_gain,limiter"));
 
         StateRig b (false);
         b.load (*xml);
         b.proc.prepareToPlay (48000.0, 512);
         expectWithinAbsoluteError (b.raw (pid::inputGain), -4.5f, 1.0e-4f);
-        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" });
-        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" },
+        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" });
+        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" },
                 "restore before prepare must adopt the order without a transition");
     }
 
@@ -276,7 +292,7 @@ private:
         StateRig rig;
         rig.load (*xml);
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 6.0f, 1.0e-4f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" },
                 "unknown id dropped, duplicate dropped, anchors restored");
 
         auto parsed = synthcat::state::parse (*xml, "SYNTHCAT_STATE");
@@ -297,8 +313,8 @@ private:
             rig.load (xml);
 
             const auto order = rig.proc.getChain().getRequestedOrder();
-            expectEquals (order.size(), 6, juce::String ("order '") + o + "'");
-            expect (order[0] == "input_gain" && order[4] == "output_gain" && order[5] == "limiter", juce::String ("anchors for '") + o + "'");
+            expectEquals (order.size(), 7, juce::String ("order '") + o + "'");
+            expect (order[0] == "input_gain" && order[5] == "output_gain" && order[6] == "limiter", juce::String ("anchors for '") + o + "'");
             expect (rig.proc.getChain().sanitiseOrder (order) == order, "result must be a fixed point of sanitise");
         }
 

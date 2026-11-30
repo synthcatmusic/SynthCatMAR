@@ -27,8 +27,8 @@ public:
         begin("Registered final anchor, default bypass, active after output gain, host latency");
         {
             SynthCatProcessor p;
-            expect(p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
-            expect(!p.getChain().requestOrder({"input_gain","saturation","limiter","output_gain"}));
+            expect(p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","output_gain","limiter"});
+            expect(!p.getChain().requestOrder({"input_gain","saturation","compressor","limiter","output_gain"}));
             expectEquals(p.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
             set(p,id::outputGain,6.f);
             p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
@@ -177,7 +177,7 @@ public:
             expectEquals(b.apvts.getRawParameterValue(id::limiterRelease)->load(),150.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterStereoLink)->load(),100.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterLookahead)->load(),5.f);
-            expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
+            expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","output_gain","limiter"});
         }
         begin("Active limiter processBlock allocation tracking");
         if(!synthcat::test::trackingAvailable()){skip("allocation tracker unavailable");return;}

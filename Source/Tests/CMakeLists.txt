@@ -22,6 +22,7 @@ target_sources(SynthCatTests PRIVATE
     SaturationProcessorTests.cpp
     LimiterModuleTests.cpp
     LimiterProcessorTests.cpp
+    CompressorProcessorTests.cpp
     AnalysisProcessorTests.cpp
     AllocationTracker.cpp
     RunnerPolicy.cpp

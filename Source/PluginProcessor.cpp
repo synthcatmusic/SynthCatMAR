@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "DSP/Chain/GainModule.h"
 #include "DSP/Saturation/SaturationModule.h"
+#include "DSP/Dynamics/CompressorModule.h"
 #include "DSP/Limiter/LimiterModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
@@ -35,6 +36,9 @@ SynthCatProcessor::SynthCatProcessor()
     chain.addModule ({ "saturation", "Saturation", Anchor::None, true },
                      std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
     chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
+    chain.addModule ({ "compressor", "Compressor", Anchor::None, true },
+                     std::make_unique<synthcat::dsp::CompressorModule> (apvts));
+    chain.setBypassSource ("compressor", apvts.getRawParameterValue (pid::compressorBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
     // The aligned dry path preserves timing while the limiter is bypassed.
@@ -204,14 +208,19 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
     resetAnalysisPeaks();
-    apvts.replaceState (parsed->parameters);
-
-    // Parameters that the saved state does not contain (state written by an older version, e.g. the metering
-    // controls added in 0.3.0) go back to their defaults instead of keeping whatever the live instance had.
+    // Supply missing values before APVTS connects its adapters to the new tree.
+    // In particular a pre-compressor project must never inherit a live enabled
+    // compressor. APVTS PARAM values are denormalised, unlike host automation.
     for (auto* p : getParameters())
-        if (auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+        if (auto* withId = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (! parsed->parameters.getChildWithProperty ("id", withId->paramID).isValid())
-                p->setValueNotifyingHost (p->getDefaultValue());
+            {
+                juce::ValueTree value ("PARAM");
+                value.setProperty ("id", withId->paramID, nullptr);
+                value.setProperty ("value", withId->convertFrom0to1 (withId->getDefaultValue()), nullptr);
+                parsed->parameters.appendChild (value, nullptr);
+            }
+    apvts.replaceState (parsed->parameters);
 
     // A missing CHAIN node (state from 0.1.0) restores the default order. Unknown, duplicate or
     // missing ids and anchor violations are repaired inside restoreOrder().

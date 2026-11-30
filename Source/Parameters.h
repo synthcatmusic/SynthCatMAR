@@ -34,6 +34,18 @@ namespace synthcat::params
         inline constexpr const char* limiterRelease = "limiter_release";
         inline constexpr const char* limiterStereoLink = "limiter_stereo_link";
         inline constexpr const char* limiterLookahead = "limiter_lookahead";
+
+        // Phase 7: append-only host parameter IDs.
+        inline constexpr const char* compressorBypass = "compressor_bypass";
+        inline constexpr const char* compressorThreshold = "compressor_threshold";
+        inline constexpr const char* compressorRatio = "compressor_ratio";
+        inline constexpr const char* compressorKnee = "compressor_knee";
+        inline constexpr const char* compressorAttack = "compressor_attack";
+        inline constexpr const char* compressorRelease = "compressor_release";
+        inline constexpr const char* compressorMakeup = "compressor_makeup";
+        inline constexpr const char* compressorMix = "compressor_mix";
+        inline constexpr const char* compressorStereoLink = "compressor_stereo_link";
+        inline constexpr const char* compressorDetector = "compressor_detector";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -45,6 +57,7 @@ namespace synthcat::params
     inline constexpr int   kParameterVersionPhase3 = 2;     // parameters added in 0.3.0
     inline constexpr int kParameterVersionPhase5 = 3;
     inline constexpr int kParameterVersionPhase6 = 4;
+    inline constexpr int kParameterVersionPhase7 = 5;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -124,6 +137,27 @@ namespace synthcat::params
             ParameterID { id::limiterLookahead, kParameterVersionPhase6 }, "Limiter Lookahead",
             NormalisableRange<float> (0.f, 20.f, .1f), 5.f,
             AudioParameterFloatAttributes().withLabel ("ms")));
+
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::compressorBypass, kParameterVersionPhase7 }, "Compressor Bypass", true));
+        const auto addComp = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, const char* unit)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { paramId, kParameterVersionPhase7 }, name,
+                NormalisableRange<float> (lo, hi, step), def,
+                AudioParameterFloatAttributes().withLabel (unit)));
+        };
+        addComp (id::compressorThreshold, "Compressor Threshold", -80.0f, 0.0f, 0.1f, -18.0f, "dBFS");
+        addComp (id::compressorRatio, "Compressor Ratio", 1.0f, 40.0f, 0.01f, 2.0f, ":1");
+        addComp (id::compressorKnee, "Compressor Knee", 0.0f, 24.0f, 0.1f, 6.0f, "dB");
+        addComp (id::compressorAttack, "Compressor Attack", 0.01f, 1000.0f, 0.01f, 10.0f, "ms");
+        addComp (id::compressorRelease, "Compressor Release", 1.0f, 5000.0f, 1.0f, 100.0f, "ms");
+        addComp (id::compressorMakeup, "Compressor Makeup Gain", -24.0f, 24.0f, 0.1f, 0.0f, "dB");
+        addComp (id::compressorMix, "Compressor Mix", 0.0f, 100.0f, 0.1f, 100.0f, "%");
+        addComp (id::compressorStereoLink, "Compressor Stereo Link", 0.0f, 100.0f, 0.1f, 100.0f, "%");
+        layout.add (std::make_unique<AudioParameterChoice> (
+            ParameterID { id::compressorDetector, kParameterVersionPhase7 }, "Compressor Detector",
+            StringArray { "Peak", "RMS" }, 0));
 
         return layout;
     }

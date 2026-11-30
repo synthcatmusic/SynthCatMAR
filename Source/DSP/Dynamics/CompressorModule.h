@@ -1,0 +1,81 @@
+#pragma once
+#include <atomic>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../../Parameters.h"
+#include "../Chain/ProcessingModule.h"
+#include "../Chain/ModuleChain.h"
+#include "CompressorBlockCore.h"
+
+namespace synthcat::dsp
+{
+    // One instance owned by ModuleChain. The chain owns its warm bypass ramp.
+    class CompressorModule final : public ProcessingModule
+    {
+    public:
+        explicit CompressorModule (juce::AudioProcessorValueTreeState& state) noexcept
+        {
+            namespace id = synthcat::params::id;
+            threshold = state.getRawParameterValue (id::compressorThreshold);
+            ratio = state.getRawParameterValue (id::compressorRatio);
+            knee = state.getRawParameterValue (id::compressorKnee);
+            attack = state.getRawParameterValue (id::compressorAttack);
+            release = state.getRawParameterValue (id::compressorRelease);
+            makeup = state.getRawParameterValue (id::compressorMakeup);
+            mix = state.getRawParameterValue (id::compressorMix);
+            stereoLink = state.getRawParameterValue (id::compressorStereoLink);
+            detector = state.getRawParameterValue (id::compressorDetector);
+        }
+
+        void prepare (double sampleRate, int maxBlockSize, int channels) override
+        {
+            static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
+            ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
+                 && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
+        }
+        void reset() noexcept override
+        {
+            if (ready)
+            {
+                block.setTargets (curve(), mixTargets());
+                block.reset();
+            }
+        }
+        int getLatencySamples() const noexcept override { return 0; }
+        void process (float* const* channels, int numChannels, int numSamples) noexcept override
+        {
+            if (!ready || numSamples <= 0) return;
+            block.setTargets (curve(), mixTargets());
+            (void) block.process (channels, numChannels, numSamples);
+        }
+
+    private:
+        static_assert (std::atomic<float>::is_always_lock_free, "APVTS values must be lock-free");
+        static float read (const std::atomic<float>* p, float fallback) noexcept
+        {
+            const float x = p ? p->load (std::memory_order_relaxed) : fallback;
+            return std::isfinite (x) ? x : fallback;
+        }
+        dynamics::CompressorSettings curve() const noexcept
+        {
+            return { read (threshold, -18), read (ratio, 2), read (knee, 6),
+                     read (attack, 10), read (release, 100) };
+        }
+        dynamics::CompressorMixSettings mixTargets() const noexcept
+        {
+            return { read (makeup, 0), read (mix, 100) / 100.0,
+                     read (stereoLink, 100) / 100.0,
+                     read (detector, 0) >= .5f ? dynamics::DetectorMode::RMS : dynamics::DetectorMode::Peak };
+        }
+        const std::atomic<float>* threshold = nullptr;
+        const std::atomic<float>* ratio = nullptr;
+        const std::atomic<float>* knee = nullptr;
+        const std::atomic<float>* attack = nullptr;
+        const std::atomic<float>* release = nullptr;
+        const std::atomic<float>* makeup = nullptr;
+        const std::atomic<float>* mix = nullptr;
+        const std::atomic<float>* stereoLink = nullptr;
+        const std::atomic<float>* detector = nullptr;
+        dynamics::CompressorBlockCore block;
+        bool ready = false;
+    };
+}
