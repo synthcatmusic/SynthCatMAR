@@ -1,0 +1,44 @@
+#pragma once
+#include "CompressorMixCore.h"
+
+namespace synthcat::dynamics {
+// Single processing owner. The host chain, not this adapter, owns warm bypass.
+class CompressorBlockCore {
+public:
+    static constexpr int maxBlockSize = 2048;
+    bool prepare(double fs, int channels, CompressorSettings settings = {},
+                 double rmsMs = 30.0, CompressorMixSettings mix = {}) noexcept {
+        preparedChannels = 0;
+        if (!std::isfinite(fs) || fs < 8000 || fs > 384000 || (channels != 1 && channels != 2)) return false;
+        core.prepare(fs, settings, rmsMs, mix);
+        preparedChannels = channels;
+        return true;
+    }
+    void reset() noexcept { if (preparedChannels) core.reset(); }
+    void setTargets(CompressorSettings settings, CompressorMixSettings mix) noexcept {
+        if (!preparedChannels) return;
+        core.setDynamicsTargets(settings); core.setTargets(mix);
+    }
+    static constexpr int latencySamples() noexcept { return 0; }
+    // Reject invalid calls without advancing state or writing buffers. Distinct,
+    // nonoverlapping planar buffers of at least count samples are a caller precondition.
+    bool process(float* const* channels, int channelCount, int count) noexcept {
+        if (!preparedChannels || channelCount != preparedChannels || count < 0 || count > maxBlockSize) return false;
+        if (count == 0) return true;
+        if (!channels || !channels[0] || (channelCount == 2 && (!channels[1] || channels[0] == channels[1]))) return false;
+        auto* l = channels[0];
+        if (channelCount == 1) {
+            for (int i=0; i<count; ++i) l[i] = core.process(l[i], l[i]).left;
+        } else {
+            auto* r = channels[1];
+            for (int i=0; i<count; ++i) {
+                const auto y = core.process(l[i], r[i]); l[i] = y.left; r[i] = y.right;
+            }
+        }
+        return true;
+    }
+private:
+    CompressorMixCore core;
+    int preparedChannels = 0;
+};
+} // namespace synthcat::dynamics
