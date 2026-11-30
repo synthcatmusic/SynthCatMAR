@@ -318,12 +318,16 @@ private:
             expect (rig.proc.getChain().sanitiseOrder (order) == order, "result must be a fixed point of sanitise");
         }
 
+        const auto validOrder = rig.proc.getChain().getRequestedOrder();
         const char garbage[] = "definitely not a state blob";
         rig.proc.setStateInformation (garbage, (int) sizeof (garbage));
+        expect (rig.proc.getChain().getRequestedOrder() == validOrder, "garbage state must preserve order");
         rig.proc.setStateInformation (garbage, 0);
+        expect (rig.proc.getChain().getRequestedOrder() == validOrder, "empty state must preserve order");
         juce::XmlElement foreign ("SOMETHING_ELSE");
         rig.load (foreign);
-        expect (rig.proc.getChain().getRequestedOrder().size() == 6);
+        expect (rig.proc.getChain().getRequestedOrder() == validOrder, "foreign state must preserve order");
+        expectEquals (validOrder.size(), 7);
     }
 
     void testOrderRestoredWhilePlaying()
