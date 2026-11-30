@@ -44,3 +44,5 @@ Phase 5 closeout: independent audit and standalone sanitizer suites passed; owne
 6. Full numerical, allocation, performance and host validation before v0.6.0. No claim of arbitrary-signal peak guarantees.
 
 Phase 6.4b streaming guard equivalence audit #6 passed; isolated cost substantial at high rates. Phase 6.4c exact-zero FIR pruning candidate adds paired same-runner performance and exact dense/sparse equality tests. No host integration until reviewed.
+
+Phase 6.5a adapter audit #1 and DSP #10 passed. Phase 6.5b registers limiter at final anchor, bypass true, with rate-dependent fixed delay 1416+round(.005*Fs) including saturation at supported rates. Candidate Windows Release tests and VST3 artifact pending; no merge/version bump.

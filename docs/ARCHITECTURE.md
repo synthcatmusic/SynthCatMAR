@@ -76,3 +76,5 @@ Audio callback publishes paired PRE/POST samples through a bounded SPSC queue. T
 Phase 5.5b candidate: the saturation module is registered as a free module, bypassed by default, with fixed 112-sample latency, including when bypassed. See [SATURATION_HOST.md](SATURATION_HOST.md) for the new host parameter IDs, preparation-only factor selection, and unresolved validation. Prior phase descriptions are historical.
 
 Current Phase 5 architecture: saturation registered between anchored gains; fixed 112 samples, warm bypass, live factor switching, nine APVTS IDs and immutable reference RMS lookup initialized outside processing. State format remains v3. Prior descriptions are historical. See [SATURATION_HOST.md](SATURATION_HOST.md).
+
+Phase 6.5b candidate: Input Gain -> Saturation -> Output Gain -> Limiter -> POST analysis/metering -> temporary monitor. The limiter is registered after output gain with Last anchor. Existing state orders repaired to include limiter, default warm bypass. Latency including saturation 1656 samples at 48 kHz; host PDC reported at prepare, independent of bypass. See LIMITER_HOST_REGISTRATION.md.

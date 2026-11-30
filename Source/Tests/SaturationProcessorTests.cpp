@@ -17,7 +17,7 @@ public:
             param->setValueNotifyingHost (param->convertTo0to1 (v));
         };
         constexpr int n = 4096;
-        constexpr int delay = 112;
+        constexpr int delay = 1656;
         begin ("Host parameters, default aligned bypass, active wet, global bypass");
         for (int factor = 0; factor < 3; ++factor)
         {
@@ -83,7 +83,7 @@ public:
             double energy=0;
             for(int i=24000;i<48000;++i)energy+=static_cast<double>(audio.getSample(0,i))*audio.getSample(0,i);
             expect(std::abs(10*std::log10(energy/24000/.125))<.1,"Reference sine RMS within 0.1 dB");
-            expectEquals(rig.getLatencySamples(),112);
+            expectEquals(rig.getLatencySamples(),1656);
             rig.releaseResources();
         }
         begin ("Restored saturation state: startup gain and finite tail");
@@ -98,7 +98,7 @@ public:
             enabled.setStateInformation(preset.getData(),static_cast<int>(preset.getSize()));
             disabled.setStateInformation(preset.getData(),static_cast<int>(preset.getSize()));
             set(disabled,id::saturationAutoGain,0);
-            constexpr int block=256;
+            constexpr int block=2048;
             enabled.setRateAndBufferSizeDetails(48000,block);enabled.prepareToPlay(48000,block);
             disabled.setRateAndBufferSizeDetails(48000,block);disabled.prepareToPlay(48000,block);
             juce::AudioBuffer<float> a(2,block),b(2,block);juce::MidiBuffer midi;
@@ -113,18 +113,18 @@ public:
             bool matches=true;
             for(int i=0;i<block;++i)
                 matches=matches&&std::abs(a.getSample(0,i)-expectedGain*b.getSample(0,i))<2e-6;
-            expect(matches&&a.getMagnitude(0,112,block-112)>.001f,"Restored compensation is active at first output");
-            expectEquals(enabled.getLatencySamples(),112);
+            expect(matches&&a.getMagnitude(0,1656,block-1656)>.001f,"Restored compensation is active at first output");
+            expectEquals(enabled.getLatencySamples(),1656);
             // Drive the asymmetric model, then feed silence. The 2 Hz DC filter
             // has a decaying tail; its reported 6 s is a conservative horizon.
-            for(int j=0;j<16;++j)
+            for(int j=0;j<2;++j)
             {
                 for(int ch=0;ch<2;++ch)
                     for(int i=0;i<block;++i)a.setSample(ch,i,.5f);
                 enabled.processBlock(a,midi);
             }
             bool finite=true;float tail=0;
-            for(int j=0;j<384;++j)
+            for(int j=0;j<48;++j)
             {
                 a.clear();enabled.processBlock(a,midi);
                 for(int i=0;i<block;++i)

@@ -88,6 +88,7 @@ private:
             { pid::saturationIntensity, false, 0, 100, 100, 3 },
             { pid::saturationOutput, false, -24, 12, 0, 3 },
             { pid::saturationAutoGain, true, 0, 1, 0, 3 },
+            { pid::limiterBypass, true, 0, 1, 1, 4 },
         };
 
         for (auto& e : frozen)
@@ -126,7 +127,7 @@ private:
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 3.5f, 1.0e-4f);
         expectWithinAbsoluteError (rig.raw (pid::outputGain), -7.2f, 1.0e-4f);
         expect (rig.raw (pid::globalBypass) >= 0.5f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "x", "y", "output_gain" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "x", "y", "output_gain", "limiter" },
                 "missing CHAIN node must leave the default order");
 
         // Exactly what 0.1.0 wrote: the APVTS tree with stateVersion = 1.
@@ -147,7 +148,7 @@ private:
         begin ("Current state round-trips parameters and module order");
         StateRig a;
         a.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (a.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (-4.5f));
-        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "output_gain" }));
+        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "output_gain", "limiter" }));
 
         auto xml = a.save();
         expect (xml != nullptr);
@@ -157,14 +158,14 @@ private:
         auto* chain = xml->getChildByName ("CHAIN");
         expect (chain != nullptr, "CHAIN node missing");
         if (chain != nullptr)
-            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,output_gain"));
+            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,output_gain,limiter"));
 
         StateRig b (false);
         b.load (*xml);
         b.proc.prepareToPlay (48000.0, 512);
         expectWithinAbsoluteError (b.raw (pid::inputGain), -4.5f, 1.0e-4f);
-        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain" });
-        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain" },
+        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" });
+        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" },
                 "restore before prepare must adopt the order without a transition");
     }
 
@@ -237,7 +238,7 @@ private:
         StateRig rig;
         rig.load (*xml);
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 6.0f, 1.0e-4f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "output_gain", "limiter" },
                 "unknown id dropped, duplicate dropped, anchors restored");
 
         auto parsed = synthcat::state::parse (*xml, "SYNTHCAT_STATE");
@@ -258,8 +259,8 @@ private:
             rig.load (xml);
 
             const auto order = rig.proc.getChain().getRequestedOrder();
-            expectEquals (order.size(), 5, juce::String ("order '") + o + "'");
-            expect (order[0] == "input_gain" && order[4] == "output_gain", juce::String ("anchors for '") + o + "'");
+            expectEquals (order.size(), 6, juce::String ("order '") + o + "'");
+            expect (order[0] == "input_gain" && order[4] == "output_gain" && order[5] == "limiter", juce::String ("anchors for '") + o + "'");
             expect (rig.proc.getChain().sanitiseOrder (order) == order, "result must be a fixed point of sanitise");
         }
 
@@ -268,7 +269,7 @@ private:
         rig.proc.setStateInformation (garbage, 0);
         juce::XmlElement foreign ("SOMETHING_ELSE");
         rig.load (foreign);
-        expect (rig.proc.getChain().getRequestedOrder().size() == 5);
+        expect (rig.proc.getChain().getRequestedOrder().size() == 6);
     }
 
     void testOrderRestoredWhilePlaying()
@@ -296,14 +297,16 @@ private:
 
         run (9600, 38400);
         expectWithinAbsoluteError (buf.getSample (0, 47999), (0.5f + 0.3f) * 2.0f, 1.0e-5f);      // y -> x
-        // The probe OffsetModule follows the saturation delay in the initial
-        // order, so its +0.3 offset also appears during delay startup.
-        expectWithinAbsoluteError (buf.getSample (0, 0), 0.3f, 1.0e-5f);
-        expectWithinAbsoluteError (buf.getSample (0, 111), 0.3f, 1.0e-5f);
-        float minimum = buf.getSample (0, 112);
-        for (int i = 112; i < buf.getNumSamples(); ++i) minimum = juce::jmin (minimum, buf.getSample (0, i));
+        // The final bypass delay follows the offset probe. First 1544 samples
+        // are silent; the offset-only interval is delayed by exactly 1544.
+        constexpr int limiterDelay = 1544, totalLatency = 1656;
+        expectEquals (buf.getMagnitude (0, 0, limiterDelay), 0.0f);
+        expectWithinAbsoluteError (buf.getSample (0, limiterDelay), 0.3f, 1.0e-5f);
+        expectWithinAbsoluteError (buf.getSample (0, totalLatency-1), 0.3f, 1.0e-5f);
+        float minimum = buf.getSample (0, totalLatency);
+        for (int i = totalLatency; i < buf.getNumSamples(); ++i) minimum = juce::jmin (minimum, buf.getSample (0, i));
         expect (minimum >= 0.5f - 1.0e-5f, "signal must never fall below aligned dry after startup");
-        expect (maxStep (buf, 0, 113) < 0.003f);
+        expect (maxStep (buf, 0, totalLatency+1) < 0.003f);
     }
 };
 

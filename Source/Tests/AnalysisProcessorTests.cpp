@@ -31,7 +31,7 @@ public:
             proc.processBlock (buffer, midi);
             for (int i = 0; i < buffer.getNumSamples(); ++i)
             {
-                const float expected = block*257+i < 112 ? 0.0f : 0.5f;
+                const float expected = block*257+i < 1656 ? 0.0f : 0.5f;
                 unchanged = unchanged && buffer.getSample (0, i) == expected && buffer.getSample (1, i) == -expected;
             }
         }
@@ -56,7 +56,7 @@ public:
             {
                 const double w = .5-.5*std::cos (2*synthcat::dsp::SpectrumAnalysis::pi*i/4096.);
                 totalWeight += w;
-                if (i >= 112) activeWeight += w;
+                if (i >= 1656) activeWeight += w;
             }
             const double expectedPost = 20*std::log10 (.5*activeWeight/totalWeight);
             expect (std::abs (frame.spectrum[3][0]-expectedPost) < 0.001);
@@ -67,8 +67,8 @@ public:
         expect (!frame.valid);
 
         begin ("Temporary audition, host-declared offline guard and state restore");
-        proc.prepareToPlay (48000, 1024);
-        juce::AudioBuffer<float> audition (2, 1024);
+        proc.prepareToPlay (48000, 4096);
+        juce::AudioBuffer<float> audition (2, 4096);
         auto render = [&]
         {
             for (int i = 0; i < audition.getNumSamples(); ++i)
@@ -82,10 +82,10 @@ public:
         proc.setNonRealtime (false);
         proc.setMonitorMode (Mode::Mid);
         render();
-        expect (audition.getSample (0, 1023) == 0.25f && audition.getSample (1, 1023) == 0.25f);
+        expect (audition.getSample (0, 4095) == 0.25f && audition.getSample (1, 4095) == 0.25f);
         proc.setMonitorMode (Mode::Side);
         render();
-        expect (audition.getSample (0, 1023) == 0.5f && audition.getSample (1, 1023) == 0.5f);
+        expect (audition.getSample (0, 4095) == 0.5f && audition.getSample (1, 4095) == 0.5f);
         expect (proc.monitorIsActive());
         proc.setNonRealtime (true);
         render();
@@ -100,13 +100,13 @@ public:
         proc.setStateInformation (state.getData(), static_cast<int> (state.getSize()));
         expect (proc.getMonitorMode() == Mode::Stereo, "audition must not survive state restore");
         render();
-        expect (audition.getSample (0, 1023) == 0.75f && audition.getSample (1, 1023) == -0.25f);
+        expect (audition.getSample (0, 4095) == 0.75f && audition.getSample (1, 4095) == -0.25f);
         proc.setMonitorMode (Mode::Side);
         render();
         proc.apvts.getParameter (synthcat::params::id::globalBypass)->setValueNotifyingHost (1.0f);
         render();
         expect (proc.getMonitorMode() == Mode::Stereo && !proc.monitorIsActive());
-        expect (audition.getSample (0, 1023) == 0.75f && audition.getSample (1, 1023) == -0.25f);
+        expect (audition.getSample (0, 4095) == 0.75f && audition.getSample (1, 4095) == -0.25f);
         proc.releaseResources();
     }
 };

@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "DSP/Chain/GainModule.h"
 #include "DSP/Saturation/SaturationModule.h"
+#include "DSP/Limiter/LimiterModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
 
@@ -35,6 +36,11 @@ SynthCatProcessor::SynthCatProcessor()
                      std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
     chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
+    // Final anchor follows output gain, so no gain stage can defeat the guard.
+    // The aligned dry path preserves timing while the limiter is bypassed.
+    chain.addModule ({ "limiter", "Limiter", Anchor::Last, true },
+                     std::make_unique<synthcat::dsp::LimiterModule>());
+    chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
 }
 

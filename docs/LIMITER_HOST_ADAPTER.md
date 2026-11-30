@@ -12,3 +12,6 @@ JUCE unit tests cover six rates, mono/stereo, 63/2048 partition equality, reset,
 
 ## Next steps
 After adapter evidence, design safe live controls (ceiling changes particularly require aligned guard budgets); define fixed latency policy, state/IDs, telemetry publication and actual processor registration with all existing latency-aware regression updates. Full Windows Release/Debug and actual host validation required. Preserve main until owner approval.
+
+## Adapter audit #1 verified
+[Windows Release](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46459188589): 124 tests, 21,835 passed checks, zero failures, one expected external EBU omission. Allocation coverage operator new only. [DSP audit #10](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46459188242) passed. Phase 6.5b now registers the module in SynthCatProcessor, with stable limiter_bypass default true. See LIMITER_HOST_REGISTRATION.md.

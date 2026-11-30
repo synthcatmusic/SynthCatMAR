@@ -66,3 +66,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Audit #8 corrective shared kernel passed exact equality and sanitizer checks; original root cause unproven. Guarded composite candidate awaits performance/output gate; no host parameter automation, fixed PDC policy or universal continuous peak guarantee. See GUARDED_LIMITER_ENGINE.md.
 
 - Audit #9 guarded composition passed finite FIR gate; FFT32x exceeds internal target by up to .084896 dB, but not requested ceiling on tested stimuli. Host adapter candidate uses final anchor after output gain; warm bypass/transition/monitor audition are outside protection. Full host registration, live parameters, fixed latency, independent edge tests and combined CPU remain open.
+
+- Phase 6.5a host adapter passed Windows Release; 6.5b registered candidate changes total latency even while bypassed. Warm bypass cost, live controls, unsupported format visibility, gain reduction telemetry, host PDC and cross-host verification remain open. No ceiling claim during bypass/routing/audition or for arbitrary continuous reconstruction. See LIMITER_HOST_REGISTRATION.md.

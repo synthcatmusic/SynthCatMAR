@@ -6,8 +6,8 @@
 
 namespace synthcat::dsp
 {
-    // Phase 6.5a candidate: a ProcessingModule adapter, not registered in
-    // SynthCatProcessor yet. The chain owns the latency-aligned warm bypass.
+    // Phase 6.5b candidate: final module in SynthCatProcessor.
+    // The chain owns the latency-aligned warm bypass.
     // Fixed settings until prepare; no parameter polling or reconfiguration
     // on the audio thread. Large object: construct on the heap.
     class LimiterModule final : public ProcessingModule

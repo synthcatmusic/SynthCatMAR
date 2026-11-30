@@ -6,6 +6,9 @@ on:
       - 'Source/DSP/Limiter/LimiterModule.h'
       - 'Source/Tests/LimiterModuleTests.cpp'
       - 'Source/Tests/CMakeLists.txt'
+      - 'Source/PluginProcessor.cpp'
+      - 'Source/Parameters.h'
+      - 'Source/Tests/LimiterProcessorTests.cpp'
       - '.github/workflows/limiter-host-audit.yml'
   workflow_dispatch:
 permissions:
@@ -25,3 +28,9 @@ jobs:
         run: cmake --build build --config Release --target SynthCatTests --parallel
       - name: Run existing and new JUCE tests
         run: build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
+      - name: Build candidate VST3
+        run: cmake --build build --config Release --target SynthCatMasteringToolkit_VST3 --parallel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthCat-VST3-win64-limiter-candidate
+          path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/

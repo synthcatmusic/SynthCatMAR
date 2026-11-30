@@ -1,0 +1,101 @@
+#include "PluginProcessor.h"
+#include "DSP/TruePeakMeter/LimiterPeakDetector.h"
+#include "SynthCatTest.h"
+#include "AllocationTracker.h"
+#include <cmath>
+
+class LimiterProcessorTests final : public synthcat::test::SynthCatTest
+{
+public:
+    LimiterProcessorTests():SynthCatTest("Phase 6: registered limiter"){}
+    void runTest() override
+    {
+        namespace id=synthcat::params::id;
+        const auto set=[](SynthCatProcessor& p,const char* key,float value)
+        {
+            auto* param=p.apvts.getParameter(key);
+            param->setValueNotifyingHost(param->convertTo0to1(value));
+        };
+        constexpr int d=1656,n=8193;
+        const auto sample=[](int i,int ch){return static_cast<float>((ch==0?.8:.4)*std::sin(.19*i+.4*ch));};
+        const auto fill=[&](juce::AudioBuffer<float>& b)
+        {
+            for(int ch=0;ch<b.getNumChannels();++ch)
+                for(int i=0;i<b.getNumSamples();++i)b.setSample(ch,i,sample(i,ch));
+        };
+        juce::MidiBuffer midi;
+        begin("Registered final anchor, default bypass, active after output gain, host latency");
+        {
+            SynthCatProcessor p;
+            expect(p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
+            expect(!p.getChain().requestOrder({"input_gain","saturation","limiter","output_gain"}));
+            expectEquals(p.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
+            set(p,id::outputGain,6.f);
+            p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
+            expectEquals(p.getLatencySamples(),d);
+            juce::AudioBuffer<float> audio(2,n);fill(audio);
+            p.processBlock(audio,midi);
+            const float g=juce::Decibels::decibelsToGain(6.f);
+            bool exact=true;
+            for(int ch=0;ch<2;++ch)for(int i=0;i<n;++i)
+                exact=exact&&std::abs(audio.getSample(ch,i)-(i<d?0.f:sample(i-d,ch)*g))<1e-6f;
+            expect(exact,"bypassed output preserves aligned audio");
+            set(p,id::limiterBypass,0.f);
+            fill(audio);p.processBlock(audio,midi);
+            // Exclude the dry/wet transition and filter history of it.
+            synthcat::dsp::LimiterPeakDetector detector;
+            double peak=0.;
+            for(int ch=0;ch<2;++ch)
+            {
+                detector.prepare();
+                for(int i=0;i<n;++i)
+                {
+                    const auto f=detector.process(audio.getSample(ch,i));
+                    if(i>=2048)peak=std::max(peak,f.truePeak);
+                }
+            }
+            expect(peak>0.1&&peak<=std::pow(10.,-1.2/20.),"finite FIR protection after output gain");
+            set(p,id::globalBypass,1.f);
+            fill(audio);p.processBlock(audio,midi);
+            exact=true;
+            for(int ch=0;ch<2;++ch)for(int i=d+1024;i<n;++i)
+                exact=exact&&audio.getSample(ch,i)==sample(i-d,ch);
+            expect(exact,"global bypass remains aligned");
+            expectEquals(p.getLatencySamples(),d);
+            p.releaseResources();
+        }
+        begin("State round trip and old state defaults");
+        {
+            SynthCatProcessor a,b;
+            set(a,id::limiterBypass,0.f);
+            juce::MemoryBlock state;a.getStateInformation(state);
+            b.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
+            expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),0.f);
+            juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
+            old.createNewChildElement("CHAIN")->setAttribute("order","input_gain,saturation,output_gain");
+            juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(old,legacy);
+            b.setStateInformation(legacy.getData(),static_cast<int>(legacy.getSize()));
+            expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
+            expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
+        }
+        begin("Active limiter processBlock allocation tracking");
+        if(!synthcat::test::trackingAvailable()){skip("allocation tracker unavailable");return;}
+        {
+            SynthCatProcessor p;
+            set(p,id::limiterBypass,0.f);
+            p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
+            juce::AudioBuffer<float> audio(2,256);
+            long allocations=0;
+            for(int i=0;i<16;++i)
+            {
+                fill(audio);
+                synthcat::test::ScopedAllocationCounter counter;
+                p.processBlock(audio,midi);
+                allocations+=counter.finish();
+            }
+            expectEquals(allocations,0L);
+            p.releaseResources();
+        }
+    }
+};
+static LimiterProcessorTests limiterProcessorTests;
