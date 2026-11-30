@@ -1,5 +1,15 @@
 name: True Peak detector audit
 on:
+  push:
+    branches: ['feature/phase-6']
+    paths:
+      - '.github/workflows/true-peak-audit.yml'
+      - 'Source/DSP/Limiter/**'
+      - '!Source/DSP/Limiter/LimiterModule.h'
+      - 'Source/DSP/TruePeakMeter/LimiterPeakDetector.h'
+      - 'Source/GUI/Modules/LimiterHistoryPlot.h'
+      - 'Source/Tests/*Standalone.cpp'
+      - 'tools/reference/**'
   workflow_dispatch:
 permissions:
   contents: read
