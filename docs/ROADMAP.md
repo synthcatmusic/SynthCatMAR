@@ -54,3 +54,5 @@ Phase 6.5c2 candidate adds live Ceiling/Release/Stereo Link, preserving fixed PD
 Phase 6.5c3: live lookahead candidate interpolates six warm, delay-aligned windows (0/1/2/5/10/20 ms), with fixed 20 ms reserve and 20 ms control ramp. Total supported-rate delay 1416+round(.020*Fs), including saturation; new latency supersedes earlier 5 ms reserve. All six controls registered, tests pending. See LIMITER_VARIABLE_LOOKAHEAD.md.
 
 Phase 6.5c4 candidate: Output Trim persists through local limiter bypass, global bypass still transparent; aligned real master peaks plus separately identified wet gain/ceiling telemetry. No new parameter IDs or latency changes. GUI and combined validation pending.
+
+Phase 6.5c local partial DSP gate passes tested subsets; simultaneous-control FIR and history concurrency evidence recorded in LIMITER_LOCAL_AUDIT.md. Full manual Linux/Windows integration gates remain before UI/release claims.

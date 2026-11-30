@@ -99,3 +99,11 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterHistoryStandalone.cpp -o history-san
           ./history-san
+      - name: Simultaneous controls and independent direct FIR reconstruction
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/CombinedLimiterAuditStandalone.cpp -o combined-test
+          ./combined-test
+      - name: Simultaneous controls ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/CombinedLimiterAuditStandalone.cpp -o combined-san
+          ./combined-san

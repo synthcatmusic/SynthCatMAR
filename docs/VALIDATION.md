@@ -117,3 +117,5 @@ Phase 6.5c2 adds dynamic envelope analytical reference and abrupt ceiling timeli
 Phase 6.5c3: independent offline variable scheduler reference, six-rate dynamic composite guard reference and flush reconstruction tests, host state and allocation checks, latency-aware regression fixtures. Tolerances retained. No CI dispatched; cumulative 6.5c1–c3 validation pending.
 
 Phase 6.5c4 adds history flags/ceiling range/actual master output, local-bypass trim and global-bypass/release regression tests; not compiled. Full standalone and host tests remain manual; no new run.
+
+Phase 6.5c local partial audit at 318b210: exact blob-verified lookahead, envelope and history suites pass optimized/ASan/UBSan; history TSan passes. New 36-case simultaneous-control independent FIR audit passes 3,148,512 checks each optimized and sanitizer. Local isolated 72-case performance observation recorded, including one fixed-path over-budget block. Full Linux regression and Windows JUCE/VST3 still pending; see LIMITER_LOCAL_AUDIT.md.
