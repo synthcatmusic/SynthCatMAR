@@ -123,3 +123,5 @@ Phase 6.5c local partial audit at 318b210: exact blob-verified lookahead, envelo
 Follow-up local regression at da82f65: exact blob-verified GuardedLimiterEngineStandalone plus offline reference passed 3,257,168 checks each in O3 and ASan/UBSan, zero failures. Fixed-path max audio error 0, max gain error 2.2204460492503131e-16, max FIR excess relative internal target -8.6621252084998718e-05 dB. Full JUCE build unavailable locally (missing dependencies and DNS); manual CI pending. See LIMITER_LOCAL_AUDIT.md.
 
 Phase 6.6a candidate: offscreen limiter controls/attachments, resize screenshots and view lifecycle assertions added. No compile or host validation performed; run full manual audits when quota permits.
+
+Phase 6.6b: exact-history-header local display aggregation test GCC 14.2 C++17 -O3 -Wall -Wextra -Wpedantic -Werror and ASan/UBSan each 6806 checks / zero failures. New model blob 8536ac712be0abbb7ab99c8d0d778ef25d59e190 and test blob 4cc97f285c2452763d5caafa800db4a6ef3da886. New JUCE editor tests for actual audio history, frozen cursor, time scale, unfreeze, and graph colours/screenshot added but not executed. No new Actions run.

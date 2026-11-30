@@ -58,3 +58,5 @@ Phase 6.5c4 candidate: Output Trim persists through local limiter bypass, global
 Phase 6.5c local partial DSP gate passes tested subsets; simultaneous-control FIR and history concurrency evidence recorded in LIMITER_LOCAL_AUDIT.md. Full manual Linux/Windows integration gates remain before UI/release claims.
 
 Phase 6.6a candidate: APVTS limiter panel and gain control relocation, real last-bin peak/GR readings, exclusive navigation. Development proceeds while consolidated host validation remains pending; 6.6b scrolling graph next.
+
+Phase 6.6b candidate implements scrolling limiter history, time zoom, freeze, aligned ceiling and GR and existing true-peak hold. Standalone display aggregation locally passed; JUCE rendering pending. Next 6.6c module presets.

@@ -107,3 +107,9 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/CombinedLimiterAuditStandalone.cpp -o combined-san
           ./combined-san
+      - name: Limiter display aggregation (standalone)
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterHistoryPlotStandalone.cpp -o plot-test
+          ./plot-test
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterHistoryPlotStandalone.cpp -o plot-san
+          ./plot-san

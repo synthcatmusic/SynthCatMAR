@@ -268,6 +268,56 @@ public:
                     juce::PNGImageFormat().writeImageToStream(im,*stream);
             }
         }
+        begin ("Limiter live history, freeze, time scale and actual audio");
+        auto* scale=dynamic_cast<juce::ComboBox*>(lim->findChildWithID("limiter_history_scale"));
+        auto* freezeControl=lim->findChildWithID("limiter_history_freeze");
+        expect(scale!=nullptr&&freezeControl!=nullptr);
+        juce::AudioBuffer<float> signal(2,8192);
+        auto renderLimiter=[&]{
+            for(int ch=0;ch<2;++ch)
+                for(int i=0;i<signal.getNumSamples();++i)
+                    signal.setSample(ch,i,static_cast<float>(.9*std::sin(.1*i)));
+            proc.processBlock(signal,midi);
+            e->refreshMetersNow();
+        };
+        renderLimiter();renderLimiter();
+        expect(lim->displayedColumns()>0&&lim->displayedHistoryEnd()>0);
+        const auto liveEnd=lim->displayedHistoryEnd();
+        lim->setHistoryFrozen(true);
+        expect(lim->isHistoryFrozen()&&lim->displayedHistoryEnd()==liveEnd);
+        renderLimiter();
+        expect(lim->displayedHistoryEnd()==liveEnd,"frozen graph must not advance with audio");
+        if(scale!=nullptr)
+            for(int s:{1,3,10})
+            {
+                scale->setSelectedId(s,juce::sendNotificationSync);
+                expect(lim->displayedColumns()>0&&lim->displayedHistoryEnd()==liveEnd);
+            }
+        lim->setHistoryFrozen(false);
+        expect(!lim->isHistoryFrozen()&&lim->displayedHistoryEnd()>liveEnd);
+        if(scale!=nullptr)scale->setSelectedId(1,juce::sendNotificationSync);
+        e->setSize(1000,580);
+        auto historyImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+        expectEquals(historyImage.getWidth(),1000);
+        expectEquals(historyImage.getHeight(),580);
+        int pink=0,amber=0;
+        auto region=lim->getBounds();
+        for(int y=region.getY();y<region.getBottom();++y)
+            for(int x=region.getX();x<region.getRight();++x)
+            {
+                auto colour=historyImage.getPixelAt(x,y);
+                if(colour.getRed()>235&&colour.getGreen()>90&&colour.getGreen()<135&&colour.getBlue()>110)++pink;
+                if(colour.getRed()>170&&colour.getGreen()>85&&colour.getBlue()<80)++amber;
+            }
+        expect(pink>10,"aligned ceiling must render in active history");
+        expect(amber>10,"real reduction must render in history");
+        if(dir!=nullptr)
+        {
+            const juce::File out{juce::String(dir)};out.createDirectory();
+            auto file=out.getChildFile("editor_limiter_live_1000x580.png");file.deleteFile();
+            if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))
+                juce::PNGImageFormat().writeImageToStream(historyImage,*stream);
+        }
         e->setSaturationVisible(true);
         expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&panel->isVisible());
         e->setLimiterVisible(true);

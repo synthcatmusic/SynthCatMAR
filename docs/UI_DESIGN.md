@@ -23,3 +23,6 @@ Phase 6.5c4 data contract: show wet input preview, actual master output peak, op
 
 ## Phase 6.6a candidate
 LimiterPanel adds real APVTS rotary controls (legacy pre-limiter gain, drive, ceiling, lookahead, release, link) and local bypass; left Output Trim replaces legacy output knob without changing any parameter ID. Mutually exclusive tabs return to the saved analysis view. Numerical last-bin master sample peak and wet GR with 24 dB bar, conservative bypass/transition/stale suppression. 60 Hz timer only while visible, no DSP. History graph, true peak hold readout, freeze and presets next. No JUCE compile performed yet.
+
+## Phase 6.6b candidate
+Real scrolling aligned peak envelopes, selectable 1/3/10 s, graph-only freeze, historical ceiling range and total/guard gain reduction; gray input is driven wet preview, cyan actual master pre-monitor, pink requested ceiling, amber total GR, red guard GR (independent bin minima), shaded non-wet columns suppress ceiling/GR. Peak-preserving fixed-size display aggregation, blank leading history. Numeric meters remain live when graph frozen, window GR maximum follows displayed window, master TP hold since metering reset from existing meter. Retain coherent last snapshot on contention; hold label after 500 ms without advance, no fabricated data. GUI refresh nominal 60 Hz. No renderer compile yet.
