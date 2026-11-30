@@ -21,15 +21,16 @@ public:
         for (auto& lane : lanes) lane.reset();
     }
     StereoGain process(double left, double right, DetectorMode mode, double link) noexcept {
+        return processBlend(left, right, mode == DetectorMode::RMS ? 1.0 : 0.0, link);
+    }
+    StereoGain processBlend(double left, double right, double rmsMix, double link) noexcept {
         const double l = magnitude(left), r = magnitude(right);
         const double rl = updateRms(0, l), rr = updateRms(1, r);
         tick(0, l, r);
         tick(3, rl, rr);
-        const int offset = mode == DetectorMode::RMS ? 3 : 0;
         link = std::isfinite(link) ? std::clamp(link, 0.0, 1.0) : 1.0;
-        const double common = lanes[offset+2].gainDb();
-        return {blend(lanes[offset].gainDb(), common, link),
-                blend(lanes[offset+1].gainDb(), common, link)};
+        rmsMix = std::isfinite(rmsMix) ? std::clamp(rmsMix, 0.0, 1.0) : 0.0;
+        return {channelGain(0, link, rmsMix), channelGain(1, link, rmsMix)};
     }
     double rmsMagnitude(unsigned channel) const noexcept {
         return channel < power.size() ? std::sqrt(power[channel]) : 0.0;
@@ -48,9 +49,15 @@ private:
         lanes[i+1].processDetector(r);
         lanes[i+2].processDetector(std::max(l,r));
     }
-    static double blend(double a, double b, double link) noexcept {
-        if (link == 1.0) return std::pow(10.0, b / 20.0);
-        return std::pow(10.0, ((1.0-link)*a + link*b) / 20.0);
+    double linkedDb(int i, int offset, double link) const noexcept {
+        const double common = lanes[offset+2].gainDb();
+        if (link == 1.0) return common;
+        return (1.0-link)*lanes[offset+i].gainDb() + link*common;
+    }
+    double channelGain(int i, double link, double rmsMix) const noexcept {
+        const double peak = linkedDb(i, 0, link), rms = linkedDb(i, 3, link);
+        const double db = rmsMix == 0.0 ? peak : rmsMix == 1.0 ? rms : (1.0-rmsMix)*peak + rmsMix*rms;
+        return std::pow(10.0, db / 20.0);
     }
     std::array<CompressorCore,6> lanes{};
     std::array<double,2> power{};
