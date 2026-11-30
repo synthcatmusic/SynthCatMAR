@@ -12,3 +12,6 @@ The guard always uses a common stereo correction even if primary link is partial
 
 ## Host integration gate
 Review measured performance and attenuation before adopting; define fixed host latency (including bypass/reorder), stable IDs and safe parameter transitions; ensure any positive output gain occurs before final guard or clearly invalidates protection. Current chain output gain must be considered explicitly. Extreme near-Nyquist finite FIR error remains, so no universal continuous true peak guarantee. Existing measurement path remains unchanged. No main changes or presets.
+
+## Audit #9 verified
+[Run 46458269907](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46458269907) passed optimized and ASan/UBSan 1,204,652 checks each, max gain difference 2.2204460492503131e-16 and exact float audio reference. 24 configurations / 98,376 frames; max FIR excess -0.000086621252075 dB, FFT32x +0.084895823197844 dB relative to internal target, worst RMS change -0.20969832359973933 dB. 144 isolated benchmark cases, no over-budget blocks, maximum mean 39.9817%, maximum block 45.6887%. Host adapter candidate in LIMITER_HOST_ADAPTER.md.

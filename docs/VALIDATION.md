@@ -105,3 +105,5 @@ Phase 6.4b audit #6 passed 385,689 checks each in optimized and ASan/UBSan, exac
 Phase 6.4c audit #7 failed with 193/369,920 exact stage equality mismatches; earlier suites passed, sparse sanitizer not reached. Corrective shared coefficient/dot implementation and additional exact checks pending CI; no relaxation of original checks. See STREAMING_GUARD_OPTIMIZATION.md.
 
 Phase 6.4c audit #8 passed 382,242 checks each optimized and ASan/UBSan, all earlier regressions green, 16/16 optimized paired cases faster vs corrected dense variant. Phase 6.4d guarded composite adds 24 cases, 98,376 independent output frames, aligned gain telemetry and 144-case optimized performance sweep; pending CI. No host change.
+
+Phase 6.4d audit #9 passed 1,204,652 checks each optimized and ASan/UBSan; 98,376 frames, exact float audio reference, 144 benchmark cases with zero over-budget blocks. Phase 6.5a adds a fixed-configuration ProcessingModule adapter and JUCE tests; no processor registration, APVTS IDs or plugin latency change. Focused Windows Release test CI pending.

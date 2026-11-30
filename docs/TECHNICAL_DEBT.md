@@ -64,3 +64,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Audit #7 failed exact dense/sparse stage equality (193 mismatches); isolated local GCC/Clang reproduction passed, root cause not proven. Shared arithmetic kernel corrective candidate pending full regression and benchmark. Integration blocked until correctness is green.
 
 - Audit #8 corrective shared kernel passed exact equality and sanitizer checks; original root cause unproven. Guarded composite candidate awaits performance/output gate; no host parameter automation, fixed PDC policy or universal continuous peak guarantee. See GUARDED_LIMITER_ENGINE.md.
+
+- Audit #9 guarded composition passed finite FIR gate; FFT32x exceeds internal target by up to .084896 dB, but not requested ceiling on tested stimuli. Host adapter candidate uses final anchor after output gain; warm bypass/transition/monitor audition are outside protection. Full host registration, live parameters, fixed latency, independent edge tests and combined CPU remain open.
