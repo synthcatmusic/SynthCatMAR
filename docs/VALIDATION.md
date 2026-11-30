@@ -119,3 +119,5 @@ Phase 6.5c3: independent offline variable scheduler reference, six-rate dynamic 
 Phase 6.5c4 adds history flags/ceiling range/actual master output, local-bypass trim and global-bypass/release regression tests; not compiled. Full standalone and host tests remain manual; no new run.
 
 Phase 6.5c local partial audit at 318b210: exact blob-verified lookahead, envelope and history suites pass optimized/ASan/UBSan; history TSan passes. New 36-case simultaneous-control independent FIR audit passes 3,148,512 checks each optimized and sanitizer. Local isolated 72-case performance observation recorded, including one fixed-path over-budget block. Full Linux regression and Windows JUCE/VST3 still pending; see LIMITER_LOCAL_AUDIT.md.
+
+Follow-up local regression at da82f65: exact blob-verified GuardedLimiterEngineStandalone plus offline reference passed 3,257,168 checks each in O3 and ASan/UBSan, zero failures. Fixed-path max audio error 0, max gain error 2.2204460492503131e-16, max FIR excess relative internal target -8.6621252084998718e-05 dB. Full JUCE build unavailable locally (missing dependencies and DNS); manual CI pending. See LIMITER_LOCAL_AUDIT.md.
