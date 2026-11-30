@@ -16,3 +16,6 @@ Investigate tighter conservative bounds or a defined supported bandwidth, evalua
 
 ## CI budget
 To reduce repeated Windows builds while working on isolated Phase 6 DSP, automatic push build excludes feature/phase-6; full Windows CI still runs on PR, main/other branches or manual dispatch. The existing saturation/FFT benchmark now triggers only when relevant files change or manually; new detector benchmark not yet implemented. Focused true-peak audit runs on relevant Phase 6 pushes, cancellation enabled. Revisit full build policy before integration. No billing settings changed.
+
+## Audit #1 verified
+[Run 46447903043](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46447903043) passed optimized and ASan/UBSan 9,378 checks each, zero failures; NumPy comparison 20,608 phase samples, maximum absolute error 2.4424906541753444e-15. C++ selected bank min/max -0.05512390105/+0.002284210653 dB; NumPy extreme edge -2.292518227314441 dB. This validates implementation and selected cases, not a universal bound. New scalar scheduler in LOOKAHEAD_GAIN.md; detector unchanged in 6.2a.

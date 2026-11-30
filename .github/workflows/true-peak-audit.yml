@@ -6,6 +6,9 @@ on:
       - 'Source/DSP/TruePeakMeter/LimiterPeakDetector.h'
       - 'Source/Tests/LimiterPeakDetectorStandalone.cpp'
       - 'tools/reference/limiter_peak_audit.py'
+      - 'Source/DSP/Limiter/**'
+      - 'Source/Tests/LookaheadGainStandalone.cpp'
+      - 'tools/reference/lookahead_gain_audit.py'
       - '.github/workflows/true-peak-audit.yml'
   workflow_dispatch:
 permissions:
@@ -32,3 +35,12 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterPeakDetectorStandalone.cpp -o detector-san
           ./detector-san
+      - name: Lookahead gain scheduler independent reference
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LookaheadGainStandalone.cpp -o lookahead-test
+          ./lookahead-test
+          python tools/reference/lookahead_gain_audit.py --probe ./lookahead-test
+      - name: Lookahead gain ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LookaheadGainStandalone.cpp -o lookahead-san
+          ./lookahead-san

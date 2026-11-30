@@ -48,3 +48,5 @@ The historical Phase 5 pending notes above are superseded for the implemented fu
 
 ## Phase 6.1
 Experimental separate fixed-8x detector candidate, long 2x first stage and short 4x second stage; legacy meter unchanged. Selected normalized tone-bank simulation improves prior error, but closer-to-Nyquist stress still fails tight bounds. See LIMITER_PEAK_DETECTOR.md. Cost, arbitrary-signal error bounds, limiter output verification and full integration remain open.
+
+- Phase 6.1 standalone audit passed; finite FIR edge error persists. Phase 6.2a adds an independent scalar-cap scheduler (not an output True Peak bound). Need output reconstruction/ceiling policy, release/link, detector alignment, cost and host integration. See LOOKAHEAD_GAIN.md.

@@ -89,3 +89,5 @@ Final Phase 5 candidate: independent NumPy direct-convolution sweep (864 cases, 
 Build #46 passed Windows Release 120 tests/21,743 checks and Debug CRT 120 tests/21,744 checks, zero failures and one allowed external EBU omission each. Saturation Audit #1: 864 cases, 1,769,472 samples, max absolute error 1.5543122344752192e-15; standalone ASan/UBSan 17,484 checks, zero failures. See PHASE_5_RELEASE.md for provenance, scope and remaining versioned CI.
 
 Phase 6.1: standalone detector and independent convolution audit added, plus selected bank and extreme-edge diagnostics. Local NumPy periodic simulation only; C++ standalone and ASan/UBSan CI pending. No new plugin behavior, existing meter/tests unchanged.
+
+Phase 6.1 True Peak detector audit #1 passed: optimized and ASan/UBSan 9,378 checks each, zero failures; 20,608 C++/NumPy samples, max error 2.4424906541753444e-15. Selected banks -0.05512390105/+0.002284210653 dB C++; extreme edge -2.292518227314441 dB NumPy. Phase 6.2a adds scheduler with independent 84,000-sample reference and million-sample stress, CI pending. No host change.

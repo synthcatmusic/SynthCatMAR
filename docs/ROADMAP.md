@@ -9,7 +9,7 @@ Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 dev
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
 | 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
-| 6 | Lookahead true-peak limiter | 6.1 standalone detector candidate; audit pending |
+| 6 | Lookahead true-peak limiter | 6.1 initial audit passed (edge limitation remains); 6.2a standalone gain scheduler candidate |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
