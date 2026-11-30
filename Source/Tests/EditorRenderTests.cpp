@@ -389,6 +389,58 @@ public:
         e->setAnalysisVisible(true);
         expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&!panel->isVisible());
         e->setAnalysisVisible(false);
+        begin ("Compressor view: real APVTS controls, live wet GR and minimum layout");
+        e->setCompressorVisible(true);
+        auto* comp=dynamic_cast<synthcat::gui::CompressorPanel*>(e->findChildWithID("compressor_panel"));
+        expect(comp!=nullptr&&comp->isVisible()&&comp->refreshIntervalMs()>0);
+        expect(!lim->isVisible()&&!panel->isVisible());
+        if(comp==nullptr)return;
+        const std::array<const char*,8> compIds{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorMakeup,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorStereoLink};
+        const std::array<float,8> compValues{-24,4,0,0,1,100,100,100};
+        for(std::size_t i=0;i<compIds.size();++i)
+        {
+            auto* slider=dynamic_cast<juce::Slider*>(comp->findChildWithID(compIds[i]));
+            expect(slider!=nullptr);
+            if(slider){slider->setValue(compValues[i],juce::sendNotificationSync);expectWithinAbsoluteError(proc.apvts.getRawParameterValue(compIds[i])->load(),compValues[i],.001f);}
+        }
+        auto* det=dynamic_cast<juce::ComboBox*>(comp->findChildWithID(pid::compressorDetector));
+        auto* cb=dynamic_cast<juce::ToggleButton*>(comp->findChildWithID(pid::compressorBypass));
+        expect(det!=nullptr&&cb!=nullptr);
+        if(det){det->setSelectedId(2,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::compressorDetector)->load(),1.f);det->setSelectedId(1,juce::sendNotificationSync);}
+        if(cb){cb->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::compressorBypass)->load(),0.f);}
+        juce::AudioBuffer<float> compAudio(2,8192);
+        for(int pass=0;pass<2;++pass)
+        {
+            for(int ch=0;ch<2;++ch)for(int j=0;j<compAudio.getNumSamples();++j)compAudio.setSample(ch,j,.5f);
+            proc.processBlock(compAudio,midi);e->refreshMetersNow();
+        }
+        expect(comp->hasLiveReduction());
+        synthcat::dynamics::CompressorTelemetry::Snapshot actualGr;
+        expect(proc.readCompressorTelemetry(actualGr));
+        expectEquals(comp->displayedReduction().leftDb,actualGr.leftDb);
+        expect(actualGr.leftDb>0.f);
+        for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)})
+        {
+            e->setSize(size.x,size.y);
+            for(auto* key:compIds)
+            {
+                auto* ctrl=comp->findChildWithID(key);
+                expect(ctrl!=nullptr&&ctrl->isVisible()&&!ctrl->getBounds().isEmpty()&&comp->getLocalBounds().contains(ctrl->getBounds()),juce::String(key));
+            }
+            auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+            if(dir!=nullptr)
+            {
+                const juce::File out{juce::String(dir)};out.createDirectory();
+                auto file=out.getChildFile("editor_compressor_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();
+                if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
+            }
+        }
+        e->setLimiterVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0&&lim->isVisible());
+        e->setCompressorVisible(true);expect(comp->isVisible()&&!lim->isVisible());
+        e->setAnalysisVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0);
+        e->setAnalysisVisible(false);
+
     }
 };
 

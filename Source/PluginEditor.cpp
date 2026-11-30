@@ -17,6 +17,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       analysisPanel (p),
       saturationPanel (p.apvts, p.getActiveSaturationFactor()),
       limiterPanel (p),
+      compressorPanel (p),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -41,6 +42,10 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     addAndMakeVisible (limiterViewButton);
     limiterViewButton.setTooltip ("Show limiter controls or return to the previous analysis view.");
     limiterViewButton.onClick = [this] { setLimiterVisible (!limiterVisible); };
+    addChildComponent (compressorPanel);
+    addAndMakeVisible (compressorViewButton);
+    compressorViewButton.setTooltip ("Show compressor controls or return to analysis.");
+    compressorViewButton.onClick = [this] { setCompressorVisible (!compressorVisible); };
     addChildComponent (saturationPanel);
     addAndMakeVisible (saturationViewButton);
     saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
@@ -84,12 +89,13 @@ void SynthCatEditor::setAnalysisVisible (bool visible)
     processor.setAnalysisVisible (visible);
     setSaturationVisible (false);
     setLimiterVisible (false);
+    setCompressorVisible (false);
 }
 
 void SynthCatEditor::applyAnalysisVisible (bool visible)
 {
-    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible);
-    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible);
+    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible);
+    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible);
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
     if (analysisPanel.isVisible()) analysisPanel.refreshNow();
 }
@@ -100,6 +106,7 @@ void SynthCatEditor::setSaturationVisible (bool visible)
     if (visible)
     {
         limiterVisible = false; limiterPanel.setVisible (false); limiterViewButton.setButtonText ("LIMITER");
+        compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
     }
     saturationPanel.setVisible (visible);
     saturationViewButton.setButtonText (visible ? "RETURN" : "SATURATION");
@@ -113,6 +120,7 @@ void SynthCatEditor::setLimiterVisible (bool visible)
     if (visible)
     {
         saturationVisible = false; saturationPanel.setVisible (false); saturationViewButton.setButtonText ("SATURATION");
+        compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
     }
     limiterPanel.setVisible (visible);
     limiterViewButton.setButtonText (visible ? "RETURN" : "LIMITER");
@@ -120,9 +128,23 @@ void SynthCatEditor::setLimiterVisible (bool visible)
     if (visible) limiterPanel.refreshNow();
 }
 
+void SynthCatEditor::setCompressorVisible (bool visible)
+{
+    compressorVisible = visible;
+    if (visible)
+    {
+        limiterVisible=false; limiterPanel.setVisible(false); limiterViewButton.setButtonText("LIMITER");
+        saturationVisible=false; saturationPanel.setVisible(false); saturationViewButton.setButtonText("SATURATION");
+    }
+    compressorPanel.setVisible(visible);
+    compressorViewButton.setButtonText(visible?"RETURN":"COMPRESSOR");
+    applyAnalysisVisible(processor.getAnalysisVisible());
+    if(visible) compressorPanel.refreshNow();
+}
+
 void SynthCatEditor::timerCallback()
 {
-    if (!saturationVisible && !limiterVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
+    if (!saturationVisible && !limiterVisible && !compressorVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
@@ -141,7 +163,7 @@ SynthCatEditor::Layout SynthCatEditor::computeLayout() const
     Layout l;
     auto area = getLocalBounds();
     l.header = area.removeFromTop (juce::roundToInt (getHeight() * 0.11f));
-    l.footer = area.removeFromBottom (24);
+    l.footer = area.removeFromBottom (48);
     area = area.reduced (14, 10);
     l.left  = area.removeFromLeft (juce::jlimit (250, 340, area.getWidth() / 3));
     area.removeFromLeft (12);
@@ -192,11 +214,14 @@ void SynthCatEditor::resized()
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
     auto footer = l.footer.reduced (20, 0);
-    limiterViewButton.setBounds (footer.removeFromRight (100).reduced (0, 2));
-    footer.removeFromRight (8);
-    saturationViewButton.setBounds (footer.removeFromRight (110).reduced (0, 2));
-    footer.removeFromRight (8);
-    analysisViewButton.setBounds (footer.removeFromRight (120).reduced (0, 2));
+    auto nav = footer.removeFromTop(24);
+    limiterViewButton.setBounds (nav.removeFromRight (100).reduced (0, 2));
+    nav.removeFromRight (8);
+    compressorViewButton.setBounds (nav.removeFromRight (112).reduced (0, 2));
+    nav.removeFromRight (8);
+    saturationViewButton.setBounds (nav.removeFromRight (110).reduced (0, 2));
+    nav.removeFromRight (8);
+    analysisViewButton.setBounds (nav.removeFromRight (120).reduced (0, 2));
     footer.removeFromRight (8);
     monitorSelector.setBounds (footer.removeFromRight (122).reduced (0, 1));
     footer.removeFromRight (8);
@@ -216,4 +241,5 @@ void SynthCatEditor::resized()
     analysisPanel.setBounds (l.right);
     saturationPanel.setBounds (l.right);
     limiterPanel.setBounds (l.right);
+    compressorPanel.setBounds (l.right);
 }
