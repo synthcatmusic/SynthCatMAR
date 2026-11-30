@@ -329,6 +329,16 @@ public:
                 pid::limiterOutputTrim,pid::limiterBypass,pid::globalBypass};
             std::array<float,6> before{};
             for(std::size_t i=0;i<before.size();++i)before[i]=proc.apvts.getRawParameterValue(preservedIds[i])->load();
+            // Deterministically simulate the interval between a popup choice
+            // changing the selected ID and its asynchronous onChange delivery.
+            const float originalCeiling=proc.apvts.getRawParameterValue(pid::limiterCeiling)->load();
+            presetMenu->setSelectedId(4,juce::dontSendNotification);
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getSelectedId(),4,"timer must not erase a pending menu selection");
+            expectEquals(proc.apvts.getRawParameterValue(pid::limiterCeiling)->load(),originalCeiling,
+                         "refresh must not apply a preset");
+            if(presetMenu->onChange)presetMenu->onChange();
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterCeiling)->load(),-.3f,.001f);
             for(int id=1;id<=8;++id)
             {
                 presetMenu->setSelectedId(id,juce::sendNotificationSync);

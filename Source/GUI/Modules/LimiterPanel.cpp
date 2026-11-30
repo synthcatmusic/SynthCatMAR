@@ -53,6 +53,7 @@ namespace synthcat::gui
         addAndMakeVisible(presetLabel);addAndMakeVisible(presetSelector);
         setup(status,"NO AUDIO");status.setComponentID("limiter_status");
         setup(note,"Gray: driven input   Cyan: master   Pink: ceiling   Amber: GR   Red: guard   Shade: bypass/mix");
+        note.setInterceptsMouseClicks(true,false);
         note.setTooltip("Input is the aligned driven wet candidate, even in bypass. Master peaks are measured before monitor audition. Ceiling and gain reduction are shown only for fully wet intervals. Orange is total gain reduction and red is the independently measured guard reduction (bin extrema, not additive).");
         setup(historyStatus,"HISTORY / WAITING");historyStatus.setComponentID("limiter_history_status");
         timeScale.setComponentID("limiter_history_scale");
@@ -66,6 +67,7 @@ namespace synthcat::gui
         addAndMakeVisible(historyStatus);addAndMakeVisible(timeScale);addAndMakeVisible(freeze);
         setup(grLabel,"GAIN REDUCTION  --");grLabel.setComponentID("limiter_gr");
         setup(peakLabel,"MASTER PEAK  --");peakLabel.setComponentID("limiter_master_peak");
+        peakLabel.setInterceptsMouseClicks(true,false);
         bypass.setComponentID(pid::limiterBypass);
         bypass.setTooltip("Local bypass removes drive, limiting and peak guard; Output Trim remains active.");
         for(auto* child:{static_cast<juce::Component*>(&title),static_cast<juce::Component*>(&status),
@@ -92,13 +94,13 @@ namespace synthcat::gui
     void LimiterPanel::applyPreset(int id)
     {
         const auto* preset=synthcat::dsp::limiterPresetForId(id);
-        if(preset==nullptr){refreshPreset();return;}
+        if(preset==nullptr){refreshPreset(true);return;}
         std::array<juce::RangedAudioParameter*,4> params{};
         // Check the whole parameter set before writing any value.
         for(std::size_t i=0;i<params.size();++i)
         {
             params[i]=processor.apvts.getParameter(presetIds[i]);
-            if(params[i]==nullptr){refreshPreset();return;}
+            if(params[i]==nullptr){refreshPreset(true);return;}
         }
         for(std::size_t i=0;i<params.size();++i)
         {
@@ -111,20 +113,29 @@ namespace synthcat::gui
         }
         // Only explicit user selection writes parameters. Timer refresh is
         // read-only, so host automation and state restoration are not overwritten.
-        refreshPreset();
+        refreshPreset(true);
     }
 
-    void LimiterPanel::refreshPreset()
+    void LimiterPanel::refreshPreset(bool force)
     {
+        // ComboBox delivers popup selection asynchronously. A timer tick may
+        // arrive after its selected ID changes but before onChange is called.
+        // Leave that pending user selection alone; only applyPreset writes.
+        if(!force && presetSelector.getSelectedId()!=lastReflectedPreset)return;
         std::array<float,4> values{};
         for(std::size_t i=0;i<values.size();++i)
         {
             const auto* p=processor.apvts.getRawParameterValue(presetIds[i]);
-            if(p==nullptr){presetSelector.setSelectedId(customPresetId,juce::dontSendNotification);return;}
+            if(p==nullptr)
+            {
+                lastReflectedPreset=customPresetId;
+                presetSelector.setSelectedId(customPresetId,juce::dontSendNotification);return;
+            }
             values[i]=p->load(std::memory_order_relaxed);
         }
         const int matched=synthcat::dsp::matchLimiterPreset(values);
         const int selected=matched==0?customPresetId:matched;
+        lastReflectedPreset=selected;
         if(presetSelector.getSelectedId()!=selected)
             presetSelector.setSelectedId(selected,juce::dontSendNotification);
         const auto* preset=synthcat::dsp::limiterPresetForId(matched);

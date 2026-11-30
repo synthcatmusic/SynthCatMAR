@@ -32,7 +32,8 @@ namespace synthcat::gui
         juce::ComboBox timeScale,presetSelector;
         juce::Label presetLabel;
         void applyPreset(int);
-        void refreshPreset();
+        void refreshPreset(bool force=false);
+        int lastReflectedPreset=0;
         juce::ToggleButton freeze{"FREEZE"};
         juce::ToggleButton bypass{"BYPASS"};
         std::array<juce::Slider,count> knobs;
