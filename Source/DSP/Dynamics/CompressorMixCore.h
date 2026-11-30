@@ -15,8 +15,10 @@ public:
     void prepare(double fs, CompressorSettings settings, double rmsMs,
                  CompressorMixSettings initial = {}) noexcept {
         fs = bounded(fs, 8000.0, 384000.0, 48000.0);
+        sampleRate = fs;
         rampSamples = static_cast<unsigned>(std::round(fs*0.020));
         stereo.configure(fs, settings, rmsMs);
+        setDynamicsTargets(settings);
         setTargets(initial);
         reset();
     }
@@ -26,13 +28,23 @@ public:
         link.set(bounded(s.link, 0.0, 1.0, 1.0), rampSamples);
         mode.set(s.mode == DetectorMode::RMS ? 1.0 : 0.0, rampSamples);
     }
+    // Called on the processing owner, at a control boundary; no host-thread writes.
+    void setDynamicsTargets(CompressorSettings s) noexcept {
+        const auto c = CompressorCore::prepareCurve(sampleRate,s);
+        threshold.set(c.threshold,rampSamples); slope.set(c.slope,rampSamples);
+        knee.set(c.knee,rampSamples); attack.set(c.attack,rampSamples);
+        release.set(c.release,rampSamples);
+    }
     void reset() noexcept {
         stereo.reset(); makeup.snap(); mix.snap(); link.snap(); mode.snap();
+        threshold.snap(); slope.snap(); knee.snap(); attack.snap(); release.snap();
+        updateCurve();
     }
     CompressorFrame process(float l, float r) noexcept {
         l = finite(l); r = finite(r);
         const double m = mix.next(), gain = std::pow(10.0, makeup.next()/20.0);
         const double k = link.next(), d = mode.next();
+        if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining) updateCurve();
         const auto g = stereo.processBlend(l,r,d,k);
         return {render(l,g.left,gain,m), render(r,g.right,gain,m)};
     }
@@ -51,6 +63,9 @@ private:
             return value;
         }
     };
+    void updateCurve() noexcept {
+        stereo.setCurve({threshold.next(),slope.next(),knee.next(),attack.next(),release.next()});
+    }
     static double bounded(double x, double lo, double hi, double fallback) noexcept {
         return std::isfinite(x) ? std::clamp(x,lo,hi) : fallback;
     }
@@ -62,7 +77,9 @@ private:
         return static_cast<float>(std::clamp(y,-limit,limit));
     }
     StereoCompressorCore stereo;
+    double sampleRate = 48000.0;
     unsigned rampSamples = 960;
     Ramp makeup, mix{1.0,1.0}, link{1.0,1.0}, mode;
+    Ramp threshold, slope, knee, attack, release;
 };
 } // namespace synthcat::dynamics

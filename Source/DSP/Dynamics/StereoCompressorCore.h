@@ -14,7 +14,10 @@ public:
         fs = std::isfinite(fs) ? std::clamp(fs, 8000.0, 384000.0) : 48000.0;
         rmsMs = std::isfinite(rmsMs) ? std::clamp(rmsMs, 1.0, 500.0) : 30.0;
         rmsAlpha = -std::expm1(-1000.0 / (fs * rmsMs));
-        for (auto& lane : lanes) lane.configure(fs, settings);
+        setCurve(CompressorCore::prepareCurve(fs, settings));
+    }
+    void setCurve(CompressorCore::Curve c) noexcept {
+        for (auto& lane : lanes) lane.setCurve(c);
     }
     void reset() noexcept {
         power = {};
@@ -45,9 +48,10 @@ private:
         return std::sqrt(power[i]);
     }
     void tick(int i, double l, double r) noexcept {
-        lanes[i].processDetector(l);
-        lanes[i+1].processDetector(r);
-        lanes[i+2].processDetector(std::max(l,r));
+        const double ld = CompressorCore::detectorDb(l), rd = CompressorCore::detectorDb(r);
+        lanes[i].advanceLevelDb(ld);
+        lanes[i+1].advanceLevelDb(rd);
+        lanes[i+2].advanceLevelDb(std::max(ld,rd));
     }
     double linkedDb(int i, int offset, double link) const noexcept {
         const double common = lanes[offset+2].gainDb();

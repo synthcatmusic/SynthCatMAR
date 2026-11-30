@@ -69,6 +69,8 @@ jobs:
           /tmp/stereo-compressor
           g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix
           /tmp/compressor-mix
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto
+          /tmp/compressor-auto
       - name: Address and undefined behavior sanitizers
         run: |
           g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
@@ -77,6 +79,8 @@ jobs:
           /tmp/stereo-compressor-san
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix-san
           /tmp/compressor-mix-san
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto-san
+          /tmp/compressor-auto-san
           CXXFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
         env:
           UBSAN_OPTIONS: halt_on_error=1
