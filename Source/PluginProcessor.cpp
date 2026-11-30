@@ -38,10 +38,18 @@ SynthCatProcessor::SynthCatProcessor()
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
     // The aligned dry path preserves timing while the limiter is bypassed.
-    chain.addModule ({ "limiter", "Limiter", Anchor::Last, true },
-                     std::make_unique<synthcat::dsp::LimiterModule>());
+    auto limiter = std::make_unique<synthcat::dsp::LimiterModule> (
+        apvts.getRawParameterValue (pid::limiterDrive),
+        apvts.getRawParameterValue (pid::limiterOutputTrim));
+    limiterModule = limiter.get();
+    chain.addModule ({ "limiter", "Limiter", Anchor::Last, true }, std::move(limiter));
     chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
+}
+
+bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out) const noexcept
+{
+    return limiterModule != nullptr && limiterModule->readHistory(out);
 }
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const

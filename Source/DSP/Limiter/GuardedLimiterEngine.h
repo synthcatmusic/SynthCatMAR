@@ -54,7 +54,7 @@ namespace synthcat::dsp
         {return prepared?limiter.latencySamples()+guard.latencySamples():0;}
         double reconstructionTarget()const noexcept{return prepared?guard.target():0.;}
 
-        Frame process(float left,float right=0.f) noexcept
+        Frame process(float left,float right=0.f,double trim=1.) noexcept
         {
             if(!prepared)return {};
             const auto limited=limiter.process(left,right);
@@ -63,7 +63,11 @@ namespace synthcat::dsp
             if(!limited.valid)return {};
             gainDelay[pos]=limited.gain;
             if(++pos==guard.latencySamples()+1)pos=0;
-            const auto corrected=guard.process(limited.audio[0],limited.audio[1]);
+            // Final output trim is deliberately before reconstruction. Its
+            // modulation is included in the guard's actual input waveform.
+            const double t=std::isfinite(trim)?std::clamp(trim,0.,1.):1.;
+            const auto corrected=guard.process(static_cast<float>(limited.audio[0]*t),
+                                               static_cast<float>(limited.audio[1]*t));
             if(!corrected.valid)return {};
             Frame out;
             out.valid=true;out.audio=corrected.audio;

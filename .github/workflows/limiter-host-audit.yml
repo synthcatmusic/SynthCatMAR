@@ -1,15 +1,5 @@
 name: Limiter host adapter audit
 on:
-  push:
-    branches: [feature/phase-6]
-    paths:
-      - 'Source/DSP/Limiter/LimiterModule.h'
-      - 'Source/Tests/LimiterModuleTests.cpp'
-      - 'Source/Tests/CMakeLists.txt'
-      - 'Source/PluginProcessor.cpp'
-      - 'Source/Parameters.h'
-      - 'Source/Tests/LimiterProcessorTests.cpp'
-      - '.github/workflows/limiter-host-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read

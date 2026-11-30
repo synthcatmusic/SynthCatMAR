@@ -122,6 +122,53 @@ static void compare(GuardedLimiterEngine& engine,LimiterEngine& bare,double rate
     check(f.valid&&f.audio==Sample{}&&f.totalGain==std::array<double,2>{1.,1.},"reset unity silence");
 }
 
+// Trim modulation is applied at the primary-output stage. Compare against
+// an explicitly modulated bare limiter followed by the offline guard.
+static void trimModulation(GuardedLimiterEngine& engine,LimiterEngine& bare)
+{
+    auto c=config(48000.,1);
+    const auto x=stimulus(N,1);
+    if(!engine.prepare(c)||!bare.prepare(c.limiter)){check(false,"trim prepare");return;}
+    const unsigned d=engine.latencySamples(),l=bare.latencySamples();
+    auto trim=[](unsigned i){return .0625+.9375*(.5+.5*std::sin(.019*i));};
+    std::vector<Sample> intermediate(N),output(N);
+    for(unsigned i=0;i<N+l;++i)
+    {
+        const auto v=i<N?x[i]:Sample{};
+        const auto f=bare.process(v[0],v[1]);
+        if(f.valid)
+            for(unsigned ch=0;ch<2;++ch)
+                intermediate[i-l][ch]=static_cast<float>(f.audio[ch]*trim(i));
+    }
+    OutputPeakGuardResearch::Result ref;
+    if(!OutputPeakGuardResearch::process(intermediate,2,c.guardBlock,
+                                        bare.sampleCeiling(),c.marginDb,ref))
+    {check(false,"trim offline reference");return;}
+    for(unsigned i=0;i<N+d;++i)
+    {
+        const auto v=i<N?x[i]:Sample{};
+        const auto f=engine.process(v[0],v[1],trim(i));
+        check(f.valid==(i>=d),"trim latency");
+        if(f.valid)
+        {
+            const unsigned k=i-d;
+            output[k]=f.audio;
+            check(std::abs(f.guardGain-ref.gain[k])<2e-12,"trim guard gain");
+            for(unsigned ch=0;ch<2;++ch)
+                check(std::abs(static_cast<double>(f.audio[ch])-ref.audio[k][ch])<2e-7,"trim audio reference");
+        }
+    }
+    LimiterPeakDetector verify;
+    for(unsigned ch=0;ch<2;++ch)
+    {
+        verify.prepare();
+        double peak=0.;
+        for(unsigned i=0;i<N+528;++i)
+            peak=std::max(peak,verify.process(i<N?output[i][ch]:0.f).truePeak);
+        check(peak<=engine.reconstructionTarget(),"modulated trim FIR target");
+    }
+}
+
 static int benchmark(GuardedLimiterEngine& e)
 {
     using Clock=std::chrono::steady_clock;
@@ -159,6 +206,7 @@ int main(int argc,char** argv)
     check(!e->process(1.,1.).valid,"unprepared invalid");
     for(double r:rates)for(unsigned m=0;m<4;++m)compare(*e,*bare,r,m,dump);
     if(dump)return failures?1:0;
+    trimModulation(*e,*bare);
     auto c=config(48000.,1);
     check(e->prepare(c),"valid config");
     const auto d=e->latencySamples();

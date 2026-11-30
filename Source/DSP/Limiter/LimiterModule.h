@@ -2,14 +2,18 @@
 
 #include "../Chain/ProcessingModule.h"
 #include "GuardedLimiterEngine.h"
+#include "LimiterHistory.h"
+#include <atomic>
+#include <juce_audio_basics/juce_audio_basics.h>
 #include <cmath>
+#include <limits>
 
 namespace synthcat::dsp
 {
     // Phase 6.5b candidate: final module in SynthCatProcessor.
     // The chain owns the latency-aligned warm bypass.
-    // Fixed settings until prepare; no parameter polling or reconfiguration
-    // on the audio thread. Large object: construct on the heap.
+    // Fixed limiter timing; drive and trim read per block and smoothed.
+    // No coefficient reconfiguration on the audio thread. Large object: construct on the heap.
     class LimiterModule final : public ProcessingModule
     {
     public:
@@ -17,9 +21,16 @@ namespace synthcat::dsp
         static constexpr double lookaheadMs=5.,ceilingDb=-1.,releaseMs=150.,marginDb=.2;
         static constexpr double stereoLink=1.;
 
+        explicit LimiterModule(const std::atomic<float>* drive=nullptr,
+                               const std::atomic<float>* trim=nullptr) noexcept
+            : driveDb(drive),trimDb(trim) {}
+        bool readHistory(LimiterHistory::Snapshot& snapshot) const noexcept
+        {return history.read(snapshot);}
+
         void prepare(double sampleRate,int,int numChannels) override
         {
             ready=false;
+            history.prepare(sampleRate);
             if(!std::isfinite(sampleRate)||sampleRate<44100.||sampleRate>192000.
                ||numChannels<1||numChannels>2)return;
             GuardedLimiterEngine::Config c;
@@ -33,8 +44,18 @@ namespace synthcat::dsp
             c.marginDb=marginDb;
             ready=engine.prepare(c);
             preparedChannels=numChannels;
+            driveGain.reset(sampleRate,.02);
+            trimGain.reset(sampleRate,.02);
+            reset();
         }
-        void reset() noexcept override {if(ready)engine.reset();}
+        void reset() noexcept override
+        {
+            history.reset();
+            if(!ready)return;
+            engine.reset();inputDelay.fill(0.f);pos=0;
+            driveGain.setCurrentAndTargetValue(target(driveDb,0.f,24.f));
+            trimGain.setCurrentAndTargetValue(target(trimDb,-24.f,0.f));
+        }
         bool isReady() const noexcept {return ready;}
         int getLatencySamples() const noexcept override
         {return ready?static_cast<int>(engine.latencySamples()):0;}
@@ -46,15 +67,43 @@ namespace synthcat::dsp
             // Unsupported prepare is explicit to the future host adapter:
             // passthrough with zero delay, protection unavailable.
             if(!ready||numChannels!=preparedChannels||numSamples<=0)return;
+            driveGain.setTargetValue(target(driveDb,0.f,24.f));
+            trimGain.setTargetValue(target(trimDb,-24.f,0.f));
             for(int i=0;i<numSamples;++i)
             {
-                const auto f=engine.process(channels[0][i],numChannels==2?channels[1][i]:0.f);
+                const auto g=driveGain.getNextValue();
+                const float l=driven(channels[0][i],g);
+                const float r=numChannels==2?driven(channels[1][i],g):0.f;
+                inputDelay[pos]=std::max(std::abs(l),std::abs(r));
+                if(++pos==engine.latencySamples()+1)pos=0;
+                const auto f=engine.process(l,r,trimGain.getNextValue());
                 channels[0][i]=f.audio[0];
                 if(numChannels==2)channels[1][i]=f.audio[1];
+                if(f.valid)
+                    history.push(inputDelay[pos],std::max(std::abs(f.audio[0]),std::abs(f.audio[1])),
+                                 std::min(f.limiterGain[0],f.limiterGain[1]),f.guardGain,
+                                 std::min(f.totalGain[0],f.totalGain[1]));
             }
         }
     private:
+        static float target(const std::atomic<float>* p,float lo,float hi) noexcept
+        {
+            const float v=p?p->load(std::memory_order_relaxed):0.f;
+            return juce::Decibels::decibelsToGain(std::isfinite(v)?std::clamp(v,lo,hi):0.f);
+        }
+        static float driven(float x,float gain) noexcept
+        {
+            if(!std::isfinite(x))return 0.f;
+            constexpr auto m=static_cast<double>(std::numeric_limits<float>::max());
+            return static_cast<float>(std::clamp(static_cast<double>(x)*gain,-m,m));
+        }
+        const std::atomic<float>* driveDb;
+        const std::atomic<float>* trimDb;
+        juce::SmoothedValue<float,juce::ValueSmoothingTypes::Multiplicative> driveGain,trimGain;
         GuardedLimiterEngine engine;
+        LimiterHistory history;
+        std::array<float,GuardedLimiterEngine::maxLatency+1> inputDelay{};
+        unsigned pos=0;
         int preparedChannels=0;
         bool ready=false;
     };

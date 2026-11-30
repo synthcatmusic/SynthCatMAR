@@ -1,25 +1,5 @@
 name: True Peak detector audit
 on:
-  push:
-    branches: [feature/phase-6]
-    paths:
-      - 'Source/DSP/TruePeakMeter/LimiterPeakDetector.h'
-      - 'Source/Tests/LimiterPeakDetectorStandalone.cpp'
-      - 'tools/reference/limiter_peak_audit.py'
-      - 'Source/DSP/Limiter/**'
-      - 'Source/Tests/LookaheadGainStandalone.cpp'
-      - 'Source/Tests/LimiterGainEnvelopeStandalone.cpp'
-      - 'Source/Tests/LimiterEngineStandalone.cpp'
-      - 'Source/Tests/OutputPeakGuardResearchStandalone.cpp'
-      - 'Source/Tests/StreamingOutputPeakGuardStandalone.cpp'
-      - 'Source/Tests/StreamingGuardOptimizationStandalone.cpp'
-      - 'Source/Tests/GuardedLimiterEngineStandalone.cpp'
-      - 'tools/reference/guarded_limiter_audit.py'
-      - 'tools/reference/output_peak_guard_audit.py'
-      - 'tools/reference/limiter_engine_audit.py'
-      - 'tools/reference/limiter_gain_envelope_audit.py'
-      - 'tools/reference/lookahead_gain_audit.py'
-      - '.github/workflows/true-peak-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -110,3 +90,11 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-san
           ./guarded-limiter-san
+      - name: Limiter history bounded concurrent publication
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror -pthread Source/Tests/LimiterHistoryStandalone.cpp -o history-test
+          ./history-test
+      - name: Limiter history ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterHistoryStandalone.cpp -o history-san
+          ./history-san

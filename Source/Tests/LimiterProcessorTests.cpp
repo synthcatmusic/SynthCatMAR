@@ -64,18 +64,54 @@ public:
             expectEquals(p.getLatencySamples(),d);
             p.releaseResources();
         }
+        begin("Live limiter drive, trim, aligned wet history");
+        {
+            SynthCatProcessor p;
+            set(p,id::limiterBypass,0.f);
+            p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
+            juce::AudioBuffer<float> audio(2,8192);
+            auto history=std::make_unique<synthcat::dsp::LimiterHistory::Snapshot>();
+            auto render=[&]{
+                for(int ch=0;ch<2;++ch)
+                    for(int i=0;i<audio.getNumSamples();++i)
+                        audio.setSample(ch,i,.25f*static_cast<float>(std::sin(.19*i)));
+                p.processBlock(audio,midi);
+            };
+            render();
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count>0)
+                expectEquals(history->bins[history->count-1].totalGain,1.f);
+            set(p,id::limiterDrive,18.f);render();
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count>0)
+            {
+                const auto b=history->bins[history->count-1];
+                expect(b.inputPeak>1.5f&&b.outputPeak<=std::pow(10.,-1.2/20.)&&b.totalGain<.7f);
+            }
+            set(p,id::limiterOutputTrim,-12.f);render();
+            expect(p.readLimiterHistory(*history)&&history->count>0);
+            if(history->count>0)
+                expect(history->bins[history->count-1].outputPeak<.25f);
+            expectEquals(p.getLatencySamples(),d);
+            p.releaseResources();
+        }
         begin("State round trip and old state defaults");
         {
             SynthCatProcessor a,b;
             set(a,id::limiterBypass,0.f);
+            set(a,id::limiterDrive,12.f);set(a,id::limiterOutputTrim,-6.f);
             juce::MemoryBlock state;a.getStateInformation(state);
             b.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
             expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),0.f);
+            expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterDrive)->load(),12.f,.001f);
+            expectWithinAbsoluteError(b.apvts.getRawParameterValue(id::limiterOutputTrim)->load(),-6.f,.001f);
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             old.createNewChildElement("CHAIN")->setAttribute("order","input_gain,saturation,output_gain");
             juce::MemoryBlock legacy;juce::AudioProcessor::copyXmlToBinary(old,legacy);
             b.setStateInformation(legacy.getData(),static_cast<int>(legacy.getSize()));
             expectEquals(b.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
+            expectEquals(b.apvts.getRawParameterValue(id::limiterDrive)->load(),0.f);
+            expectEquals(b.apvts.getRawParameterValue(id::limiterOutputTrim)->load(),0.f);
             expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
         }
         begin("Active limiter processBlock allocation tracking");

@@ -89,6 +89,8 @@ private:
             { pid::saturationOutput, false, -24, 12, 0, 3 },
             { pid::saturationAutoGain, true, 0, 1, 0, 3 },
             { pid::limiterBypass, true, 0, 1, 1, 4 },
+            { pid::limiterDrive, false, 0, 24, 0, 4 },
+            { pid::limiterOutputTrim, false, -24, 0, 0, 4 },
         };
 
         for (auto& e : frozen)

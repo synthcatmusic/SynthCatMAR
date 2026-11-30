@@ -10,7 +10,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     : juce::AudioProcessorEditor (&p),
       processor (p),
       inputKnob  (p.apvts, pid::inputGain,  "INPUT GAIN",  "Gain applied before the processing chain (-24 to +24 dB). Double-click to reset."),
-      outputKnob (p.apvts, pid::outputGain, "OUTPUT GAIN", "Gain applied after the processing chain (-24 to +24 dB). Double-click to reset."),
+      outputKnob (p.apvts, pid::outputGain, "PRE-LIM GAIN", "Legacy output_gain: gain before the limiter (-24 to +24 dB). Double-click to reset."),
       inputMeter  (p.inputPeak,  "IN"),
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),

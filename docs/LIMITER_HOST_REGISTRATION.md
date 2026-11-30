@@ -7,3 +7,6 @@ Fixed during prepare: 5 ms lookahead rounded to samples, B256, -1 dB ceiling, 15
 
 ## Validation
 Update previous exact delay tests (not tolerances), extend fixtures to reach first valid output, calculate the first POST FFT frame from changed startup window, preserve state order assertions and reorder startup semantics. New tests: active registered limiter after positive output gain, default and global bypass, old/new state, PDC, allocation. Focused Windows Release test workflow extended to build and upload VST3 candidate after tests. CI pending. Debug CRT/full allocation coverage, host smoke, combined CPU and remaining edge behavior are still required. Only bypass is exposed through APVTS/host parameter list, no limiter UI or other controls yet. No presets or main changes.
+
+## Registration audit #2 verified
+[Windows Release](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46462928394): 127 tests / 21,963 checks / zero failures / one expected external EBU omission. VST3 candidate artifact 15400700977 uploaded. DSP #11 passed. Owner confirmed plugin loaded in FL Studio, initially little audible change; input/output gains approximately cancel. New drive/trim and telemetry candidate in LIMITER_CONTROLS_HISTORY.md.

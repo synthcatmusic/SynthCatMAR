@@ -28,6 +28,8 @@ namespace synthcat::params
         inline constexpr const char* saturationAutoGain = "saturation_auto_gain";
         // Phase 6: stable bypass ID; remaining controls follow in a separate increment.
         inline constexpr const char* limiterBypass = "limiter_bypass";
+        inline constexpr const char* limiterDrive = "limiter_drive";
+        inline constexpr const char* limiterOutputTrim = "limiter_output_trim";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -93,6 +95,13 @@ namespace synthcat::params
 
         layout.add (std::make_unique<AudioParameterBool> (
             ParameterID { id::limiterBypass, kParameterVersionPhase6 }, "Limiter Bypass", true));
+
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterDrive, kParameterVersionPhase6 }, "Limiter Drive",
+            NormalisableRange<float> (0.f, 24.f, .1f), 0.f, dbAttributes));
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterOutputTrim, kParameterVersionPhase6 }, "Limiter Output Trim",
+            NormalisableRange<float> (-24.f, 0.f, .1f), 0.f, dbAttributes));
 
         return layout;
     }

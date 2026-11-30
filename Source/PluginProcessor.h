@@ -7,6 +7,9 @@
 #include "DSP/Analysis/MonitorMatrix.h"
 #include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
+#include "DSP/Limiter/LimiterHistory.h"
+
+namespace synthcat::dsp { class LimiterModule; }
 #include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
 #include "State/AnalysisPreferences.h"
@@ -78,6 +81,9 @@ public:
     synthcat::state::AnalysisSettings getAnalysisSettings() const noexcept;
     void setAnalysisSettings (synthcat::state::AnalysisSettings settings) noexcept;
 
+    // Wet limiter telemetry only; does not describe bypassed master audio.
+    bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&) const noexcept;
+
     // Temporary audition, deliberately not a parameter or part of saved state.
     using MonitorMode = synthcat::dsp::MonitorMode;
     void setMonitorMode (MonitorMode mode) noexcept
@@ -103,6 +109,7 @@ private:
     std::atomic<unsigned> activeSaturationFactor { 0 };
     static_assert (std::atomic<unsigned>::is_always_lock_free, "Factor mailbox must be lock-free");
     synthcat::dsp::ModuleChain chain;
+    synthcat::dsp::LimiterModule* limiterModule = nullptr; // owned by chain
     synthcat::dsp::MeteringEngine metering;
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
     // Ownership is established once in construction and never changes during processing.
