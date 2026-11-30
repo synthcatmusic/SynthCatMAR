@@ -54,3 +54,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.2a scalar gain scheduler audit passed. Phase 6.3a adds release and stereo-link policy independently; no new latency. Configuration fixed at prepare; runtime automation and telemetry publication, aligned engine, reconstruction verification and CPU/host profiling remain open. See LIMITER_GAIN_ENVELOPE.md.
 
 - Phase 6.3a release/link audit passed. Phase 6.2b composite input-peak engine implemented independently, with sample ceiling only; diagnostic remeasurement of actual output pending. Fixed host latency and output-constrained policy remain open. No presets or host parameters added. See LIMITER_ENGINE.md.
+
+- Composite limiter audit #4 confirms scalar correctness but output peak excess up to +0.813 dB FIR. Offline guard candidate bounds finite FIR grid by absolute contribution budgets; substantial attenuation and additional latency/cost possible, full-record allocation explicitly not realtime. Ideal near-Nyquist error and FFT-grid excess remain open. See OUTPUT_PEAK_GUARD.md.

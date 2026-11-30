@@ -14,3 +14,6 @@ Standalone C++ tests cover 18 configurations (six standard sample rates, mono/st
 
 ## Next gate
 Review actual output overshoot and design an output-constrained policy with defensible bandwidth/estimator limits, account for gain modulation and downstream output gain/order, assess cost, then integrate stable parameters, bypass and fixed latency. Legacy True Peak meter unchanged, extreme-edge limitation remains. No presets in this increment.
+
+## Audit #4 verified
+[Run 46452002118](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46452002118) passed optimized and ASan/UBSan 1,263,125 checks each, zero failures. 18 configurations / 115,784 frames, max gain error 2.55351295663786e-14, float audio exact against reference. Maximum FIR output excess +0.8125961331449401 dB, periodic FFT32x +0.782310293988935 dB. These are diagnostics, not ceiling passes. Phase 6.4a research in OUTPUT_PEAK_GUARD.md.

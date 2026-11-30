@@ -10,6 +10,8 @@ on:
       - 'Source/Tests/LookaheadGainStandalone.cpp'
       - 'Source/Tests/LimiterGainEnvelopeStandalone.cpp'
       - 'Source/Tests/LimiterEngineStandalone.cpp'
+      - 'Source/Tests/OutputPeakGuardResearchStandalone.cpp'
+      - 'tools/reference/output_peak_guard_audit.py'
       - 'tools/reference/limiter_engine_audit.py'
       - 'tools/reference/limiter_gain_envelope_audit.py'
       - 'tools/reference/lookahead_gain_audit.py'
@@ -66,3 +68,12 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterEngineStandalone.cpp -o limiter-san
           ./limiter-san
+      - name: Offline output guard independent reference and quality diagnostics
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/OutputPeakGuardResearchStandalone.cpp -o guard-test
+          ./guard-test
+          python tools/reference/output_peak_guard_audit.py --probe ./guard-test
+      - name: Offline output guard ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/OutputPeakGuardResearchStandalone.cpp -o guard-san
+          ./guard-san
