@@ -6,6 +6,7 @@
 
 #include "EbuCases.h"
 #include "PluginEditor.h"
+#include "DSP/Limiter/LimiterPresets.h"
 #include "PluginProcessor.h"
 #include "SynthCatTest.h"
 
@@ -317,6 +318,42 @@ public:
             auto file=out.getChildFile("editor_limiter_live_1000x580.png");file.deleteFile();
             if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))
                 juce::PNGImageFormat().writeImageToStream(historyImage,*stream);
+        }
+        begin ("Factory limiter presets preserve gain staging and bypass, and reflect host changes");
+        auto* presetMenu=dynamic_cast<juce::ComboBox*>(lim->findChildWithID("limiter_preset"));
+        expect(presetMenu!=nullptr);
+        if(presetMenu!=nullptr)
+        {
+            const std::array<const char*,4> responseIds{pid::limiterCeiling,pid::limiterLookahead,pid::limiterRelease,pid::limiterStereoLink};
+            const std::array<const char*,6> preservedIds{pid::inputGain,pid::outputGain,pid::limiterDrive,
+                pid::limiterOutputTrim,pid::limiterBypass,pid::globalBypass};
+            std::array<float,6> before{};
+            for(std::size_t i=0;i<before.size();++i)before[i]=proc.apvts.getRawParameterValue(preservedIds[i])->load();
+            for(int id=1;id<=8;++id)
+            {
+                presetMenu->setSelectedId(id,juce::sendNotificationSync);
+                e->refreshMetersNow();
+                const auto* preset=synthcat::dsp::limiterPresetForId(id);
+                expectEquals(presetMenu->getSelectedId(),id);
+                for(std::size_t j=0;j<responseIds.size();++j)
+                    expectWithinAbsoluteError(proc.apvts.getRawParameterValue(responseIds[j])->load(),preset->values[j],.001f);
+                for(std::size_t j=0;j<before.size();++j)
+                    expectEquals(proc.apvts.getRawParameterValue(preservedIds[j])->load(),before[j]);
+            }
+            auto* release=proc.apvts.getParameter(pid::limiterRelease);
+            release->setValueNotifyingHost(release->convertTo0to1(777.f));
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getText(),juce::String("Custom"));
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterRelease)->load(),777.f,.001f);
+            // Saved state contains actual response values, never a competing preset ID.
+            presetMenu->setSelectedId(2,juce::sendNotificationSync);
+            juce::MemoryBlock presetState;
+            proc.getStateInformation(presetState);
+            presetMenu->setSelectedId(5,juce::sendNotificationSync);
+            proc.setStateInformation(presetState.getData(),static_cast<int>(presetState.getSize()));
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getSelectedId(),2);
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterRelease)->load(),50.f,.001f);
         }
         e->setSaturationVisible(true);
         expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&panel->isVisible());

@@ -60,3 +60,5 @@ Phase 6.5c local partial DSP gate passes tested subsets; simultaneous-control FI
 Phase 6.6a candidate: APVTS limiter panel and gain control relocation, real last-bin peak/GR readings, exclusive navigation. Development proceeds while consolidated host validation remains pending; 6.6b scrolling graph next.
 
 Phase 6.6b candidate implements scrolling limiter history, time zoom, freeze, aligned ceiling and GR and existing true-peak hold. Standalone display aggregation locally passed; JUCE rendering pending. Next 6.6c module presets.
+
+Phase 6.6c candidate adds eight limiter factory response presets with APVTS matching and host gestures. Standalone model passes local tests. Feature implementation complete for current Phase 6 scope; consolidated Linux/Windows, DAW, screenshots and release audit still pending. Global/user presets remain Phase 11.

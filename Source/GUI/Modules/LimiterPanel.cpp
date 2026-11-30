@@ -2,6 +2,7 @@
 #include "../../PluginProcessor.h"
 #include "../../DSP/Chain/ProcessingModule.h"
 #include "../../Parameters.h"
+#include "../../DSP/Limiter/LimiterPresets.h"
 #include "../Theme/Colours.h"
 #include <cmath>
 
@@ -11,6 +12,9 @@ namespace synthcat::gui
     namespace t=synthcat::theme;
     namespace
     {
+        constexpr int customPresetId=100;
+        constexpr std::array<const char*,4> presetIds{pid::limiterCeiling,pid::limiterLookahead,
+            pid::limiterRelease,pid::limiterStereoLink};
         constexpr std::array<const char*,6> ids{pid::outputGain,pid::limiterDrive,pid::limiterCeiling,
             pid::limiterLookahead,pid::limiterRelease,pid::limiterStereoLink};
         constexpr std::array<const char*,6> names{"PRE-LIM dB","DRIVE dB","CEILING dBTP",
@@ -39,6 +43,14 @@ namespace synthcat::gui
     {
         setComponentID("limiter_panel");
         setup(title,"TRUE PEAK LIMITER",true);
+        setup(presetLabel,"RESPONSE PRESET");
+        presetSelector.setComponentID("limiter_preset");
+        presetSelector.addItem("Custom",customPresetId);
+        presetSelector.setItemEnabled(customPresetId,false);
+        for(std::size_t i=0;i<synthcat::dsp::limiterPresets.size();++i)
+            presetSelector.addItem(synthcat::dsp::limiterPresets[i].name,static_cast<int>(i+1));
+        presetSelector.onChange=[this]{applyPreset(presetSelector.getSelectedId());};
+        addAndMakeVisible(presetLabel);addAndMakeVisible(presetSelector);
         setup(status,"NO AUDIO");status.setComponentID("limiter_status");
         setup(note,"Gray: driven input   Cyan: master   Pink: ceiling   Amber: GR   Red: guard   Shade: bypass/mix");
         note.setTooltip("Input is the aligned driven wet candidate, even in bypass. Master peaks are measured before monitor audition. Ceiling and gain reduction are shown only for fully wet intervals. Orange is total gain reduction and red is the independently measured guard reduction (bin extrema, not additive).");
@@ -74,6 +86,50 @@ namespace synthcat::gui
             if(const auto* param=p.apvts.getParameter(ids[i]))
                 k.setDoubleClickReturnValue(true,param->convertFrom0to1(param->getDefaultValue()));
         }
+        refreshPreset();
+    }
+
+    void LimiterPanel::applyPreset(int id)
+    {
+        const auto* preset=synthcat::dsp::limiterPresetForId(id);
+        if(preset==nullptr){refreshPreset();return;}
+        std::array<juce::RangedAudioParameter*,4> params{};
+        // Check the whole parameter set before writing any value.
+        for(std::size_t i=0;i<params.size();++i)
+        {
+            params[i]=processor.apvts.getParameter(presetIds[i]);
+            if(params[i]==nullptr){refreshPreset();return;}
+        }
+        for(std::size_t i=0;i<params.size();++i)
+        {
+            auto* p=params[i];
+            const float normalized=p->convertTo0to1(preset->values[i]);
+            if(std::abs(p->getValue()-normalized)<1.e-7f)continue;
+            p->beginChangeGesture();
+            p->setValueNotifyingHost(normalized);
+            p->endChangeGesture();
+        }
+        // Only explicit user selection writes parameters. Timer refresh is
+        // read-only, so host automation and state restoration are not overwritten.
+        refreshPreset();
+    }
+
+    void LimiterPanel::refreshPreset()
+    {
+        std::array<float,4> values{};
+        for(std::size_t i=0;i<values.size();++i)
+        {
+            const auto* p=processor.apvts.getRawParameterValue(presetIds[i]);
+            if(p==nullptr){presetSelector.setSelectedId(customPresetId,juce::dontSendNotification);return;}
+            values[i]=p->load(std::memory_order_relaxed);
+        }
+        const int matched=synthcat::dsp::matchLimiterPreset(values);
+        const int selected=matched==0?customPresetId:matched;
+        if(presetSelector.getSelectedId()!=selected)
+            presetSelector.setSelectedId(selected,juce::dontSendNotification);
+        const auto* preset=synthcat::dsp::limiterPresetForId(matched);
+        presetSelector.setTooltip(juce::String(preset?preset->description:"Custom response settings.")
+            +" Changes only ceiling, lookahead, release and stereo link; gain staging and bypass are preserved.");
     }
 
     void LimiterPanel::visibilityChanged()
@@ -92,6 +148,9 @@ namespace synthcat::gui
         bypass.setBounds(top.removeFromRight(92).reduced(2));
         status.setBounds(top.removeFromRight(juce::jmin(192,top.getWidth()/2)).reduced(3));
         title.setBounds(top);
+        auto presetRow=area.removeFromTop(26);
+        presetLabel.setBounds(presetRow.removeFromLeft(115));
+        presetSelector.setBounds(presetRow.removeFromLeft(juce::jmin(220,presetRow.getWidth())).reduced(2));
         // Keep all six parameters visible and give the history the remaining height.
         auto controls=area.removeFromTop(juce::jlimit(94,145,area.getHeight()/4));
         for(std::size_t i=0;i<count;++i)
@@ -134,6 +193,7 @@ namespace synthcat::gui
 
     void LimiterPanel::refreshNow()
     {
+        refreshPreset();
         using F=synthcat::dsp::ProcessingModule;
         static_assert(static_cast<unsigned>(F::Wet)==LimiterHistoryPlot::wetFlag,"History flag contract");
         const auto flags=processor.limiterOutputStatus();

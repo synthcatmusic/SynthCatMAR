@@ -82,3 +82,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.6a GUI candidate uncompiled. Meter uses sample peaks, not true peak; GR only for recent fully wet bins. First snapshot held until subsequent advance, stale cutoff 500 ms, timer nominal 60 Hz. No scrolling history or presets yet. Need offscreen and real DAW checks, plus consolidated 6.5c host validation.
 
 - Phase 6.6b: graph shows 5 ms sample-peak envelopes, not raw waveform or reconstructed TP timeline; window GR maxima wet-only, mixed columns shaded. True peak hold from existing master meter, not guarantee of ceiling. Freeze is graph-only and editor-local. Actual GUI render, timer cost, host tests and screenshot review remain pending. No new CI.
+
+- Phase 6.6c: preset values are listening-test candidates, not loudness compliance targets. Host notifications are sequential; automation may override individual values, and no atomic four-parameter transaction is promised. No DSP or state version changes. Full JUCE tests and DAW audition remain pending.

@@ -125,3 +125,5 @@ Follow-up local regression at da82f65: exact blob-verified GuardedLimiterEngineS
 Phase 6.6a candidate: offscreen limiter controls/attachments, resize screenshots and view lifecycle assertions added. No compile or host validation performed; run full manual audits when quota permits.
 
 Phase 6.6b: exact-history-header local display aggregation test GCC 14.2 C++17 -O3 -Wall -Wextra -Wpedantic -Werror and ASan/UBSan each 6806 checks / zero failures. New model blob 8536ac712be0abbb7ab99c8d0d778ef25d59e190 and test blob 4cc97f285c2452763d5caafa800db4a6ef3da886. New JUCE editor tests for actual audio history, frozen cursor, time scale, unfreeze, and graph colours/screenshot added but not executed. No new Actions run.
+
+Phase 6.6c standalone preset model: GCC 14.2 C++17 -O3 -Wall -Wextra -Wpedantic -Werror and ASan/UBSan each 223 checks, 0 failures. Blob hashes 580dbdab692324f6c4abfdd4feef39fd9fe5e9a0 and 51e81a2e5e116bd03da2c55796234b9c421b8cdc. Added JUCE preset application, preservation, Custom and state restoration tests, not executed. No new Actions run.

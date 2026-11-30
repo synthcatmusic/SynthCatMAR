@@ -29,7 +29,10 @@ namespace synthcat::gui
         static constexpr std::size_t count=6;
         SynthCatProcessor& processor;
         juce::Label title,status,note,grLabel,peakLabel,historyStatus;
-        juce::ComboBox timeScale;
+        juce::ComboBox timeScale,presetSelector;
+        juce::Label presetLabel;
+        void applyPreset(int);
+        void refreshPreset();
         juce::ToggleButton freeze{"FREEZE"};
         juce::ToggleButton bypass{"BYPASS"};
         std::array<juce::Slider,count> knobs;

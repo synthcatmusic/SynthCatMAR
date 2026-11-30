@@ -26,3 +26,6 @@ LimiterPanel adds real APVTS rotary controls (legacy pre-limiter gain, drive, ce
 
 ## Phase 6.6b candidate
 Real scrolling aligned peak envelopes, selectable 1/3/10 s, graph-only freeze, historical ceiling range and total/guard gain reduction; gray input is driven wet preview, cyan actual master pre-monitor, pink requested ceiling, amber total GR, red guard GR (independent bin minima), shaded non-wet columns suppress ceiling/GR. Peak-preserving fixed-size display aggregation, blank leading history. Numeric meters remain live when graph frozen, window GR maximum follows displayed window, master TP hold since metering reset from existing meter. Retain coherent last snapshot on contention; hold label after 500 ms without advance, no fabricated data. GUI refresh nominal 60 Hz. No renderer compile yet.
+
+## Phase 6.6c candidate
+Response preset selector: Transparent, Punchy, Smooth, Aggressive, Streaming, Wide Stereo, Broadcast and Classical. Changes only four response parameters (ceiling/lookahead/release/link), preserves all gain staging and bypass. Factory matching is derived from actual APVTS values; manual/host edits display Custom unless matching another preset. Preset selector is not a new parameter. Host-notified parameter gestures, not a transactional simultaneous update. See LIMITER_PRESETS.md.
