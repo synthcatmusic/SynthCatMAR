@@ -1,5 +1,14 @@
 name: build
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: ['**', '!feature/phase-6']
+  pull_request:
+  workflow_dispatch:
+# Phase 6 standalone increments use focused Linux CI. Full build runs for
+# pull requests, manual dispatch and main/other branch pushes.
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

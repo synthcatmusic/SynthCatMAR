@@ -20,3 +20,6 @@ Candidate prepared on feature/phase-5; [PR #3](https://github.com/synthcatmusic/
 - [ ] Create Phase 6 branch from approved merge, not before.
 
 Remaining limitations: no physical analog emulation, no programme LUFS normalization, no total alias suppression or real-time/EBU certification. Concurrent host CPU, multi-instance RAM, cross-host validator, complete sanitizer and fuzzing coverage remain open. True Peak underestimation must be addressed before ceiling guarantees. See TECHNICAL_DEBT.md. No DSP changes in this version bump.
+
+## Approved merge
+Builds #47/#48 and performance #7/#8 passed before owner-approved merge of PR #3 at 71e3bef65cb99b8be83778877ca65c236117c62a. Post-merge Build #49 and performance #9 passed. Phase 6 branch created at the exact merge commit. No public release or tag created. Earlier pending text records the candidate stage.

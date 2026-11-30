@@ -1,5 +1,19 @@
 name: DSP performance
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths:
+      - 'Source/DSP/Saturation/**'
+      - 'Source/DSP/Analysis/**'
+      - 'tools/benchmark/**'
+  pull_request:
+    paths:
+      - 'Source/DSP/Saturation/**'
+      - 'Source/DSP/Analysis/**'
+      - 'tools/benchmark/**'
+  workflow_dispatch:
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

@@ -1,6 +1,6 @@
 # Development roadmap
 
-Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 development is on feature/phase-5. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
+Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 development is on feature/phase-6. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
 
 | Phase | Scope | Current status |
 |---|---|---|
@@ -8,8 +8,8 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 | 2 | Modular DSP routing, gain, bypass, state, latency | Consolidated |
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
-| 5 | Four saturation models and oversampling | v0.5.0 candidate; Builds #44–#46 and audit passed, versioned CI and merge approval pending |
-| 6 | Lookahead true-peak limiter | Planned |
+| 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
+| 6 | Lookahead true-peak limiter | 6.1 standalone detector candidate; audit pending |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
@@ -34,3 +34,11 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 7. Independent DSP reference, block/rate/allocation tests, listening and host checks; v0.5.0 only after review. True Peak limitations remain a prerequisite for Phase 6 ceiling claims.
 
 Phase 5 closeout: independent audit and standalone sanitizer suites passed; owner reported successful FL Studio operation/export. See [PHASE_5_RELEASE.md](PHASE_5_RELEASE.md). Versioned CI and explicit approval are required before merge. Phase 6 starts from the actual approved merge commit.
+
+## Phase 6 proposed sequence
+1. Characterize legacy meter error and validate a separate limiter-grade detector candidate.
+2. Lookahead gain scheduler and independent ceiling/error reference.
+3. Release envelope, stereo linking and gain-reduction telemetry.
+4. Verify output reconstruction and ceiling policy, including post-gain/order constraints.
+5. Host integration, state, fixed latency, bypass and controls; then GUI.
+6. Full numerical, allocation, performance and host validation before v0.6.0. No claim of arbitrary-signal peak guarantees.

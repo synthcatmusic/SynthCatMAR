@@ -45,3 +45,6 @@
 
 ## Current Phase 5 closeout status
 The historical Phase 5 pending notes above are superseded for the implemented functionality by PHASE_5_RELEASE_GATE.md and PHASE_5_RELEASE.md. Builds #44–#46 and independent/standalone sanitizer audit passed. Remaining: full concurrent host CPU/drop/RAM profiling, cross-host and validator tests, full-plugin sanitizers/fuzzing, external EBU Windows run, broader alias/listening evidence and extreme gain overflow outside saturation. True Peak correction is prerequisite to Phase 6 ceiling claims. Versioned candidate CI and approval pending.
+
+## Phase 6.1
+Experimental separate fixed-8x detector candidate, long 2x first stage and short 4x second stage; legacy meter unchanged. Selected normalized tone-bank simulation improves prior error, but closer-to-Nyquist stress still fails tight bounds. See LIMITER_PEAK_DETECTOR.md. Cost, arbitrary-signal error bounds, limiter output verification and full integration remain open.
