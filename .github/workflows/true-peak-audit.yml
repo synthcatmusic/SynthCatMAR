@@ -8,6 +8,8 @@ on:
       - 'tools/reference/limiter_peak_audit.py'
       - 'Source/DSP/Limiter/**'
       - 'Source/Tests/LookaheadGainStandalone.cpp'
+      - 'Source/Tests/LimiterGainEnvelopeStandalone.cpp'
+      - 'tools/reference/limiter_gain_envelope_audit.py'
       - 'tools/reference/lookahead_gain_audit.py'
       - '.github/workflows/true-peak-audit.yml'
   workflow_dispatch:
@@ -44,3 +46,12 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LookaheadGainStandalone.cpp -o lookahead-san
           ./lookahead-san
+      - name: Release and stereo link independent reference
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterGainEnvelopeStandalone.cpp -o envelope-test
+          ./envelope-test
+          python tools/reference/limiter_gain_envelope_audit.py --probe ./envelope-test
+      - name: Release and stereo link ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterGainEnvelopeStandalone.cpp -o envelope-san
+          ./envelope-san

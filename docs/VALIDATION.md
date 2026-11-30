@@ -91,3 +91,5 @@ Build #46 passed Windows Release 120 tests/21,743 checks and Debug CRT 120 tests
 Phase 6.1: standalone detector and independent convolution audit added, plus selected bank and extreme-edge diagnostics. Local NumPy periodic simulation only; C++ standalone and ASan/UBSan CI pending. No new plugin behavior, existing meter/tests unchanged.
 
 Phase 6.1 True Peak detector audit #1 passed: optimized and ASan/UBSan 9,378 checks each, zero failures; 20,608 C++/NumPy samples, max error 2.4424906541753444e-15. Selected banks -0.05512390105/+0.002284210653 dB C++; extreme edge -2.292518227314441 dB NumPy. Phase 6.2a adds scheduler with independent 84,000-sample reference and million-sample stress, CI pending. No host change.
+
+Phase 6.2a audit #2 passed optimized and ASan/UBSan 268,471 checks each; independent reference 84,000 gains, max error 2.6645352591003757e-15, zero cap violations. Phase 6.3a release/link stage adds 54 configurations and 442,368 independent per-channel gain comparisons, analytical time-constant checks and 150,000 composed input frames. New CI pending; no full limiter or host behavior change.
