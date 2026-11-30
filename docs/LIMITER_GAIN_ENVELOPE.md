@@ -14,3 +14,6 @@ Configuration fixed at quiescent prepare: 44.1–192 kHz, release 5–2000 ms, l
 
 ## Open gates
 Align detector frames and original audio, derive scalar caps, choose fixed host delay and user parameter policy, evaluate output reconstruction after time-varying gain and downstream gain/order constraints. Define conservative bandwidth/estimator limitations and independently measure output, not merely input peaks. Release range, defaults, stereo-link semantics and GUI remain candidate decisions subject to later listening/host validation.
+
+## Audit #3 verified
+[Run 46450894941](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46450894941) passed optimized and ASan/UBSan 1,307,837 checks each, zero failures; 54 configurations / 442,368 independent per-channel gains, max error 3.436617310170753e-14, zero cap violations. Detector and scheduler reran successfully. Composite standalone candidate now described in LIMITER_ENGINE.md.

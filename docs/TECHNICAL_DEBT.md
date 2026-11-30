@@ -52,3 +52,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.1 standalone audit passed; finite FIR edge error persists. Phase 6.2a adds an independent scalar-cap scheduler (not an output True Peak bound). Need output reconstruction/ceiling policy, release/link, detector alignment, cost and host integration. See LOOKAHEAD_GAIN.md.
 
 - Phase 6.2a scalar gain scheduler audit passed. Phase 6.3a adds release and stereo-link policy independently; no new latency. Configuration fixed at prepare; runtime automation and telemetry publication, aligned engine, reconstruction verification and CPU/host profiling remain open. See LIMITER_GAIN_ENVELOPE.md.
+
+- Phase 6.3a release/link audit passed. Phase 6.2b composite input-peak engine implemented independently, with sample ceiling only; diagnostic remeasurement of actual output pending. Fixed host latency and output-constrained policy remain open. No presets or host parameters added. See LIMITER_ENGINE.md.
