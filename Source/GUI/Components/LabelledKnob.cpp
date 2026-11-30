@@ -9,7 +9,10 @@ namespace synthcat::gui
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 80, 20);
         slider.setRotaryParameters (juce::degreesToRadians (225.0f), juce::degreesToRadians (495.0f), true);
-        slider.setDoubleClickReturnValue (true, 0.0);
+        setComponentID (parameterID + "_knob");
+        slider.setComponentID (parameterID);
+        if (const auto* p = state.getParameter (parameterID))
+            slider.setDoubleClickReturnValue (true, p->convertFrom0to1 (p->getDefaultValue()));
         slider.setTooltip (tooltip);
         addAndMakeVisible (slider);
 

@@ -216,6 +216,65 @@ public:
         expect (!panel->isVisible());
         e->setAnalysisVisible (false);
 
+        begin ("Limiter controls, routing labels, APVTS and offscreen lifecycle");
+        e->setLimiterVisible (true);
+        auto* lim = dynamic_cast<synthcat::gui::LimiterPanel*> (e->findChildWithID ("limiter_panel"));
+        expect (lim != nullptr && lim->isVisible());
+        if (lim == nullptr) return;
+        expect (!panel->isVisible());
+        expect (lim->refreshIntervalMs() > 0 && lim->refreshIntervalMs() <= 17);
+        const std::array<const char*,6> limiterIds{pid::outputGain,pid::limiterDrive,pid::limiterCeiling,
+            pid::limiterLookahead,pid::limiterRelease,pid::limiterStereoLink};
+        const std::array<float,6> values{3.f,9.f,-4.f,10.5f,300.f,65.f};
+        for (std::size_t i=0;i<limiterIds.size();++i)
+        {
+            auto* slider=dynamic_cast<juce::Slider*>(lim->findChildWithID(limiterIds[i]));
+            expect(slider!=nullptr);
+            if(slider==nullptr)continue;
+            slider->setValue(values[i],juce::sendNotificationSync);
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(limiterIds[i])->load(),values[i],.001f);
+        }
+        auto* trimBox=e->findChildWithID("limiter_output_trim_knob");
+        expect(trimBox!=nullptr);
+        if(trimBox!=nullptr)
+            if(auto* trim=dynamic_cast<juce::Slider*>(trimBox->findChildWithID(pid::limiterOutputTrim)))
+            {
+                trim->setValue(-5.f,juce::sendNotificationSync);
+                expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterOutputTrim)->load(),-5.f,.001f);
+                expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::outputGain)->load(),3.f,.001f);
+            }
+            else expect(false,"missing trim slider");
+        auto* lb=dynamic_cast<juce::ToggleButton*>(lim->findChildWithID(pid::limiterBypass));
+        expect(lb!=nullptr);
+        if(lb!=nullptr){lb->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::limiterBypass)->load(),0.f);}
+        for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+        {
+            e->setSize(size.x,size.y);
+            for(auto* id:limiterIds)
+            {
+                auto* ctrl=lim->findChildWithID(id);
+                expect(ctrl!=nullptr&&ctrl->isVisible()&&!ctrl->getBounds().isEmpty()
+                       &&lim->getLocalBounds().contains(ctrl->getBounds()),juce::String(id));
+            }
+            e->refreshMetersNow();
+            auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+            if(dir!=nullptr)
+            {
+                const juce::File out{juce::String(dir)};out.createDirectory();
+                auto file=out.getChildFile("editor_limiter_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");
+                file.deleteFile();
+                if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))
+                    juce::PNGImageFormat().writeImageToStream(im,*stream);
+            }
+        }
+        e->setSaturationVisible(true);
+        expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&panel->isVisible());
+        e->setLimiterVisible(true);
+        expect(lim->isVisible()&&!panel->isVisible()&&lim->refreshIntervalMs()>0);
+        e->setAnalysisVisible(true);
+        expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&!panel->isVisible());
+        e->setAnalysisVisible(false);
     }
 };
 

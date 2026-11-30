@@ -56,3 +56,5 @@ Phase 6.5c3: live lookahead candidate interpolates six warm, delay-aligned windo
 Phase 6.5c4 candidate: Output Trim persists through local limiter bypass, global bypass still transparent; aligned real master peaks plus separately identified wet gain/ceiling telemetry. No new parameter IDs or latency changes. GUI and combined validation pending.
 
 Phase 6.5c local partial DSP gate passes tested subsets; simultaneous-control FIR and history concurrency evidence recorded in LIMITER_LOCAL_AUDIT.md. Full manual Linux/Windows integration gates remain before UI/release claims.
+
+Phase 6.6a candidate: APVTS limiter panel and gain control relocation, real last-bin peak/GR readings, exclusive navigation. Development proceeds while consolidated host validation remains pending; 6.6b scrolling graph next.

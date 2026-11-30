@@ -78,3 +78,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Phase 6.5c4: trim now persists through local bypass, not global bypass; guard inactive during local dry/mix and global routing. Actual master peaks pre-monitor are separate from wet gain telemetry; flags mark entire segments conservatively and FIR settling. Unsupported formats still passthrough (no trim). UI must hide/label internal GR during inactive bins; stale audio on host stop requires UI indication. No validation yet.
 
 - Phase 6.5c local partial audit: no failures in tested scheduler/envelope/history/combined DSP; isolated variable engine mean up to 41.1219% callback budget at 192 kHz and fixed path one over-budget block. Full JUCE integration and DAW performance remain unverified. No new Actions run. See LIMITER_LOCAL_AUDIT.md.
+
+- Phase 6.6a GUI candidate uncompiled. Meter uses sample peaks, not true peak; GR only for recent fully wet bins. First snapshot held until subsequent advance, stale cutoff 500 ms, timer nominal 60 Hz. No scrolling history or presets yet. Need offscreen and real DAW checks, plus consolidated 6.5c host validation.
