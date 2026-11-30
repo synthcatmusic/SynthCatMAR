@@ -7,6 +7,7 @@ set_property(TARGET SynthCatTests PROPERTY COMPILE_DEFINITIONS "${synthcat_test_
 
 target_sources(SynthCatTests PRIVATE
     Main.cpp
+    PluginBenchmark.cpp
     AnalysisCoreTests.cpp
     AnalysisCaptureTests.cpp
     AnalysisWorkerTests.cpp

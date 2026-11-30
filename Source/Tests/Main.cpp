@@ -9,6 +9,8 @@
 #include "RunnerPolicy.h"
 #include "SynthCatTest.h"
 
+int runPluginBenchmark();
+
 namespace
 {
     struct ConsoleRunner final : juce::UnitTestRunner
@@ -23,6 +25,9 @@ namespace
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-plugin")
+        return runPluginBenchmark();
 
     juce::String category = "SynthCat";
     bool failOnSkip = false;
