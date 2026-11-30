@@ -6,6 +6,7 @@
 
 #include "EbuCases.h"
 #include "PluginEditor.h"
+#include "DSP/Limiter/LimiterPresets.h"
 #include "PluginProcessor.h"
 #include "SynthCatTest.h"
 
@@ -216,6 +217,178 @@ public:
         expect (!panel->isVisible());
         e->setAnalysisVisible (false);
 
+        begin ("Limiter controls, routing labels, APVTS and offscreen lifecycle");
+        e->setLimiterVisible (true);
+        auto* lim = dynamic_cast<synthcat::gui::LimiterPanel*> (e->findChildWithID ("limiter_panel"));
+        expect (lim != nullptr && lim->isVisible());
+        if (lim == nullptr) return;
+        expect (!panel->isVisible());
+        expect (lim->refreshIntervalMs() > 0 && lim->refreshIntervalMs() <= 17);
+        const std::array<const char*,6> limiterIds{pid::outputGain,pid::limiterDrive,pid::limiterCeiling,
+            pid::limiterLookahead,pid::limiterRelease,pid::limiterStereoLink};
+        const std::array<float,6> values{3.f,9.f,-4.f,10.5f,300.f,65.f};
+        for (std::size_t i=0;i<limiterIds.size();++i)
+        {
+            auto* slider=dynamic_cast<juce::Slider*>(lim->findChildWithID(limiterIds[i]));
+            expect(slider!=nullptr);
+            if(slider==nullptr)continue;
+            slider->setValue(values[i],juce::sendNotificationSync);
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(limiterIds[i])->load(),values[i],.001f);
+        }
+        auto* trimBox=e->findChildWithID("limiter_output_trim_knob");
+        expect(trimBox!=nullptr);
+        if(trimBox!=nullptr)
+            if(auto* trim=dynamic_cast<juce::Slider*>(trimBox->findChildWithID(pid::limiterOutputTrim)))
+            {
+                trim->setValue(-5.f,juce::sendNotificationSync);
+                expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterOutputTrim)->load(),-5.f,.001f);
+                expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::outputGain)->load(),3.f,.001f);
+            }
+            else expect(false,"missing trim slider");
+        auto* lb=dynamic_cast<juce::ToggleButton*>(lim->findChildWithID(pid::limiterBypass));
+        expect(lb!=nullptr);
+        if(lb!=nullptr){lb->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::limiterBypass)->load(),0.f);}
+        for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+        {
+            e->setSize(size.x,size.y);
+            for(auto* id:limiterIds)
+            {
+                auto* ctrl=lim->findChildWithID(id);
+                expect(ctrl!=nullptr&&ctrl->isVisible()&&!ctrl->getBounds().isEmpty()
+                       &&lim->getLocalBounds().contains(ctrl->getBounds()),juce::String(id));
+            }
+            e->refreshMetersNow();
+            auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+            if(dir!=nullptr)
+            {
+                const juce::File out{juce::String(dir)};out.createDirectory();
+                auto file=out.getChildFile("editor_limiter_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");
+                file.deleteFile();
+                if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))
+                    juce::PNGImageFormat().writeImageToStream(im,*stream);
+            }
+        }
+        begin ("Limiter live history, freeze, time scale and actual audio");
+        auto* scale=dynamic_cast<juce::ComboBox*>(lim->findChildWithID("limiter_history_scale"));
+        auto* freezeControl=lim->findChildWithID("limiter_history_freeze");
+        expect(scale!=nullptr&&freezeControl!=nullptr);
+        juce::AudioBuffer<float> signal(2,8192);
+        auto renderLimiter=[&]{
+            for(int ch=0;ch<2;++ch)
+                for(int i=0;i<signal.getNumSamples();++i)
+                    signal.setSample(ch,i,static_cast<float>(.9*std::sin(.1*i)));
+            proc.processBlock(signal,midi);
+            e->refreshMetersNow();
+        };
+        renderLimiter();renderLimiter();
+        expect(lim->displayedColumns()>0&&lim->displayedHistoryEnd()>0);
+        const auto liveEnd=lim->displayedHistoryEnd();
+        lim->setHistoryFrozen(true);
+        expect(lim->isHistoryFrozen()&&lim->displayedHistoryEnd()==liveEnd);
+        renderLimiter();
+        expect(lim->displayedHistoryEnd()==liveEnd,"frozen graph must not advance with audio");
+        if(scale!=nullptr)
+            for(int s:{1,3,10})
+            {
+                scale->setSelectedId(s,juce::sendNotificationSync);
+                expect(lim->displayedColumns()>0&&lim->displayedHistoryEnd()==liveEnd);
+            }
+        lim->setHistoryFrozen(false);
+        expect(!lim->isHistoryFrozen()&&lim->displayedHistoryEnd()>liveEnd);
+        if(scale!=nullptr)scale->setSelectedId(1,juce::sendNotificationSync);
+        e->setSize(1000,580);
+        auto historyImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+        expectEquals(historyImage.getWidth(),1000);
+        expectEquals(historyImage.getHeight(),580);
+        // Assert the source history contains fully wet bins with the actual
+        // settled ceiling, independently of the screenshot colour test.
+        auto history=std::make_unique<synthcat::dsp::LimiterHistory::Snapshot>();
+        const bool gotHistory=proc.readLimiterHistory(*history);
+        expect(gotHistory&&history->count>0,"real limiter history");
+        unsigned wetCeilingBins=0;
+        if(gotHistory)
+            for(unsigned i=0;i<history->count;++i)
+            {
+                const auto& b=history->bins[i];
+                if(b.flags==synthcat::gui::LimiterHistoryPlot::wetFlag&&
+                    std::abs(b.ceilingMin-std::pow(10.f,-4.f/20.f))<.00001f&&
+                    std::abs(b.ceilingMax-b.ceilingMin)<.00001f)++wetCeilingBins;
+            }
+        expect(wetCeilingBins>10,"aligned wet ceiling must exist in the source history");
+        int pink=0,amber=0;
+        auto region=lim->getBounds();
+        for(int y=region.getY();y<region.getBottom();++y)
+            for(int x=region.getX();x<region.getRight();++x)
+            {
+                auto colour=historyImage.getPixelAt(x,y);
+                if(colour.getRed()>235&&colour.getGreen()>90&&colour.getGreen()<135&&colour.getBlue()>110)++pink;
+                if(colour.getRed()>170&&colour.getGreen()>85&&colour.getBlue()<80)++amber;
+            }
+        // Keep the original strict pixel assertion: do not accept a faint
+        // antialiased approximation or substitute the data-only assertion.
+        expect(pink>10,"aligned ceiling must render in active history");
+        expect(amber>10,"real reduction must render in history");
+        if(dir!=nullptr)
+        {
+            const juce::File out{juce::String(dir)};out.createDirectory();
+            auto file=out.getChildFile("editor_limiter_live_1000x580.png");file.deleteFile();
+            if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))
+                juce::PNGImageFormat().writeImageToStream(historyImage,*stream);
+        }
+        begin ("Factory limiter presets preserve gain staging and bypass, and reflect host changes");
+        auto* presetMenu=dynamic_cast<juce::ComboBox*>(lim->findChildWithID("limiter_preset"));
+        expect(presetMenu!=nullptr);
+        if(presetMenu!=nullptr)
+        {
+            const std::array<const char*,4> responseIds{pid::limiterCeiling,pid::limiterLookahead,pid::limiterRelease,pid::limiterStereoLink};
+            const std::array<const char*,6> preservedIds{pid::inputGain,pid::outputGain,pid::limiterDrive,
+                pid::limiterOutputTrim,pid::limiterBypass,pid::globalBypass};
+            std::array<float,6> before{};
+            for(std::size_t i=0;i<before.size();++i)before[i]=proc.apvts.getRawParameterValue(preservedIds[i])->load();
+            // Deterministically simulate the interval between a popup choice
+            // changing the selected ID and its asynchronous onChange delivery.
+            const float originalCeiling=proc.apvts.getRawParameterValue(pid::limiterCeiling)->load();
+            presetMenu->setSelectedId(4,juce::dontSendNotification);
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getSelectedId(),4,"timer must not erase a pending menu selection");
+            expectEquals(proc.apvts.getRawParameterValue(pid::limiterCeiling)->load(),originalCeiling,
+                         "refresh must not apply a preset");
+            if(presetMenu->onChange)presetMenu->onChange();
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterCeiling)->load(),-.3f,.001f);
+            for(int id=1;id<=8;++id)
+            {
+                presetMenu->setSelectedId(id,juce::sendNotificationSync);
+                e->refreshMetersNow();
+                const auto* preset=synthcat::dsp::limiterPresetForId(id);
+                expectEquals(presetMenu->getSelectedId(),id);
+                for(std::size_t j=0;j<responseIds.size();++j)
+                    expectWithinAbsoluteError(proc.apvts.getRawParameterValue(responseIds[j])->load(),preset->values[j],.001f);
+                for(std::size_t j=0;j<before.size();++j)
+                    expectEquals(proc.apvts.getRawParameterValue(preservedIds[j])->load(),before[j]);
+            }
+            auto* release=proc.apvts.getParameter(pid::limiterRelease);
+            release->setValueNotifyingHost(release->convertTo0to1(777.f));
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getText(),juce::String("Custom"));
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterRelease)->load(),777.f,.001f);
+            // Saved state contains actual response values, never a competing preset ID.
+            presetMenu->setSelectedId(2,juce::sendNotificationSync);
+            juce::MemoryBlock presetState;
+            proc.getStateInformation(presetState);
+            presetMenu->setSelectedId(5,juce::sendNotificationSync);
+            proc.setStateInformation(presetState.getData(),static_cast<int>(presetState.getSize()));
+            e->refreshMetersNow();
+            expectEquals(presetMenu->getSelectedId(),2);
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::limiterRelease)->load(),50.f,.001f);
+        }
+        e->setSaturationVisible(true);
+        expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&panel->isVisible());
+        e->setLimiterVisible(true);
+        expect(lim->isVisible()&&!panel->isVisible()&&lim->refreshIntervalMs()>0);
+        e->setAnalysisVisible(true);
+        expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&!panel->isVisible());
+        e->setAnalysisVisible(false);
     }
 };
 

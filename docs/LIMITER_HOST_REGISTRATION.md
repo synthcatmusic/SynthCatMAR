@@ -1,0 +1,12 @@
+# Phase 6.5b — registered limiter candidate
+
+Adapter audit #1 passed Windows Release (124 tests, 21,835 checks, zero failures, one expected external EBU omission). DSP audit #10 passed. Registration now appends LimiterModule after output_gain with Anchor::Last and stable ID limiter. Adds only limiter_bypass, bool, version hint 4, default true. Existing IDs and state XML schema v3 remain unchanged; absent parameter restores default true and existing CHAIN orders are repaired. No version bump or merge.
+
+## Latency and behavior
+Fixed during prepare: 5 ms lookahead rounded to samples, B256, -1 dB ceiling, 150 ms release, 100% link, .2 dB empirical margin. At supported rates 44.1–192 kHz, whole plugin latency = 112 + 264 + round(.005*Fs) + 1040 samples. At 48 kHz: 1656 samples / 34.5 ms, even bypassed. At 44.1/88.2/96/176.4/192 kHz: 1637/1857/1896/2298/2376 samples. Unsupported rates leave adapter unavailable and zero additional latency; visible unavailable indication remains future work. Host PDC uses existing chain prepare. Bypass retains delayed dry, with 20 ms fade and warm processing. Old sessions retain prior audio settings but require host compensation for changed latency. No guarantee about host compensation until real host tests. No protection claim when bypassed, during fade/reorder, or in post-meter audition. Finite FIR target, not continuous true peak certification.
+
+## Validation
+Update previous exact delay tests (not tolerances), extend fixtures to reach first valid output, calculate the first POST FFT frame from changed startup window, preserve state order assertions and reorder startup semantics. New tests: active registered limiter after positive output gain, default and global bypass, old/new state, PDC, allocation. Focused Windows Release test workflow extended to build and upload VST3 candidate after tests. CI pending. Debug CRT/full allocation coverage, host smoke, combined CPU and remaining edge behavior are still required. Only bypass is exposed through APVTS/host parameter list, no limiter UI or other controls yet. No presets or main changes.
+
+## Registration audit #2 verified
+[Windows Release](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46462928394): 127 tests / 21,963 checks / zero failures / one expected external EBU omission. VST3 candidate artifact 15400700977 uploaded. DSP #11 passed. Owner confirmed plugin loaded in FL Studio, initially little audible change; input/output gains approximately cancel. New drive/trim and telemetry candidate in LIMITER_CONTROLS_HISTORY.md.

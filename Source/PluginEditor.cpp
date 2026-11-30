@@ -10,12 +10,13 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     : juce::AudioProcessorEditor (&p),
       processor (p),
       inputKnob  (p.apvts, pid::inputGain,  "INPUT GAIN",  "Gain applied before the processing chain (-24 to +24 dB). Double-click to reset."),
-      outputKnob (p.apvts, pid::outputGain, "OUTPUT GAIN", "Gain applied after the processing chain (-24 to +24 dB). Double-click to reset."),
+      outputKnob (p.apvts, pid::limiterOutputTrim, "OUTPUT TRIM", "Final attenuation (-24 to 0 dB). Remains active in local limiter bypass, not global bypass. Double-click to reset."),
       inputMeter  (p.inputPeak,  "IN"),
       outputMeter (p.outputPeak, "OUT"),
       loudnessPanel (p),
       analysisPanel (p),
       saturationPanel (p.apvts, p.getActiveSaturationFactor()),
+      limiterPanel (p),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -36,6 +37,10 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 
     addChildComponent (analysisPanel);
     addAndMakeVisible (analysisViewButton);
+    addChildComponent (limiterPanel);
+    addAndMakeVisible (limiterViewButton);
+    limiterViewButton.setTooltip ("Show limiter controls or return to the previous analysis view.");
+    limiterViewButton.onClick = [this] { setLimiterVisible (!limiterVisible); };
     addChildComponent (saturationPanel);
     addAndMakeVisible (saturationViewButton);
     saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
@@ -78,12 +83,13 @@ void SynthCatEditor::setAnalysisVisible (bool visible)
 {
     processor.setAnalysisVisible (visible);
     setSaturationVisible (false);
+    setLimiterVisible (false);
 }
 
 void SynthCatEditor::applyAnalysisVisible (bool visible)
 {
-    loudnessPanel.setVisible (!visible && !saturationVisible);
-    analysisPanel.setVisible (visible && !saturationVisible);
+    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible);
+    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible);
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
     if (analysisPanel.isVisible()) analysisPanel.refreshNow();
 }
@@ -91,15 +97,32 @@ void SynthCatEditor::applyAnalysisVisible (bool visible)
 void SynthCatEditor::setSaturationVisible (bool visible)
 {
     saturationVisible = visible;
+    if (visible)
+    {
+        limiterVisible = false; limiterPanel.setVisible (false); limiterViewButton.setButtonText ("LIMITER");
+    }
     saturationPanel.setVisible (visible);
     saturationViewButton.setButtonText (visible ? "RETURN" : "SATURATION");
     applyAnalysisVisible (processor.getAnalysisVisible());
     if (visible) saturationPanel.refreshNow();
 }
 
+void SynthCatEditor::setLimiterVisible (bool visible)
+{
+    limiterVisible = visible;
+    if (visible)
+    {
+        saturationVisible = false; saturationPanel.setVisible (false); saturationViewButton.setButtonText ("SATURATION");
+    }
+    limiterPanel.setVisible (visible);
+    limiterViewButton.setButtonText (visible ? "RETURN" : "LIMITER");
+    applyAnalysisVisible (processor.getAnalysisVisible());
+    if (visible) limiterPanel.refreshNow();
+}
+
 void SynthCatEditor::timerCallback()
 {
-    if (!saturationVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
+    if (!saturationVisible && !limiterVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
@@ -169,6 +192,8 @@ void SynthCatEditor::resized()
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
     auto footer = l.footer.reduced (20, 0);
+    limiterViewButton.setBounds (footer.removeFromRight (100).reduced (0, 2));
+    footer.removeFromRight (8);
     saturationViewButton.setBounds (footer.removeFromRight (110).reduced (0, 2));
     footer.removeFromRight (8);
     analysisViewButton.setBounds (footer.removeFromRight (120).reduced (0, 2));
@@ -190,4 +215,5 @@ void SynthCatEditor::resized()
     loudnessPanel.setBounds (l.right);
     analysisPanel.setBounds (l.right);
     saturationPanel.setBounds (l.right);
+    limiterPanel.setBounds (l.right);
 }

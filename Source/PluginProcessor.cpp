@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 #include "DSP/Chain/GainModule.h"
 #include "DSP/Saturation/SaturationModule.h"
+#include "DSP/Limiter/LimiterModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
 
@@ -35,7 +36,34 @@ SynthCatProcessor::SynthCatProcessor()
                      std::make_unique<synthcat::dsp::SaturationModule> (apvts, activeSaturationFactor));
     chain.setBypassSource ("saturation", apvts.getRawParameterValue (pid::saturationBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
+    // Final anchor follows output gain, so no gain stage can defeat the guard.
+    // The aligned dry path preserves timing while the limiter is bypassed.
+    auto limiter = std::make_unique<synthcat::dsp::LimiterModule> (
+        apvts.getRawParameterValue (pid::limiterDrive),
+        apvts.getRawParameterValue (pid::limiterOutputTrim),
+        apvts.getRawParameterValue (pid::limiterCeiling),
+        apvts.getRawParameterValue (pid::limiterRelease),
+        apvts.getRawParameterValue (pid::limiterStereoLink),
+        apvts.getRawParameterValue (pid::limiterLookahead));
+    limiterModule = limiter.get();
+    chain.addModule ({ "limiter", "Limiter", Anchor::Last, true }, std::move(limiter));
+    chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
+}
+
+bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out) const noexcept
+{
+    if(!limiterStreamActive.load(std::memory_order_acquire)||limiterModule==nullptr)
+    {out.count=0;return false;}
+    if(!limiterModule->readHistory(out)||!limiterStreamActive.load(std::memory_order_acquire))
+    {out.count=0;return false;}
+    return true;
+}
+
+unsigned SynthCatProcessor::limiterOutputStatus() const noexcept
+{
+    return limiterStreamActive.load(std::memory_order_acquire)&&limiterModule!=nullptr
+        ?limiterModule->outputStatus():synthcat::dsp::ProcessingModule::Unavailable;
 }
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -51,6 +79,7 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
+    limiterStreamActive.store(false,std::memory_order_release);
     const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
@@ -60,10 +89,12 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
     setLatencySamples (chain.getLatencySamples());          // total chain latency, reported to the host
     prepared = true;
+    limiterStreamActive.store(true,std::memory_order_release);
 }
 
 void SynthCatProcessor::releaseResources()
 {
+    limiterStreamActive.store(false,std::memory_order_release);
     activeSaturationFactor.store (0, std::memory_order_release);
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);

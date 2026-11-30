@@ -26,6 +26,14 @@ namespace synthcat::params
         inline constexpr const char* saturationIntensity = "saturation_intensity";
         inline constexpr const char* saturationOutput = "saturation_output";
         inline constexpr const char* saturationAutoGain = "saturation_auto_gain";
+        // Phase 6: stable bypass ID; remaining controls follow in a separate increment.
+        inline constexpr const char* limiterBypass = "limiter_bypass";
+        inline constexpr const char* limiterDrive = "limiter_drive";
+        inline constexpr const char* limiterOutputTrim = "limiter_output_trim";
+        inline constexpr const char* limiterCeiling = "limiter_ceiling";
+        inline constexpr const char* limiterRelease = "limiter_release";
+        inline constexpr const char* limiterStereoLink = "limiter_stereo_link";
+        inline constexpr const char* limiterLookahead = "limiter_lookahead";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -36,6 +44,7 @@ namespace synthcat::params
     inline constexpr int   kParameterVersion = 1;           // parameters present since 0.1.0
     inline constexpr int   kParameterVersionPhase3 = 2;     // parameters added in 0.3.0
     inline constexpr int kParameterVersionPhase5 = 3;
+    inline constexpr int kParameterVersionPhase6 = 4;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -87,6 +96,34 @@ namespace synthcat::params
 
         layout.add (std::make_unique<AudioParameterBool> (
             ParameterID { id::saturationAutoGain, kParameterVersionPhase5 }, "Saturation Auto Gain", false));
+
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::limiterBypass, kParameterVersionPhase6 }, "Limiter Bypass", true));
+
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterDrive, kParameterVersionPhase6 }, "Limiter Drive",
+            NormalisableRange<float> (0.f, 24.f, .1f), 0.f, dbAttributes));
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterOutputTrim, kParameterVersionPhase6 }, "Limiter Output Trim",
+            NormalisableRange<float> (-24.f, 0.f, .1f), 0.f, dbAttributes));
+
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterCeiling, kParameterVersionPhase6 }, "Limiter Ceiling",
+            NormalisableRange<float> (-24.f, 0.f, .1f), -1.f,
+            AudioParameterFloatAttributes().withLabel ("dBTP")));
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterRelease, kParameterVersionPhase6 }, "Limiter Release",
+            NormalisableRange<float> (5.f, 2000.f, 1.f, .35f), 150.f,
+            AudioParameterFloatAttributes().withLabel ("ms")));
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterStereoLink, kParameterVersionPhase6 }, "Limiter Stereo Link",
+            NormalisableRange<float> (0.f, 100.f, 1.f), 100.f,
+            AudioParameterFloatAttributes().withLabel ("%")));
+
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterLookahead, kParameterVersionPhase6 }, "Limiter Lookahead",
+            NormalisableRange<float> (0.f, 20.f, .1f), 5.f,
+            AudioParameterFloatAttributes().withLabel ("ms")));
 
         return layout;
     }

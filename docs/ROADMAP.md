@@ -1,6 +1,6 @@
 # Development roadmap
 
-Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 development is on feature/phase-5. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
+Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 development is on feature/phase-6. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
 
 | Phase | Scope | Current status |
 |---|---|---|
@@ -8,8 +8,8 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 | 2 | Modular DSP routing, gain, bypass, state, latency | Consolidated |
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
-| 5 | Four saturation models and oversampling | v0.5.0 candidate; Builds #44–#46 and audit passed, versioned CI and merge approval pending |
-| 6 | Lookahead true-peak limiter | Planned |
+| 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
+| 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
@@ -34,3 +34,37 @@ Current main: v0.4.0 at 40af0fe (PR #2 merged after owner approval). Phase 5 dev
 7. Independent DSP reference, block/rate/allocation tests, listening and host checks; v0.5.0 only after review. True Peak limitations remain a prerequisite for Phase 6 ceiling claims.
 
 Phase 5 closeout: independent audit and standalone sanitizer suites passed; owner reported successful FL Studio operation/export. See [PHASE_5_RELEASE.md](PHASE_5_RELEASE.md). Versioned CI and explicit approval are required before merge. Phase 6 starts from the actual approved merge commit.
+
+## Phase 6 proposed sequence
+1. Characterize legacy meter error and validate a separate limiter-grade detector candidate.
+2. Lookahead gain scheduler and independent ceiling/error reference.
+3. Release envelope, stereo linking and gain-reduction telemetry.
+4. Verify output reconstruction and ceiling policy, including post-gain/order constraints.
+5. Host integration, state, fixed latency, bypass and controls; then GUI.
+6. Full numerical, allocation, performance and host validation before v0.6.0. No claim of arbitrary-signal peak guarantees.
+
+Phase 6.4b streaming guard equivalence audit #6 passed; isolated cost substantial at high rates. Phase 6.4c exact-zero FIR pruning candidate adds paired same-runner performance and exact dense/sparse equality tests. No host integration until reviewed.
+
+Phase 6.5a adapter audit #1 and DSP #10 passed. Phase 6.5b registers limiter at final anchor, bypass true, with rate-dependent fixed delay 1416+round(.005*Fs) including saturation at supported rates. Candidate Windows Release tests and VST3 artifact pending; no merge/version bump.
+
+Phase 6.5b Windows/DSP audits passed. Phase 6.5c1 adds drive/trim, real aligned wet-history publication and host test candidates. Manual CI during current quota constraint. Remaining ceiling/release/link/lookahead controls, actual UI and host tests staged separately.
+
+Phase 6.5c2 candidate adds live Ceiling/Release/Stereo Link, preserving fixed PDC. Next: configurable lookahead policy, explicit active/bypass status and aligned telemetry, GUI and validation. Both focused workflows remain manual.
+
+Phase 6.5c3: live lookahead candidate interpolates six warm, delay-aligned windows (0/1/2/5/10/20 ms), with fixed 20 ms reserve and 20 ms control ramp. Total supported-rate delay 1416+round(.020*Fs), including saturation; new latency supersedes earlier 5 ms reserve. All six controls registered, tests pending. See LIMITER_VARIABLE_LOOKAHEAD.md.
+
+Phase 6.5c4 candidate: Output Trim persists through local limiter bypass, global bypass still transparent; aligned real master peaks plus separately identified wet gain/ceiling telemetry. No new parameter IDs or latency changes. GUI and combined validation pending.
+
+Phase 6.5c local partial DSP gate passes tested subsets; simultaneous-control FIR and history concurrency evidence recorded in LIMITER_LOCAL_AUDIT.md. Full manual Linux/Windows integration gates remain before UI/release claims.
+
+Phase 6.6a candidate: APVTS limiter panel and gain control relocation, real last-bin peak/GR readings, exclusive navigation. Development proceeds while consolidated host validation remains pending; 6.6b scrolling graph next.
+
+Phase 6.6b candidate implements scrolling limiter history, time zoom, freeze, aligned ceiling and GR and existing true-peak hold. Standalone display aggregation locally passed; JUCE rendering pending. Next 6.6c module presets.
+
+Phase 6.6c candidate adds eight limiter factory response presets with APVTS matching and host gestures. Standalone model passes local tests. Feature implementation complete for current Phase 6 scope; consolidated Linux/Windows, DAW, screenshots and release audit still pending. Global/user presets remain Phase 11.
+
+Phase 6.7a: local exact-blob regression repeated successfully, focused Windows screenshots enabled, pending asynchronous preset selection protected. Manual Linux and Windows audits, Debug CRT, host listening/PDC and release readiness remain pending. No version bump or merge.
+
+Phase 6.7c: focused Linux #12 and Windows #5 green (24194 checks, zero failures, one expected EBU omission), VST3 and screenshots reviewed. Owner FL Studio screenshots show active Smooth limiter and -1.2 dBTP hold at -1 dBTP ceiling; partial host smoke evidence only. Full integration/Debug CRT next, followed by remaining host validation and version/PR. See PHASE_6_VALIDATION_GATE.md.
+
+Phase 6.7d/e: Build #51 (run 46503016290, commit 283934e649f77cf503c16b34003ccd8b248dcd34): Windows Release 132 registered tests, 24194 checks passed; Debug CRT 132 registered tests, 24195 checks passed, full MSVC CRT allocation hook coverage. Zero failures; one allowed missing external EBU fixture in each suite. Python EBU preparer 6 tests passed; original-file job skipped by design. VST3 artifact 15420215757; editor captures 15419923866. These are pre-version results, not tests of the v0.6.0 candidate. Version 0.6.0 candidate prepared; draft PR and candidate CI, remaining DAW checks and explicit owner approval before merge. Phase 7 starts from approved main merge, not before.

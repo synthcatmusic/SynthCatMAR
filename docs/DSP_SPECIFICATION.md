@@ -19,3 +19,13 @@ Phase 5.5a composite engine: fixed 112-sample aligned dry/wet latency, model and
 Phase 5.5b candidate: saturation module registered between anchored gains, defaults to bypass, fixed 112 samples reported at prepare, eight stable APVTS IDs. Factor selected on prepare only, reference gain not exposed. See [SATURATION_HOST.md](SATURATION_HOST.md).
 
 Current v0.5.0 candidate supersedes the earlier standalone/prepare-only milestone notes: live x2/x4/x8, fixed 112 samples even in bypass, nine saturation IDs, optional reference RMS Auto Gain, 2 Hz DC blocker, theoretical GUI preview, mirrored polyphase FIR. No True Peak ceiling claim; see [SATURATION_HOST.md](SATURATION_HOST.md) and [PHASE_5_RELEASE.md](PHASE_5_RELEASE.md).
+
+Phase 6.5b candidate: final limiter anchor after output gain, default bypass, 5 ms lookahead and fixed configuration within prepare. Existing saturation latency 112 plus limiter 1304+round(.005*Fs) samples at supported rates. No positive post-limiter master gain; global bypass and audition outside protection. Stable limiter_bypass ID. See LIMITER_HOST_REGISTRATION.md.
+
+Phase 6.5c2 candidate: live release/link 20 ms coefficient ramps, per-input ceiling timeline and conservative variable guard budget. Fixed timing unchanged; no universal ideal reconstruction claim. See LIMITER_DYNAMIC_CONTROLS.md.
+
+Phase 6.5c3 candidate supersedes the earlier 5 ms reservation: 20 ms fixed reserve, 0–20 ms automated control interpolating aligned anchor responses at 0/1/2/5/10/20 ms; total latency 1416+round(.020*Fs). No arbitrary-window equivalence or measured performance claim. See LIMITER_VARIABLE_LOOKAHEAD.md.
+
+Phase 6.5c4 candidate: final trim is applied before wet guard and equivalently delayed on the local dry path, without applying drive or limiting to that path. Global bypass remains unity aligned. Final pre-monitor sample peak history includes actual master path; wet GR excludes trim. See LIMITER_ROUTING_TELEMETRY.md.
+
+Phase 6 v0.6.0 candidate: registered final limiter with seven stable IDs, variable anchor lookahead, finite-FIR guard, aligned trim and wet telemetry, history/presets. Build #51 Release/Debug CRT passed pre-version. Existing meter remains separate; no arbitrary reconstruction or bypass/monitor ceiling guarantee. See PHASE_6_RELEASE.md and LIMITER_ROUTING_TELEMETRY.md.

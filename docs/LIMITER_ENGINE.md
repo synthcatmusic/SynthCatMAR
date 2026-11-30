@@ -1,0 +1,19 @@
+# Phase 6.2b — composite LimiterEngine (experimental)
+
+The three validated standalone primitives are now connected: LimiterPeakDetector, LookaheadGainScheduler, LimiterGainEnvelope. This is an input-peak-controlled, sample-ceiling-bounded candidate, not an output true-peak-certified limiter. No VST3 registration, parameters, state, GUI, presets or version change.
+
+## Alignment and policy
+At input frame t the detector produces eight phase estimates for interval t-264 through t-264+7/8. Per channel derive scalar cap min(1, ceiling/peak), with unity for zero peak. The scheduler delays this cap by L samples and smooths anticipation. Thus the gain envelope receives the cap belonging to audio sample t-264-L. The audio ring uses exactly D=264+L samples of delay. First D returned frames are invalid silence; detector and scheduler are warmed during startup, envelope starts at unity at the first valid frame. No extra release latency.
+
+The ceiling is the largest float at or below 10^(ceilingDb/20) (one representable step downward if necessary). Exact phase zero and scalar cap constraints bound the corresponding input sample magnitude after multiplication; a final double clamp protects representability at float conversion. This does not bound inter-sample peaks of the *output* waveform. Gain variation and finite reconstruction support can cause overshoot; do not describe the current output ceiling in dBTP as guaranteed. Mono processes one detector/scheduler and duplicates gain for envelope/telemetry, right audio is zero. Nonfinite audio is replaced by zero. No upward gain.
+
+Fixed prepare configuration: sample rate 44.1–192 kHz, mono/stereo, L=0–4096 samples, ceiling -24..0 dB relative to full scale, release 5..2000 ms, stereo link 0..1. Defaults for standalone testing 48 kHz/stereo/L=240/-1 dB/150 ms/full link. Not final public parameter choices. Invalid configuration rejected before mutation. Detector, ring and scheduler storage inline and bounded; no callback allocation, waits, locks or transcendental calculations by design. Allocate this large object off the stack where appropriate. Reset and prepare quiescent only. Current delay is configurable at prepare, not yet a fixed plugin-reported latency or a live lookahead control.
+
+## Verification
+Standalone C++ tests cover 18 configurations (six standard sample rates, mono/stereo and zero/5 ms/max lookahead), exact quiet delay, startup/reset, sample ceilings, aligned multiplication, stereo independence, full link, invalid audio/configuration and extreme floats. Independent NumPy reference uses zero-stuffing/direct convolution, sliding minima/direct averaging and decay-form recurrence; compares audio and gain and asserts sample ceiling. Output is separately remeasured with cascade FIR and a 32x periodic FFT grid of zero-guarded finite records; these diagnostics are deliberately not ceiling guarantees and are not an excuse to hide measured overshoot. New optimized and ASan/UBSan tests and output diagnostics pending CI.
+
+## Next gate
+Review actual output overshoot and design an output-constrained policy with defensible bandwidth/estimator limits, account for gain modulation and downstream output gain/order, assess cost, then integrate stable parameters, bypass and fixed latency. Legacy True Peak meter unchanged, extreme-edge limitation remains. No presets in this increment.
+
+## Audit #4 verified
+[Run 46452002118](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46452002118) passed optimized and ASan/UBSan 1,263,125 checks each, zero failures. 18 configurations / 115,784 frames, max gain error 2.55351295663786e-14, float audio exact against reference. Maximum FIR output excess +0.8125961331449401 dB, periodic FFT32x +0.782310293988935 dB. These are diagnostics, not ceiling passes. Phase 6.4a research in OUTPUT_PEAK_GUARD.md.

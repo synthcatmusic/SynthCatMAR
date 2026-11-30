@@ -1,0 +1,131 @@
+name: True Peak detector audit
+on:
+  push:
+    branches: ['feature/phase-6']
+    paths:
+      - '.github/workflows/true-peak-audit.yml'
+      - 'Source/DSP/Limiter/**'
+      - '!Source/DSP/Limiter/LimiterModule.h'
+      - 'Source/DSP/TruePeakMeter/LimiterPeakDetector.h'
+      - 'Source/GUI/Modules/LimiterHistoryPlot.h'
+      - 'Source/Tests/*Standalone.cpp'
+      - 'tools/reference/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: true-peak-audit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install numpy==2.2.6
+      - name: Compile and run independent detector tests
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterPeakDetectorStandalone.cpp -o detector-test
+          ./detector-test
+          python tools/reference/limiter_peak_audit.py --probe ./detector-test
+      - name: ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterPeakDetectorStandalone.cpp -o detector-san
+          ./detector-san
+      - name: Lookahead gain scheduler independent reference
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LookaheadGainStandalone.cpp -o lookahead-test
+          ./lookahead-test
+          python tools/reference/lookahead_gain_audit.py --probe ./lookahead-test
+      - name: Lookahead gain ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LookaheadGainStandalone.cpp -o lookahead-san
+          ./lookahead-san
+      - name: Release and stereo link independent reference
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterGainEnvelopeStandalone.cpp -o envelope-test
+          ./envelope-test
+          python tools/reference/limiter_gain_envelope_audit.py --probe ./envelope-test
+      - name: Release and stereo link ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterGainEnvelopeStandalone.cpp -o envelope-san
+          ./envelope-san
+      - name: Composite limiter independent reference and output diagnostics
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterEngineStandalone.cpp -o limiter-test
+          ./limiter-test
+          python tools/reference/limiter_engine_audit.py --probe ./limiter-test
+      - name: Composite limiter ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterEngineStandalone.cpp -o limiter-san
+          ./limiter-san
+      - name: Offline output guard independent reference and quality diagnostics
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/OutputPeakGuardResearchStandalone.cpp -o guard-test
+          ./guard-test
+          python tools/reference/output_peak_guard_audit.py --probe ./guard-test
+      - name: Offline output guard ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/OutputPeakGuardResearchStandalone.cpp -o guard-san
+          ./guard-san
+      - name: Streaming guard equivalence and benchmark
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/StreamingOutputPeakGuardStandalone.cpp -o streaming-guard-test
+          ./streaming-guard-test
+          ./streaming-guard-test --benchmark
+      - name: Streaming guard ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingOutputPeakGuardStandalone.cpp -o streaming-guard-san
+          ./streaming-guard-san
+      - name: Sparse FIR exact equivalence and paired benchmark
+        run: |
+          g++ --version
+          lscpu
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-test
+          ./sparse-test
+      - name: Sparse FIR ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-san
+          ./sparse-san
+      - name: Guarded limiter composition and independent output reconstruction
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-test
+          ./guarded-limiter-test
+          python tools/reference/guarded_limiter_audit.py --probe ./guarded-limiter-test
+          ./guarded-limiter-test --benchmark
+          ./guarded-limiter-test --benchmark-variable
+      - name: Guarded limiter ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-san
+          ./guarded-limiter-san
+      - name: Limiter history bounded concurrent publication
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror -pthread Source/Tests/LimiterHistoryStandalone.cpp -o history-test
+          ./history-test
+      - name: Limiter history ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterHistoryStandalone.cpp -o history-san
+          ./history-san
+      - name: Simultaneous controls and independent direct FIR reconstruction
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/CombinedLimiterAuditStandalone.cpp -o combined-test
+          ./combined-test
+      - name: Simultaneous controls ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/CombinedLimiterAuditStandalone.cpp -o combined-san
+          ./combined-san
+      - name: Limiter display aggregation (standalone)
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterHistoryPlotStandalone.cpp -o plot-test
+          ./plot-test
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterHistoryPlotStandalone.cpp -o plot-san
+          ./plot-san
+      - name: Limiter factory preset model
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/LimiterPresetsStandalone.cpp -o presets-test
+          ./presets-test
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/LimiterPresetsStandalone.cpp -o presets-san
+          ./presets-san

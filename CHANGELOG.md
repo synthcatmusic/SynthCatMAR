@@ -2,7 +2,25 @@
 
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
-## [0.5.0] — Phase 5 integration candidate (PR #3, pending merge)
+## [0.6.0] — Phase 6 integration candidate (pending review)
+
+### Added
+- Separate 8x limiter-grade peak detector, lookahead scheduler, release envelope, stereo linking and conservative finite-FIR streaming output guard.
+- Live ceiling, release, link and lookahead; six warm aligned lookahead anchors with interpolation, fixed 20 ms reservation. Seven stable Phase 6 parameter IDs; state format remains v3; default limiter bypass.
+- Pre-limiter gain (existing output_gain ID), drive, final trim before guard; aligned dry trim on local bypass, aligned unity global bypass. Final limiter anchor.
+- Real 5 ms aligned peak/GR history, 1/3/10 s graph, freeze, measured master true-peak hold, eight factory response presets plus derived Custom.
+- Independent C++/Python reference probes, finite reconstruction and simultaneous-control regressions, ASan/UBSan, history concurrency, allocation and editor tests.
+
+### Changed
+- Total fixed supported-rate latency 1416 + round(0.020 × Fs) samples, including bypass. Output trim is on the left panel; legacy output gain is in limiter view.
+- Pixel-aligned ceiling band; preset selection protected against pending asynchronous notifications; exact quantized Release and APVTS lifecycle tests.
+
+### Validation and limitations
+- Build #51 (run 46503016290, commit 283934e649f77cf503c16b34003ccd8b248dcd34): Windows Release 132 registered tests, 24194 checks passed; Debug CRT 132 registered tests, 24195 checks passed, full MSVC CRT allocation hook coverage. Zero failures; one allowed missing external EBU fixture in each suite. Python EBU preparer 6 tests passed; original-file job skipped by design. VST3 artifact 15420215757; editor captures 15419923866. These are pre-version results, not tests of the v0.6.0 candidate.
+- Linux audit #12 passed all standalone and sanitizer steps; Windows focused audit #5 passed 24194 checks. Owner FL Studio smoke screenshots at revision 305e9e0 show active limiting and -1.2 dBTP hold at -1 dBTP ceiling.
+- No arbitrary continuous reconstruction, codec, EBU or real-time certification. Full DAW automation/export/PDC/CPU and cross-host checks remain open; versioned candidate CI and owner approval required. No merge/tag/public release. See [release record](docs/PHASE_6_RELEASE.md).
+
+## [0.5.0] — Phase 5 (PR #3 merged with owner approval)
 
 ### Added
 - Tube, Tape, Transformer and Clean mathematical saturation curves, drive, mix, character, intensity and output.
@@ -20,7 +38,7 @@ All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.
 - Pre-version Builds #44–#46 passed. #46: 120 tests per Windows suite, 21,743 Release / 21,744 Debug CRT checks, zero failures, one allowed external EBU omission each.
 - Independent saturation audit: 864 cases, 1,769,472 samples, max error 1.5543122344752192e-15, no failures; 17,484 standalone sanitizer checks passed.
 - Owner FL Studio smoke confirmation; no whole-plugin real-time certification, complete host profiling, full plugin sanitizer coverage or external EBU certification. True Peak detector limitations remain.
-- Versioned candidate CI pending, no merge/tag/public release. See [release record](docs/PHASE_5_RELEASE.md).
+- Versioned CI passed; PR #3 merged with owner approval, Build #49 green. No tag/public release. See [release record](docs/PHASE_5_RELEASE.md).
 
 ## [0.4.0] - Phase 4: spectrum and stereo analysis
 
