@@ -1,4 +1,6 @@
 #include <memory>
+#include <limits>
+#include <cmath>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
@@ -117,7 +119,23 @@ private:
                 expectEquals (range.interval, 1.f, "release step");
                 expectEquals (range.skew, .35f, "release skew");
                 expectEquals (p->convertFrom0to1 (p->getDefaultValue()), e.def, "release legal default");
-                expectEquals (rig.raw (e.id), e.def, "release actual APVTS default");
+                // JUCE 8.0.8 ParameterAdapter deliberately initializes its
+                // raw atomic using the unsnapped NormalisableRange conversion
+                // for legacy compatibility. Subsequent notifications snap.
+                // Accept only the two values supported by that lifecycle,
+                // and independently bound the initial round-off error.
+                const float raw = rig.raw (e.id);
+                const float unsnapped = range.convertFrom0to1 (p->getDefaultValue());
+                const auto detail = juce::String ("release initial raw: ") + juce::String (static_cast<double> (raw), 9)
+                                  + ", continuous default: " + juce::String (static_cast<double> (unsnapped), 9);
+                expect (std::isfinite (raw) && (raw == unsnapped || raw == e.def), detail);
+                expectWithinAbsoluteError (raw, e.def,
+                    4.f * std::numeric_limits<float>::epsilon() * std::abs (e.def), detail);
+                expectEquals (range.snapToLegalValue (raw), e.def, "release initial raw snaps to legal default");
+                p->setValueNotifyingHost (p->convertTo0to1 (151.f));
+                expectEquals (rig.raw (e.id), 151.f, "release notified value");
+                p->setValueNotifyingHost (p->convertTo0to1 (e.def));
+                expectEquals (rig.raw (e.id), e.def, "release notified default is exact");
                 for (int ms = 5; ms <= 2000; ++ms)
                     expectEquals (p->convertFrom0to1 (p->convertTo0to1 (static_cast<float> (ms))),
                                   static_cast<float> (ms), "release discrete round trip");

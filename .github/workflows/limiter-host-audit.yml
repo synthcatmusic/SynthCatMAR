@@ -1,5 +1,9 @@
 name: Limiter host adapter audit
 on:
+  push:
+    branches: ['feature/phase-6']
+    paths:
+      - '.github/workflows/limiter-host-audit.yml'
   workflow_dispatch:
 permissions:
   contents: read
