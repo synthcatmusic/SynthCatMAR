@@ -90,6 +90,8 @@ jobs:
           ./streaming-guard-san
       - name: Sparse FIR exact equivalence and paired benchmark
         run: |
+          g++ --version
+          lscpu
           g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-test
           ./sparse-test
       - name: Sparse FIR ASan and UBSan

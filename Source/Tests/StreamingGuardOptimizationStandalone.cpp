@@ -30,6 +30,7 @@ static void stages(double beta)
     peakdetail::InterpolationStage<F,H,false> a;
     peakdetail::InterpolationStage<F,H,true> b;
     a.prepare(beta);b.prepare(beta);
+    check(a.coefficientsForAudit()==b.coefficientsForAudit(),"dense/sparse coefficient exact equality");
     for(unsigned i=0;i<30000;++i)
     {
         if(i%4093==0){a.reset();b.reset();}
@@ -39,7 +40,33 @@ static void stages(double beta)
         double x=k<1024?noise():k<1280?(k%7==0?noise():-0.):k==2048?1.:
                  k>=3800?noise()*static_cast<double>(std::numeric_limits<float>::max()):0.;
         auto y=a.process(x),z=b.process(x);
+        if(y!=z&&failures<20)
+        {
+            std::cerr<<"F="<<F<<" H="<<H<<" frame="<<i<<" input="<<std::hexfloat<<x;
+            for(unsigned phase=0;phase<F;++phase)
+                std::cerr<<" phase "<<phase<<": "<<y[phase]<<" vs "<<z[phase];
+            std::cerr<<std::defaultfloat<<'\n';
+        }
         check(y==z,"sparse stage exact equality");
+    }
+}
+// Sweep the exact beginning/end of support, especially the oldest
+// sample omitted by the fractional convolution and a new nonzero on wrap.
+template<unsigned F,unsigned H>
+static void boundaries(double beta)
+{
+    peakdetail::InterpolationStage<F,H,false> a;
+    peakdetail::InterpolationStage<F,H,true> b;
+    a.prepare(beta);b.prepare(beta);
+    for(unsigned gap=2*H-5;gap<=2*H+5;++gap)
+    {
+        a.reset();b.reset();
+        for(unsigned i=0;i<4*H+16;++i)
+        {
+            const double x=i==0?1.:i==gap?-.75:0.;
+            const auto y=a.process(x),z=b.process(x);
+            check(y==z,"sparse support boundary exact equality");
+        }
     }
 }
 using Sample=Sparse::Sample;
@@ -81,6 +108,7 @@ static std::array<double,2> timeRun(Guard& g,unsigned block,unsigned channels,
 int main()
 {
     stages<2,256>(3.);stages<4,16>(8.);
+    boundaries<2,256>(3.);boundaries<4,16>(8.);
     auto a=std::make_unique<Dense>();
     auto b=std::make_unique<Sparse>();
     for(unsigned block:{128u,256u,512u,1024u})for(unsigned ch:{1u,2u})
@@ -98,6 +126,11 @@ int main()
                 check(y.valid==z.valid&&y.gain==z.gain&&y.audio==z.audio,"guard exact dense/sparse equality");
             }
         }
+    if(failures!=0)
+    {
+        std::cerr<<checks<<" checks, "<<failures<<" failures before benchmark\n";
+        return 1;
+    }
     // Same process, same compiler/runner; ABBA reduces timing drift.
     // Timing diagnostic, never substitutes for the exact DSP gates.
     std::cout<<std::setprecision(10);

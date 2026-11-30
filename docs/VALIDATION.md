@@ -101,3 +101,5 @@ Phase 6.2b audit #4 passed optimized and ASan/UBSan 1,263,125 checks each, 115,7
 Phase 6.4a audit #5 passed 162,236 checks each, optimized and ASan/UBSan; 49,152 reference frames, exact float audio, max gain error 1.5543122344752192e-15. Max finite FIR excess -0.200086689 dB, FFT32x -0.126185778 dB, worst RMS change -1.278652673 dB. Phase 6.4b bounded streaming prototype compares against this validated offline implementation, remeasures rounded audio and adds observational benchmark; CI pending. No host change.
 
 Phase 6.4b audit #6 passed 385,689 checks each in optimized and ASan/UBSan, exact float audio vs offline, max FIR excess -0.20008657886626563 dB. B128 stereo mean isolated budget 52.1322% at 192 kHz. Phase 6.4c sparse support optimization and paired ABBA tests pending; preserve full offline comparison. No VST3 behavior change.
+
+Phase 6.4c audit #7 failed with 193/369,920 exact stage equality mismatches; earlier suites passed, sparse sanitizer not reached. Corrective shared coefficient/dot implementation and additional exact checks pending CI; no relaxation of original checks. See STREAMING_GUARD_OPTIMIZATION.md.

@@ -21,6 +21,52 @@ namespace synthcat::dsp
             return sum;
         }
 
+        // Keep coefficient generation and dot arithmetic identical for dense
+        // and sparse specializations, including compiler FP contraction choices.
+#if defined(_MSC_VER)
+#define SYNTHCAT_PEAK_SHARED __declspec(noinline)
+#elif defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 9
+#define SYNTHCAT_PEAK_SHARED __attribute__((noipa))
+#elif defined(__GNUC__) || defined(__clang__)
+#define SYNTHCAT_PEAK_SHARED __attribute__((noinline))
+#else
+#define SYNTHCAT_PEAK_SHARED
+#endif
+        template<unsigned Factor,unsigned Half>
+        struct InterpolationKernel
+        {
+            using Coefficients=std::array<std::array<double,2*Half>,Factor-1>;
+            static SYNTHCAT_PEAK_SHARED void prepare(Coefficients& coeff,double beta) noexcept
+            {
+                const double norm=i0(beta);
+                for(unsigned phase=1;phase<Factor;++phase)
+                {
+                    auto& c=coeff[phase-1];double sum=0.;
+                    for(unsigned i=0;i<2*Half;++i)
+                    {
+                        const double t=static_cast<double>(Half)-1.-i+static_cast<double>(phase)/Factor;
+                        const double r=t/Half;
+                        c[i]=std::sin(pi*t)/(pi*t)*i0(beta*std::sqrt(std::max(0.,1.-r*r)))/norm;
+                        sum+=c[i];
+                    }
+                    for(auto& v:c)v/=sum;
+                }
+            }
+            static SYNTHCAT_PEAK_SHARED double dot(const double* c,const double* w,
+                                                   unsigned begin,unsigned end) noexcept
+            {
+                double a=0,b=0,d=0,e=0;
+                static_assert((2*Half)%4==0,"four-way accumulation");
+                for(unsigned i=begin;i<end;i+=4)
+                {
+                    a+=c[i]*w[i];b+=c[i+1]*w[i+1];
+                    d+=c[i+2]*w[i+2];e+=c[i+3]*w[i+3];
+                }
+                return (a+b)+(d+e);
+            }
+        };
+#undef SYNTHCAT_PEAK_SHARED
+
         // Integer phase is an exact delayed input. Fractional phases use
         // 2*Half taps and DC-normalized Kaiser-windowed sinc. Mirrored history
         // gives a contiguous window without modulo operations per MAC.
@@ -38,22 +84,11 @@ namespace synthcat::dsp
         public:
             void prepare(double beta) noexcept
             {
-                const double norm=i0(beta);
-                for(unsigned phase=1;phase<Factor;++phase)
-                {
-                    auto& c=coeff[phase-1];double sum=0.;
-                    for(unsigned i=0;i<2*Half;++i)
-                    {
-                        const double t=static_cast<double>(Half)-1.-i+static_cast<double>(phase)/Factor;
-                        const double r=t/Half;
-                        c[i]=std::sin(pi*t)/(pi*t)*i0(beta*std::sqrt(std::max(0.,1.-r*r)))/norm;
-                        sum+=c[i];
-                    }
-                    for(auto& v:c)v/=sum;
-                }
+                InterpolationKernel<Factor,Half>::prepare(coeff,beta);
                 reset();
             }
             void reset() noexcept {history.fill(0.);pos=0;span=0;newestAge=taps;}
+            const auto& coefficientsForAudit() const noexcept {return coeff;}
             std::array<double,Factor> process(double x) noexcept
             {
                 if constexpr(Sparse)
@@ -89,14 +124,7 @@ namespace synthcat::dsp
                 for(unsigned phase=1;phase<Factor;++phase)
                 {
                     const auto& c=coeff[phase-1];
-                    double a=0,b=0,d=0,e=0;
-                    static_assert((2*Half)%4==0,"four-way accumulation");
-                    for(unsigned i=begin;i<end;i+=4)
-                    {
-                        a+=c[i]*w[i];b+=c[i+1]*w[i+1];
-                        d+=c[i+2]*w[i+2];e+=c[i+3]*w[i+3];
-                    }
-                    y[phase]=(a+b)+(d+e);
+                    y[phase]=InterpolationKernel<Factor,Half>::dot(c.data(),w,begin,end);
                 }
                 return y;
             }

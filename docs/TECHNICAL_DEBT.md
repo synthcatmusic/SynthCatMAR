@@ -60,3 +60,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Offline guard audit #5 passed on selected stimuli. Streaming candidate uses bounded slots and delay 2B+528, potentially high CPU and latency; benchmark pending, no runtime verifier or universal true-peak guarantee. No host integration. See STREAMING_OUTPUT_PEAK_GUARD.md.
 
 - Streaming guard audit #6 passed but isolated high-rate cost is material. Sparse exact-zero pruning candidate does not change FIR coefficients, latency or arithmetic bound, or fix extreme-edge reconstruction error. Same-binary paired benchmark and regressions pending. No claim of speedup or host readiness before evidence.
+
+- Audit #7 failed exact dense/sparse stage equality (193 mismatches); isolated local GCC/Clang reproduction passed, root cause not proven. Shared arithmetic kernel corrective candidate pending full regression and benchmark. Integration blocked until correctness is green.
