@@ -57,10 +57,11 @@ namespace synthcat::dsp
         bool setRecovery(double releaseMs,double stereoLink) noexcept
         {return prepared&&limiter.setRecovery(releaseMs,stereoLink);}
 
-        Frame process(float left,float right=0.f,double trim=1.,float frameCeiling=0.f) noexcept
+        Frame process(float left,float right=0.f,double trim=1.,float frameCeiling=0.f,
+                      double lookaheadMs=5.) noexcept
         {
             if(!prepared)return {};
-            const auto limited=limiter.process(left,right,frameCeiling);
+            const auto limited=limiter.process(left,right,frameCeiling,lookaheadMs);
             // Do not feed leading invalid silence to guard. Its window
             // origin is aligned to the first real limited frame.
             if(!limited.valid)return {};

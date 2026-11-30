@@ -43,7 +43,7 @@ public:
                 auto b=std::make_unique<LimiterModule>();
                 a->prepare(rate,2048,ch);b->prepare(rate,64,ch);
                 expect(a->isReady()&&b->isReady());
-                const int latency=264+static_cast<int>(std::llround(rate*.005))+1040;
+                const int latency=264+static_cast<int>(std::llround(rate*.020))+1040;
                 expectEquals(a->getLatencySamples(),latency);
                 expectEquals(b->getLatencySamples(),latency);
                 juce::AudioBuffer<float> x(ch,n),y(ch,n);fill(x);fill(y);
@@ -86,7 +86,7 @@ public:
             expect(chain.getActiveOrder()==juce::StringArray{"output_gain","limiter"});
             expect(!chain.requestOrder({"limiter","output_gain"}));
             const int d=chain.getLatencySamples();
-            expectEquals(d,1544);
+            expectEquals(d,2264);
             juce::AudioBuffer<float> audio(2,n);fill(audio);
             run(chain,audio,127);
             const float g=juce::Decibels::decibelsToGain(6.f);

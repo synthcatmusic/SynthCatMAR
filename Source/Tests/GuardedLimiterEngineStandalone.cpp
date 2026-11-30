@@ -235,7 +235,61 @@ static void dynamicCeiling(GuardedLimiterEngine& engine,LimiterEngine& bare)
     }
 }
 
-static int benchmark(GuardedLimiterEngine& e)
+static void variableLookaheadComposite(GuardedLimiterEngine& engine,LimiterEngine& bare)
+{
+    constexpr unsigned size=8193;
+    for(double rate:rates)
+    {
+        auto c=config(rate,1);c.limiter.variableLookahead=true;
+        const auto x=stimulus(size,2);
+        if(!engine.prepare(c)||!bare.prepare(c.limiter)){check(false,"variable composite prepare");continue;}
+        const unsigned l=264+static_cast<unsigned>(std::llround(rate*.020));
+        const unsigned d=l+2*c.guardBlock+528;
+        check(bare.latencySamples()==l&&engine.latencySamples()==d,"variable composite fixed reserve");
+        const auto look=[](unsigned i){return i%1013<300?0.:i%1013<600?20.:5.3;};
+        std::vector<Sample> intermediate(size),out(size);
+        for(unsigned i=0;i<size+l;++i)
+        {
+            const auto v=i<size?x[i]:Sample{};
+            const auto p=bare.process(v[0],v[1],0.f,look(i));
+            check(p.valid==(i>=l),"variable primary validity");
+            if(p.valid)
+            {
+                intermediate[i-l]=p.audio;
+                for(unsigned ch=0;ch<2;++ch)
+                    check(std::abs(x[i-l][ch]*p.gain[ch])<=p.ceiling+1e-12,"variable primary gain cap");
+            }
+        }
+        OutputPeakGuardResearch::Result ref;
+        if(!OutputPeakGuardResearch::process(intermediate,2,c.guardBlock,bare.sampleCeiling(),c.marginDb,ref))
+        {check(false,"variable offline reference");continue;}
+        for(unsigned i=0;i<size+d;++i)
+        {
+            const auto v=i<size?x[i]:Sample{};
+            const auto f=engine.process(v[0],v[1],1.,0.f,look(i));
+            check(f.valid==(i>=d),"variable composite validity");
+            if(f.valid)
+            {
+                const unsigned k=i-d;
+                out[k]=f.audio;
+                check(std::abs(f.guardGain-ref.gain[k])<2e-12,"variable guard equivalence");
+                for(unsigned ch=0;ch<2;++ch)
+                    check(std::abs(static_cast<double>(f.audio[ch])-ref.audio[k][ch])<2e-7,"variable audio equivalence");
+            }
+        }
+        LimiterPeakDetector verify;
+        for(unsigned ch=0;ch<2;++ch)
+        {
+            verify.prepare();
+            double peak=0.;
+            for(unsigned i=0;i<size+LimiterPeakDetector::flushSamples;++i)
+                peak=std::max(peak,verify.process(i<size?out[i][ch]:0.f).truePeak);
+            check(peak<=engine.reconstructionTarget(),"variable output FIR target");
+        }
+    }
+}
+
+static int benchmark(GuardedLimiterEngine& e,bool variable=false)
 {
     using Clock=std::chrono::steady_clock;
     const auto x=stimulus(8192,1);
@@ -245,6 +299,7 @@ static int benchmark(GuardedLimiterEngine& e)
         for(unsigned ch:{1u,2u})for(unsigned batch:{64u,256u,1024u})
         {
             auto c=config(rate,1);c.guardBlock=b;c.limiter.channels=ch;
+            c.limiter.variableLookahead=variable;
             if(!e.prepare(c))return 1;
             for(auto v:x)sink+=e.process(v[0],v[1]).audio[0];
             double sum=0.,worst=0.;unsigned over=0;
@@ -267,6 +322,7 @@ int main(int argc,char** argv)
     auto e=std::make_unique<GuardedLimiterEngine>();
     auto bare=std::make_unique<LimiterEngine>();
     if(argc==2&&std::string(argv[1])=="--benchmark")return benchmark(*e);
+    if(argc==2&&std::string(argv[1])=="--benchmark-variable")return benchmark(*e,true);
     const bool dump=argc==2&&std::string(argv[1])=="--dump";
     std::cout<<std::setprecision(17);
     check(!e->process(1.,1.).valid,"unprepared invalid");
@@ -274,6 +330,7 @@ int main(int argc,char** argv)
     if(dump)return failures?1:0;
     trimModulation(*e,*bare);
     dynamicCeiling(*e,*bare);
+    variableLookaheadComposite(*e,*bare);
     auto c=config(48000.,1);
     check(e->prepare(c),"valid config");
     const auto d=e->latencySamples();

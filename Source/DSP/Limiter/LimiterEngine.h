@@ -2,6 +2,10 @@
 
 #include "../TruePeakMeter/LimiterPeakDetector.h"
 #include "LookaheadGainScheduler.h"
+#include "VariableLookaheadScheduler.h"
+#include <memory>
+#include <new>
+#include <utility>
 #include "LimiterGainEnvelope.h"
 #include <algorithm>
 #include <array>
@@ -26,6 +30,7 @@ namespace synthcat::dsp
             double ceilingDb=-1.;
             double releaseMs=150.;
             double stereoLink=1.;
+            bool variableLookahead=false; // reserve 20 ms, interpolate fixed lanes
         };
         struct Frame
         {
@@ -44,16 +49,26 @@ namespace synthcat::dsp
                ||!std::isfinite(c.releaseMs)||c.releaseMs<5.||c.releaseMs>2000.
                ||!std::isfinite(c.stereoLink)||c.stereoLink<0.||c.stereoLink>1.)
                 return false;
+            // Allocate only during quiescent prepare, and preserve the
+            // previous stream if allocation/configuration fails.
+            std::array<std::unique_ptr<VariableLookaheadScheduler>,2> nextBank;
+            if(c.variableLookahead)
+                for(unsigned ch=0;ch<c.channels;++ch)
+                {
+                    nextBank[ch].reset(new(std::nothrow) VariableLookaheadScheduler);
+                    if(!nextBank[ch]||!nextBank[ch]->prepare(c.sampleRate))return false;
+                }
             const double target=std::pow(10.,c.ceilingDb/20.);
             ceiling=static_cast<float>(target);
             if(static_cast<double>(ceiling)>target)
                 ceiling=std::nextafter(ceiling,0.f);
             channels=c.channels;
-            latency=detectorDelay+c.lookahead;
+            banks=std::move(nextBank);
+            latency=detectorDelay+(banks[0]?banks[0]->lookaheadSamples():c.lookahead);
             for(unsigned ch=0;ch<channels;++ch)
             {
                 detectors[ch].prepare();
-                schedulers[ch].prepare(c.lookahead);
+                if(!banks[ch])schedulers[ch].prepare(c.lookahead);
             }
             envelope.prepare(c.sampleRate,c.releaseMs,c.stereoLink);
             prepared=true;
@@ -66,7 +81,8 @@ namespace synthcat::dsp
             for(unsigned ch=0;ch<channels;++ch)
             {
                 detectors[ch].reset();
-                schedulers[ch].reset();
+                if(banks[ch])banks[ch]->reset();
+                else schedulers[ch].reset();
             }
             envelope.reset();
             for(auto& slot:delay)slot={};
@@ -82,7 +98,7 @@ namespace synthcat::dsp
 
         // Zero sentinel means the original fixed prepared ceiling. The host
         // supplies a positive, rounded-down linear gain for each input frame.
-        Frame process(float left,float right=0.f,float frameCeiling=0.f) noexcept
+        Frame process(float left,float right=0.f,float frameCeiling=0.f,double lookaheadMs=5.) noexcept
         {
             if(!prepared)return {};
             const std::array<float,2> input{clean(left),channels==2?clean(right):0.f};
@@ -99,7 +115,8 @@ namespace synthcat::dsp
             {
                 const auto p=detectors[ch].process(input[ch]);
                 const double requested=p.truePeak>detectorCeiling?static_cast<double>(detectorCeiling)/p.truePeak:1.;
-                cap[ch]=schedulers[ch].process(requested).gain;
+                cap[ch]=banks[ch]?banks[ch]->process(requested,lookaheadMs).gain
+                                 :schedulers[ch].process(requested).gain;
             }
             if(channels==1)cap[1]=cap[0];
 
@@ -128,6 +145,7 @@ namespace synthcat::dsp
         static float clean(float x) noexcept{return std::isfinite(x)?x:0.f;}
         std::array<LimiterPeakDetector,2> detectors;
         std::array<LookaheadGainScheduler,2> schedulers;
+        std::array<std::unique_ptr<VariableLookaheadScheduler>,2> banks;
         LimiterGainEnvelope envelope;
         std::array<std::array<float,2>,maxLatency+1> delay{};
         std::array<float,maxLatency+1> ceilings{};

@@ -86,6 +86,7 @@ jobs:
           ./guarded-limiter-test
           python tools/reference/guarded_limiter_audit.py --probe ./guarded-limiter-test
           ./guarded-limiter-test --benchmark
+          ./guarded-limiter-test --benchmark-variable
       - name: Guarded limiter ASan and UBSan
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/GuardedLimiterEngineStandalone.cpp -o guarded-limiter-san

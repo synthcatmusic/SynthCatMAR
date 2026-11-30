@@ -12,8 +12,8 @@ namespace
 
     constexpr double kRates[]      = { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 };
     constexpr int    kBlockSizes[] = { 1, 7, 64, 480, 512, 2048, 4096, 5000, 10000 };
-    int expectedLatency (double sr) { return 112 + 264 + static_cast<int> (std::llround (sr * .005)) + 1040; }
-    constexpr int kLatency = 1656; // 48 kHz
+    int expectedLatency (double sr) { return 112 + 264 + static_cast<int> (std::llround (sr * .020)) + 1040; }
+    constexpr int kLatency = 2376; // 48 kHz
     constexpr double kPi           = 3.14159265358979323846;
 
     juce::AudioBuffer<float> makeSine (int channels, int numSamples, double sr, double freq, float amp)
@@ -134,7 +134,7 @@ private:
         Rig rig (48000.0, 512, 2);
 
         expectEquals (rig.proc.getLatencySamples(), kLatency);
-        expectEquals (rig.proc.getParameters().size(), 20); // existing IDs plus five limiter controls
+        expectEquals (rig.proc.getParameters().size(), 21); // existing IDs plus six limiter controls
         expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
 
         using Layout = juce::AudioProcessor::BusesLayout;

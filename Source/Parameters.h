@@ -33,6 +33,7 @@ namespace synthcat::params
         inline constexpr const char* limiterCeiling = "limiter_ceiling";
         inline constexpr const char* limiterRelease = "limiter_release";
         inline constexpr const char* limiterStereoLink = "limiter_stereo_link";
+        inline constexpr const char* limiterLookahead = "limiter_lookahead";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -118,6 +119,11 @@ namespace synthcat::params
             ParameterID { id::limiterStereoLink, kParameterVersionPhase6 }, "Limiter Stereo Link",
             NormalisableRange<float> (0.f, 100.f, 1.f), 100.f,
             AudioParameterFloatAttributes().withLabel ("%")));
+
+        layout.add (std::make_unique<AudioParameterFloat> (
+            ParameterID { id::limiterLookahead, kParameterVersionPhase6 }, "Limiter Lookahead",
+            NormalisableRange<float> (0.f, 20.f, .1f), 5.f,
+            AudioParameterFloatAttributes().withLabel ("ms")));
 
         return layout;
     }

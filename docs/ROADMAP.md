@@ -50,3 +50,5 @@ Phase 6.5a adapter audit #1 and DSP #10 passed. Phase 6.5b registers limiter at 
 Phase 6.5b Windows/DSP audits passed. Phase 6.5c1 adds drive/trim, real aligned wet-history publication and host test candidates. Manual CI during current quota constraint. Remaining ceiling/release/link/lookahead controls, actual UI and host tests staged separately.
 
 Phase 6.5c2 candidate adds live Ceiling/Release/Stereo Link, preserving fixed PDC. Next: configurable lookahead policy, explicit active/bypass status and aligned telemetry, GUI and validation. Both focused workflows remain manual.
+
+Phase 6.5c3: live lookahead candidate interpolates six warm, delay-aligned windows (0/1/2/5/10/20 ms), with fixed 20 ms reserve and 20 ms control ramp. Total supported-rate delay 1416+round(.020*Fs), including saturation; new latency supersedes earlier 5 ms reserve. All six controls registered, tests pending. See LIMITER_VARIABLE_LOOKAHEAD.md.

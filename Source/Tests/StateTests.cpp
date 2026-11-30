@@ -94,6 +94,7 @@ private:
             { pid::limiterCeiling, false, -24, 0, -1, 4 },
             { pid::limiterRelease, false, 5, 2000, 150, 4 },
             { pid::limiterStereoLink, false, 0, 100, 100, 4 },
+            { pid::limiterLookahead, false, 0, 20, 5, 4 },
         };
 
         for (auto& e : frozen)
@@ -302,9 +303,9 @@ private:
 
         run (9600, 38400);
         expectWithinAbsoluteError (buf.getSample (0, 47999), (0.5f + 0.3f) * 2.0f, 1.0e-5f);      // y -> x
-        // The final bypass delay follows the offset probe. First 1544 samples
-        // are silent; the offset-only interval is delayed by exactly 1544.
-        constexpr int limiterDelay = 1544, totalLatency = 1656;
+        // The final bypass delay follows the offset probe. First 2264 samples
+        // are silent; the offset-only interval is delayed by exactly 2264.
+        constexpr int limiterDelay = 2264, totalLatency = 2376;
         expectEquals (buf.getMagnitude (0, 0, limiterDelay), 0.0f);
         expectWithinAbsoluteError (buf.getSample (0, limiterDelay), 0.3f, 1.0e-5f);
         expectWithinAbsoluteError (buf.getSample (0, totalLatency-1), 0.3f, 1.0e-5f);

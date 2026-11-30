@@ -43,7 +43,8 @@ SynthCatProcessor::SynthCatProcessor()
         apvts.getRawParameterValue (pid::limiterOutputTrim),
         apvts.getRawParameterValue (pid::limiterCeiling),
         apvts.getRawParameterValue (pid::limiterRelease),
-        apvts.getRawParameterValue (pid::limiterStereoLink));
+        apvts.getRawParameterValue (pid::limiterStereoLink),
+        apvts.getRawParameterValue (pid::limiterLookahead));
     limiterModule = limiter.get();
     chain.addModule ({ "limiter", "Limiter", Anchor::Last, true }, std::move(limiter));
     chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));

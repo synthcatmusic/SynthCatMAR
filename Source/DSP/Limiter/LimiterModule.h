@@ -25,9 +25,10 @@ namespace synthcat::dsp
                                const std::atomic<float>* trim=nullptr,
                                const std::atomic<float>* ceilingParam=nullptr,
                                const std::atomic<float>* releaseParam=nullptr,
-                               const std::atomic<float>* linkParam=nullptr) noexcept
+                               const std::atomic<float>* linkParam=nullptr,
+                               const std::atomic<float>* lookaheadParam=nullptr) noexcept
             : driveDb(drive),trimDb(trim),ceilingDbParam(ceilingParam),
-              releaseMsParam(releaseParam),linkPercentParam(linkParam) {}
+              releaseMsParam(releaseParam),linkPercentParam(linkParam),lookaheadMsParam(lookaheadParam) {}
         bool readHistory(LimiterHistory::Snapshot& snapshot) const noexcept
         {return history.read(snapshot);}
 
@@ -40,7 +41,8 @@ namespace synthcat::dsp
             GuardedLimiterEngine::Config c;
             c.limiter.sampleRate=sampleRate;
             c.limiter.channels=static_cast<unsigned>(numChannels);
-            c.limiter.lookahead=static_cast<unsigned>(std::llround(sampleRate*lookaheadMs/1000.));
+            c.limiter.lookahead=static_cast<unsigned>(std::llround(sampleRate*.020));
+            c.limiter.variableLookahead=true;
             c.limiter.ceilingDb=plain(ceilingDbParam,-24.f,0.f,static_cast<float>(ceilingDb));
             c.limiter.releaseMs=plain(releaseMsParam,5.f,2000.f,static_cast<float>(releaseMs));
             c.limiter.stereoLink=.01*plain(linkPercentParam,0.f,100.f,100.f);
@@ -51,6 +53,7 @@ namespace synthcat::dsp
             driveGain.reset(sampleRate,.02);
             trimGain.reset(sampleRate,.02);
             ceilingGain.reset(sampleRate,.02);
+            lookaheadControl.reset(sampleRate,.02);
             reset();
         }
         void reset() noexcept override
@@ -62,6 +65,7 @@ namespace synthcat::dsp
             driveGain.setCurrentAndTargetValue(target(driveDb,0.f,24.f));
             trimGain.setCurrentAndTargetValue(target(trimDb,-24.f,0.f));
             ceilingGain.setCurrentAndTargetValue(ceilingTarget());
+            lookaheadControl.setCurrentAndTargetValue(lookaheadTarget());
         }
         bool isReady() const noexcept {return ready;}
         int getLatencySamples() const noexcept override
@@ -77,6 +81,7 @@ namespace synthcat::dsp
             driveGain.setTargetValue(target(driveDb,0.f,24.f));
             trimGain.setTargetValue(target(trimDb,-24.f,0.f));
             ceilingGain.setTargetValue(ceilingTarget());
+            lookaheadControl.setTargetValue(lookaheadTarget());
             updateRecovery();
             for(int i=0;i<numSamples;++i)
             {
@@ -88,7 +93,7 @@ namespace synthcat::dsp
                 const double requested=ceilingGain.getNextValue();
                 float cap=static_cast<float>(requested);
                 if(static_cast<double>(cap)>requested)cap=std::nextafter(cap,0.f);
-                const auto f=engine.process(l,r,trimGain.getNextValue(),cap);
+                const auto f=engine.process(l,r,trimGain.getNextValue(),cap,lookaheadControl.getNextValue());
                 channels[0][i]=f.audio[0];
                 if(numChannels==2)channels[1][i]=f.audio[1];
                 if(f.valid)
@@ -103,6 +108,8 @@ namespace synthcat::dsp
             const float v=p?p->load(std::memory_order_relaxed):fallback;
             return std::isfinite(v)?std::clamp(v,lo,hi):fallback;
         }
+        double lookaheadTarget() const noexcept
+        {return plain(lookaheadMsParam,0.f,20.f,static_cast<float>(lookaheadMs));}
         double ceilingTarget() const noexcept
         {return std::pow(10.,plain(ceilingDbParam,-24.f,0.f,static_cast<float>(ceilingDb))/20.);}
         void updateRecovery() noexcept
@@ -126,8 +133,9 @@ namespace synthcat::dsp
         const std::atomic<float>* ceilingDbParam;
         const std::atomic<float>* releaseMsParam;
         const std::atomic<float>* linkPercentParam;
+        const std::atomic<float>* lookaheadMsParam;
         juce::SmoothedValue<float,juce::ValueSmoothingTypes::Multiplicative> driveGain,trimGain;
-        juce::SmoothedValue<double,juce::ValueSmoothingTypes::Linear> ceilingGain;
+        juce::SmoothedValue<double,juce::ValueSmoothingTypes::Linear> ceilingGain,lookaheadControl;
         GuardedLimiterEngine engine;
         LimiterHistory history;
         std::array<float,GuardedLimiterEngine::maxLatency+1> inputDelay{};

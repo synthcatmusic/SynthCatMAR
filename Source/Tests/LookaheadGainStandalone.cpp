@@ -1,4 +1,5 @@
 #include "../DSP/Limiter/LookaheadGainScheduler.h"
+#include "../DSP/Limiter/VariableLookaheadScheduler.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -27,6 +28,65 @@ static std::vector<double> caps(unsigned count)
     }
     return x;
 }
+// Compare the bank against a separately computed offline sliding minimum
+// followed by a rectangular average. No scheduler implementation reused.
+static void variableLookahead()
+{
+    using synthcat::dsp::VariableLookaheadScheduler;
+    auto b=std::make_unique<VariableLookaheadScheduler>();
+    constexpr std::array<double,6> ms{0.,1.,2.,5.,10.,20.};
+    const auto x=caps(12000);
+    for(double rate:{44100.,48000.,88200.,96000.,176400.,192000.})
+    {
+        check(b->prepare(rate),"variable prepare");
+        const auto h=static_cast<unsigned>(std::llround(rate*.020));
+        check(b->lookaheadSamples()==h,"fixed reserve");
+        std::array<std::vector<double>,6> reference;
+        for(unsigned k=0;k<ms.size();++k)
+        {
+            const auto l=static_cast<unsigned>(std::llround(rate*ms[k]/1000.));
+            // Prefix sums of independently computed window minima.
+            std::vector<double> prefix(x.size()+1,0.);
+            for(unsigned i=0;i<x.size();++i)
+            {
+                const auto from=i>=l?i-l:0;
+                const auto m=*std::min_element(x.begin()+from,x.begin()+i+1);
+                prefix[i+1]=prefix[i]+m;
+            }
+            reference[k].resize(x.size());
+            for(unsigned i=0;i<x.size();++i)
+            {
+                const auto from=i>=l?i-l:0;
+                const double pad=i<l?static_cast<double>(l-i):0.;
+                reference[k][i]=(prefix[i+1]-prefix[from]+pad)/(l+1);
+                if(i>=l)reference[k][i]=std::min(reference[k][i],x[i-l]);
+            }
+        }
+        for(unsigned i=0;i<x.size();++i)
+        {
+            const double look=i%17<6?ms[i%17]:20.*(i%997)/996.;
+            const auto actual=b->process(x[i],look);
+            check(actual.valid==(i>=h),"variable exact latency");
+            if(i<h)continue;
+            unsigned k=0;
+            while(k+1<ms.size()-1&&look>ms[k+1])++k;
+            const auto l0=static_cast<unsigned>(std::llround(rate*ms[k]/1000.));
+            const auto l1=static_cast<unsigned>(std::llround(rate*ms[k+1]/1000.));
+            const double w=(look-ms[k])/(ms[k+1]-ms[k]);
+            const double expected=(1.-w)*reference[k][i-h+l0]+w*reference[k+1][i-h+l1];
+            check(std::abs(actual.gain-expected)<2e-10,"variable offline gain reference");
+            check(actual.gain>=0.&&actual.gain<=x[i-h],"variable delayed cap");
+        }
+        check(!b->prepare(32000.)&&b->lookaheadSamples()==h,"invalid prepare preserves bank");
+        b->reset();
+        for(unsigned i=0;i<h+10;++i)
+        {
+            const auto f=b->process(1.,static_cast<double>(i%21));
+            check(f.valid==(i>=h)&&f.gain==1.,"variable reset unity");
+        }
+    }
+}
+
 int main(int argc,char** argv)
 {
     auto d=std::make_unique<LookaheadGainScheduler>();
@@ -84,6 +144,7 @@ int main(int argc,char** argv)
     check(d->process(std::numeric_limits<double>::infinity()).gain==0.,"Inf cap fail closed");
     check(d->process(-1.).gain==0.,"negative cap");
     check(d->process(2.).gain==1.,"cap above unity");
+    variableLookahead();
     // Long deterministic stress, no allocation in process/reset source.
     d->prepare(240);
     std::uint32_t s=17;

@@ -23,3 +23,5 @@ Current v0.5.0 candidate supersedes the earlier standalone/prepare-only mileston
 Phase 6.5b candidate: final limiter anchor after output gain, default bypass, 5 ms lookahead and fixed configuration within prepare. Existing saturation latency 112 plus limiter 1304+round(.005*Fs) samples at supported rates. No positive post-limiter master gain; global bypass and audition outside protection. Stable limiter_bypass ID. See LIMITER_HOST_REGISTRATION.md.
 
 Phase 6.5c2 candidate: live release/link 20 ms coefficient ramps, per-input ceiling timeline and conservative variable guard budget. Fixed timing unchanged; no universal ideal reconstruction claim. See LIMITER_DYNAMIC_CONTROLS.md.
+
+Phase 6.5c3 candidate supersedes the earlier 5 ms reservation: 20 ms fixed reserve, 0–20 ms automated control interpolating aligned anchor responses at 0/1/2/5/10/20 ms; total latency 1416+round(.020*Fs). No arbitrary-window equivalence or measured performance claim. See LIMITER_VARIABLE_LOOKAHEAD.md.

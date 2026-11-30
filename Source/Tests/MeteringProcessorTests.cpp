@@ -61,7 +61,7 @@ namespace
     {
         for (int ch = 0; ch < in.getNumChannels(); ++ch)
             for (int i = 0; i < in.getNumSamples(); ++i)
-                if (out.getSample (ch, i) != (i < 1656 ? 0.0f : in.getSample (ch, i-1656))) return false;
+                if (out.getSample (ch, i) != (i < 2376 ? 0.0f : in.getSample (ch, i-2376))) return false;
         return true;
     }
 
@@ -103,7 +103,7 @@ private:
         expect (s.integratedValid && s.shortTermValid);
         expectWithinAbsoluteError (s.integratedLufs, -23.0f, 0.1f);
         expectWithinAbsoluteError (s.samplePeakHoldDb[0], -23.0f, 0.01f);
-        expectEquals (rig.proc.getLatencySamples(), 1656);
+        expectEquals (rig.proc.getLatencySamples(), 2376);
     }
 
     void testMeterFollowsOutputGain()

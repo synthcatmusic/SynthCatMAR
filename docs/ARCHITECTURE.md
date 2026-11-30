@@ -78,3 +78,5 @@ Phase 5.5b candidate: the saturation module is registered as a free module, bypa
 Current Phase 5 architecture: saturation registered between anchored gains; fixed 112 samples, warm bypass, live factor switching, nine APVTS IDs and immutable reference RMS lookup initialized outside processing. State format remains v3. Prior descriptions are historical. See [SATURATION_HOST.md](SATURATION_HOST.md).
 
 Phase 6.5b candidate: Input Gain -> Saturation -> Output Gain -> Limiter -> POST analysis/metering -> temporary monitor. The limiter is registered after output gain with Last anchor. Existing state orders repaired to include limiter, default warm bypass. Latency including saturation 1656 samples at 48 kHz; host PDC reported at prepare, independent of bypass. See LIMITER_HOST_REGISTRATION.md.
+
+Phase 6.5c3 candidate: variable lookahead bank allocated only at prepare, six warm lanes per active channel aligned to 20 ms maximum. Whole plugin delay 2376 samples at 48 kHz; fixed under bypass and control changes. See LIMITER_VARIABLE_LOOKAHEAD.md. No active routing changes.
