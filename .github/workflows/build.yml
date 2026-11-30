@@ -52,6 +52,27 @@ jobs:
       - name: Run tests (Debug CRT, full allocation coverage expected)
         run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
 
+  compressor-core-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent Python reference
+        run: python tools/reference/compressor_check.py
+      - name: Extended scalar tests
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core
+          /tmp/compressor-core
+      - name: Address and undefined behavior sanitizers
+        run: |
+          g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
+          /tmp/compressor-core-san
+          CXXFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+
   ebu-preparer-tests:
     runs-on: ubuntu-latest
     steps:
