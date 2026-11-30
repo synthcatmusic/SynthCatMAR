@@ -9,7 +9,7 @@ Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 dev
 | 3 | Loudness, LRA, RMS, peaks, clipping, history | Consolidated with documented limitations |
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
 | 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
-| 6 | Lookahead true-peak limiter | 6.7c: implemented and registered, Linux #12 / Windows #5 passed; FL Studio smoke evidence; final integration and host checks open |
+| 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
 | 7 | Compressor, transient shaper, three-band dynamics | Planned |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
@@ -66,3 +66,5 @@ Phase 6.6c candidate adds eight limiter factory response presets with APVTS matc
 Phase 6.7a: local exact-blob regression repeated successfully, focused Windows screenshots enabled, pending asynchronous preset selection protected. Manual Linux and Windows audits, Debug CRT, host listening/PDC and release readiness remain pending. No version bump or merge.
 
 Phase 6.7c: focused Linux #12 and Windows #5 green (24194 checks, zero failures, one expected EBU omission), VST3 and screenshots reviewed. Owner FL Studio screenshots show active Smooth limiter and -1.2 dBTP hold at -1 dBTP ceiling; partial host smoke evidence only. Full integration/Debug CRT next, followed by remaining host validation and version/PR. See PHASE_6_VALIDATION_GATE.md.
+
+Phase 6.7d/e: Build #51 (run 46503016290, commit 283934e649f77cf503c16b34003ccd8b248dcd34): Windows Release 132 registered tests, 24194 checks passed; Debug CRT 132 registered tests, 24195 checks passed, full MSVC CRT allocation hook coverage. Zero failures; one allowed missing external EBU fixture in each suite. Python EBU preparer 6 tests passed; original-file job skipped by design. VST3 artifact 15420215757; editor captures 15419923866. These are pre-version results, not tests of the v0.6.0 candidate. Version 0.6.0 candidate prepared; draft PR and candidate CI, remaining DAW checks and explicit owner approval before merge. Phase 7 starts from approved main merge, not before.

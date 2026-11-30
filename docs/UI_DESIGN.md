@@ -29,3 +29,5 @@ Real scrolling aligned peak envelopes, selectable 1/3/10 s, graph-only freeze, h
 
 ## Phase 6.6c candidate
 Response preset selector: Transparent, Punchy, Smooth, Aggressive, Streaming, Wide Stereo, Broadcast and Classical. Changes only four response parameters (ceiling/lookahead/release/link), preserves all gain staging and bypass. Factory matching is derived from actual APVTS values; manual/host edits display Custom unless matching another preset. Preset selector is not a new parameter. Host-notified parameter gestures, not a transactional simultaneous update. See LIMITER_PRESETS.md.
+
+Phase 6 v0.6.0 candidate: actual Windows renders and owner FL Studio screenshots reviewed; minimum 880x560 retained. Pixel-aligned ceiling band and asynchronous preset protection verified by CI. Full redesign/localization remain Phase 10. Host automation, accessibility and performance review remain open.

@@ -27,3 +27,5 @@ Phase 6.5c2 candidate: live release/link 20 ms coefficient ramps, per-input ceil
 Phase 6.5c3 candidate supersedes the earlier 5 ms reservation: 20 ms fixed reserve, 0–20 ms automated control interpolating aligned anchor responses at 0/1/2/5/10/20 ms; total latency 1416+round(.020*Fs). No arbitrary-window equivalence or measured performance claim. See LIMITER_VARIABLE_LOOKAHEAD.md.
 
 Phase 6.5c4 candidate: final trim is applied before wet guard and equivalently delayed on the local dry path, without applying drive or limiting to that path. Global bypass remains unity aligned. Final pre-monitor sample peak history includes actual master path; wet GR excludes trim. See LIMITER_ROUTING_TELEMETRY.md.
+
+Phase 6 v0.6.0 candidate: registered final limiter with seven stable IDs, variable anchor lookahead, finite-FIR guard, aligned trim and wet telemetry, history/presets. Build #51 Release/Debug CRT passed pre-version. Existing meter remains separate; no arbitrary reconstruction or bypass/monitor ceiling guarantee. See PHASE_6_RELEASE.md and LIMITER_ROUTING_TELEMETRY.md.
