@@ -11,7 +11,8 @@ namespace synthcat::dsp
     // Bounded streaming equivalent of OutputPeakGuardResearch, experimental.
     // The finite FIR grid is the target, not continuous ideal reconstruction.
     // No heap allocation, waits, locks or transcendentals in process/reset.
-    class StreamingOutputPeakGuard final
+    template<bool Sparse>
+    class StreamingOutputPeakGuardImpl final
     {
     public:
         using Sample=std::array<float,2>;
@@ -108,8 +109,8 @@ namespace synthcat::dsp
     private:
         struct Slot
         {
-            std::array<peakdetail::InterpolationStage<2,256>,2> first;
-            std::array<peakdetail::InterpolationStage<4,16>,2> second;
+            std::array<peakdetail::InterpolationStage<2,256,Sparse>,2> first;
+            std::array<peakdetail::InterpolationStage<4,16,Sparse>,2> second;
             std::uint64_t id=0,center=0,end=0;
             double peak=0.;
             bool active=false;
@@ -132,4 +133,7 @@ namespace synthcat::dsp
         double target_=0.,safe_=0.;
         bool prepared_=false;
     };
+
+    // Dense specialization retained as a same-binary performance/reference control.
+    using StreamingOutputPeakGuard=StreamingOutputPeakGuardImpl<true>;
 }

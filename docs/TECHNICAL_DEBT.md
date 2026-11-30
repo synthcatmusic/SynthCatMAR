@@ -58,3 +58,5 @@ Experimental separate fixed-8x detector candidate, long 2x first stage and short
 - Composite limiter audit #4 confirms scalar correctness but output peak excess up to +0.813 dB FIR. Offline guard candidate bounds finite FIR grid by absolute contribution budgets; substantial attenuation and additional latency/cost possible, full-record allocation explicitly not realtime. Ideal near-Nyquist error and FFT-grid excess remain open. See OUTPUT_PEAK_GUARD.md.
 
 - Offline guard audit #5 passed on selected stimuli. Streaming candidate uses bounded slots and delay 2B+528, potentially high CPU and latency; benchmark pending, no runtime verifier or universal true-peak guarantee. No host integration. See STREAMING_OUTPUT_PEAK_GUARD.md.
+
+- Streaming guard audit #6 passed but isolated high-rate cost is material. Sparse exact-zero pruning candidate does not change FIR coefficients, latency or arithmetic bound, or fix extreme-edge reconstruction error. Same-binary paired benchmark and regressions pending. No claim of speedup or host readiness before evidence.

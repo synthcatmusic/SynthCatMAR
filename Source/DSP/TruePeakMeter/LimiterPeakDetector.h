@@ -24,13 +24,17 @@ namespace synthcat::dsp
         // Integer phase is an exact delayed input. Fractional phases use
         // 2*Half taps and DC-normalized Kaiser-windowed sinc. Mirrored history
         // gives a contiguous window without modulo operations per MAC.
-        template<unsigned Factor,unsigned Half>
+        template<unsigned Factor,unsigned Half,bool Sparse=false>
         class InterpolationStage final
         {
             static constexpr unsigned taps=2*Half+1;
             std::array<double,2*taps> history{};
             std::array<std::array<double,2*Half>,Factor-1> coeff{};
             unsigned pos=0;
+            // Conservative nonzero bounding interval, in samples of age.
+            // span counts from newest to oldest potentially nonzero sample;
+            // newestAge tracks the actual most recent nonzero input.
+            unsigned span=0,newestAge=taps;
         public:
             void prepare(double beta) noexcept
             {
@@ -49,19 +53,45 @@ namespace synthcat::dsp
                 }
                 reset();
             }
-            void reset() noexcept {history.fill(0.);pos=0;}
+            void reset() noexcept {history.fill(0.);pos=0;span=0;newestAge=taps;}
             std::array<double,Factor> process(double x) noexcept
             {
+                if constexpr(Sparse)
+                {
+                    if(span!=0&&span<taps)++span;
+                    if(x!=0.)
+                    {
+                        if(span==0)span=1;
+                        newestAge=0;
+                    }
+                    else if(newestAge<taps)
+                    {
+                        ++newestAge;
+                        if(newestAge==taps)span=0;
+                    }
+                }
                 history[pos]=history[pos+taps]=x;
                 if(++pos==taps)pos=0;
                 const double* w=history.data()+pos;
                 std::array<double,Factor> y{};y[0]=w[Half];++w;
+                unsigned begin=0,end=2*Half;
+                if constexpr(Sparse)
+                {
+                    // Fractional pointer skips the oldest history entry.
+                    // Round outward to the original four accumulator lanes.
+                    // Every omitted coefficient multiplies an exact zero.
+                    if(span==0||newestAge>=2*Half)return y;
+                    const unsigned first=span>=2*Half?0:2*Half-span;
+                    const unsigned last=2*Half-newestAge;
+                    begin=first&~3u;
+                    end=(last+3u)&~3u;
+                }
                 for(unsigned phase=1;phase<Factor;++phase)
                 {
                     const auto& c=coeff[phase-1];
                     double a=0,b=0,d=0,e=0;
                     static_assert((2*Half)%4==0,"four-way accumulation");
-                    for(unsigned i=0;i<2*Half;i+=4)
+                    for(unsigned i=begin;i<end;i+=4)
                     {
                         a+=c[i]*w[i];b+=c[i+1]*w[i+1];
                         d+=c[i+2]*w[i+2];e+=c[i+3]*w[i+3];

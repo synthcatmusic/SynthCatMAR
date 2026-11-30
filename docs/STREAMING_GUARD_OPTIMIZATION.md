@@ -1,0 +1,12 @@
+# Phase 6.4c — exact-zero pruning in the streaming peak guard
+
+Audit #6 passed all 385,689 checks in optimized and sanitizer suites, exact float audio compared with audited offline prototype. Baseline isolated stereo mean budget at 192 kHz is 52.1322% for B128 and 21.5426% for B1024, measured on one Linux runner. Significant cost before adding limiter, saturation or metering.
+
+## Optimization
+Optional compile-time sparse specialization in InterpolationStage, enabled only in the experimental StreamingOutputPeakGuard. The existing detector and offline reference still use dense specialization. Track a conservative age span from the oldest potentially nonzero input and the actual age of the newest nonzero input. If the newest has aged out, the entire ring is zero; if there are gaps inside the span, conservatively retain them. Fractional history excludes the oldest slot, so bound the nonzero interval in its coordinate system and round outward to four-tap boundaries. Skip only known exact-zero products, retain the original four accumulator lanes and order of all other products. Integral phase remains exact. No approximate small-signal threshold, coefficient change, filter length change, extra delay, or changed reconstruction policy. Requires finite inputs as in the existing sanitized guard; internal double arithmetic is finite for float inputs. Dense and sparse compare by numerical equality, not signed-zero bit identity. Worst-case MAC bound unchanged; improvement expected only where history contains zero support, measured results required. Small fixed counter storage added.
+
+## Validation
+Retain complete offline reference test and output FIR gate. New same-binary comparison uses dense/sparse versions of both interpolation stages (30,000 frames each) and 32 guard configurations with noise, bursts, quiet and dense input, exact gain/audio/valid equality. Test reset, zero runs, signed zero, extreme finite input and ring wrap. Paired ABBA benchmark on same process with 16 cases (four B, two channels, two signal patterns), 16,384 timed frames per run, 256-frame means and maxima. Reports dense/sparse ratio and sparse 192k budget; observational shared-runner timing, not a hard realtime guarantee. Optimized and ASan/UBSan CI pending. No plugin integration.
+
+## Remaining
+Analyze results, including dense cases and reset bursts, and measure complete pipeline before adopting. No guarantee of arbitrary ideal reconstructed peaks, no host latency/order decisions, no new parameters or presets.

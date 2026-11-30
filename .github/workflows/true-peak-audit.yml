@@ -12,6 +12,7 @@ on:
       - 'Source/Tests/LimiterEngineStandalone.cpp'
       - 'Source/Tests/OutputPeakGuardResearchStandalone.cpp'
       - 'Source/Tests/StreamingOutputPeakGuardStandalone.cpp'
+      - 'Source/Tests/StreamingGuardOptimizationStandalone.cpp'
       - 'tools/reference/output_peak_guard_audit.py'
       - 'tools/reference/limiter_engine_audit.py'
       - 'tools/reference/limiter_gain_envelope_audit.py'
@@ -87,3 +88,11 @@ jobs:
         run: |
           g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingOutputPeakGuardStandalone.cpp -o streaming-guard-san
           ./streaming-guard-san
+      - name: Sparse FIR exact equivalence and paired benchmark
+        run: |
+          g++ -std=c++17 -O3 -Wall -Wextra -Wpedantic -Werror Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-test
+          ./sparse-test
+      - name: Sparse FIR ASan and UBSan
+        run: |
+          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -fno-pie -no-pie Source/Tests/StreamingGuardOptimizationStandalone.cpp -o sparse-san
+          ./sparse-san

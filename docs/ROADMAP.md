@@ -42,3 +42,5 @@ Phase 5 closeout: independent audit and standalone sanitizer suites passed; owne
 4. Verify output reconstruction and ceiling policy, including post-gain/order constraints.
 5. Host integration, state, fixed latency, bypass and controls; then GUI.
 6. Full numerical, allocation, performance and host validation before v0.6.0. No claim of arbitrary-signal peak guarantees.
+
+Phase 6.4b streaming guard equivalence audit #6 passed; isolated cost substantial at high rates. Phase 6.4c exact-zero FIR pruning candidate adds paired same-runner performance and exact dense/sparse equality tests. No host integration until reviewed.

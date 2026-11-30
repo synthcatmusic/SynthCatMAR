@@ -21,3 +21,6 @@ These are guard-only latency and arithmetic bounds, not measured CPU cost. Add t
 
 ## Next gate
 Assess actual timing and attenuation; optimize or reject the streaming design if it is too costly. Explore lower-cost output protection and explicit bandwidth/estimator policy; maintain independent FFT diagnostics. Define host ordering, fixed latency, controls and bypass only after acceptable numerical/performance results. No changes to main.
+
+## Audit #6 verified
+[Run 46454915758](https://github.com/synthcatmusic/SynthCatMasteringToolkit/actions/runs/46454915758) passed optimized and ASan/UBSan 385,689 checks each, max gain errors 5.5511151231257827e-17 and 1.1102230246251565e-16 respectively, exact float audio, maximum FIR excess -0.20008657886626563 dB. Object size 238,968 bytes on that runner. Baseline stereo mean budget at 48/192 kHz: B128 13.033/52.1322%, B256 8.7013/34.8052%, B512 6.48552/25.9421%, B1024 5.38566/21.5426%. Guard alone; 256-frame block means, shared Linux runner. New sparse FIR candidate and paired audit in STREAMING_GUARD_OPTIMIZATION.md.
