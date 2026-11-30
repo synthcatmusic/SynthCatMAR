@@ -33,3 +33,7 @@ Combined audit: 36 configurations, 294948 frames; max grid ratio 0.9999900115349
 5. Version 0.6.0 and release notes only when ready for validation; repeat relevant checks at versioned SHA, PR for owner review. No merge or release publication without authorization. Current version remains 0.5.0. No new compile of JUCE in local container, dependencies unavailable.
 
 Existing docs and test tolerances retained.
+
+## Windows audit #3 and corrective increment
+
+Run 46483727286, job 142077595074, candidate 6c34d80: configure and JUCE test compilation pass. 132 tests, 22187 checks passed, 2 failed, 1 allowed external EBU skip. VST3 generation correctly skipped. Screenshot artifact 15409980312 retained. Actual live screenshot inspected: ceiling is visible but antialiased (252 pixels RGB 202,101,117 in graph crop; zero exact intended colour). Fix to integer-aligned ceiling band >=2 px, keep existing pixel test and add independent real history ceiling assertions. Release failure arises from continuous skewed NormalisableRange mapping before quantization; JUCE 8.0.8 RangedAudioParameter converts then snaps. Local C++ arithmetic replica reproduces 149.999984741 ms, snapped exactly 150; all 1996 legal values round-trip exactly. Correct test contract rather than weaken tolerance or change mapping. All other parameter assertions unchanged; assert actual APVTS default, step, skew and full legal release grid. Full JUCE rerun required; no release claim. No new Actions run requested, Windows still manual.

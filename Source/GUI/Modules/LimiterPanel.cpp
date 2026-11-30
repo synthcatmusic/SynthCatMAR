@@ -337,7 +337,20 @@ namespace synthcat::gui
             if(yo<a.getBottom())output.addRectangle(x,yo,w,a.getBottom()-yo);
             if(!v.wet())continue;
             const float hi=y(db(v.ceilingMax)),lo=y(db(v.ceilingMin));
-            ceiling.addRectangle(x,hi,w,juce::jmax(1.f,lo-hi));
+            // Integer-aligned bounds prevent a subpixel 1 px band from
+            // being antialiased away. Preserve the full automated range;
+            // even a stationary ceiling gets two solid device-independent px.
+            const int plotTop=static_cast<int>(std::ceil(a.getY()));
+            const int plotBottom=static_cast<int>(std::floor(a.getBottom()));
+            if(plotBottom-plotTop>=2)
+            {
+                const int left=juce::roundToInt(x);
+                const int right=juce::roundToInt(a.getX()+w*static_cast<float>(i+1));
+                const int top=juce::jlimit(plotTop,plotBottom-2,static_cast<int>(std::floor(hi)));
+                const int bottom=juce::jlimit(top+2,plotBottom,static_cast<int>(std::ceil(lo)));
+                if(right>left)ceiling.addRectangle(static_cast<float>(left),static_cast<float>(top),
+                    static_cast<float>(right-left),static_cast<float>(bottom-top));
+            }
             const float total=gy(v.totalGain)-gr.getY(),extra=gy(v.guardGain)-gr.getY();
             if(total>0.f)reduction.addRectangle(x,gr.getY(),w,total);
             if(extra>0.f)guard.addRectangle(x,gr.getY(),w,extra);

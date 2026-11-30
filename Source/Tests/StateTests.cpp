@@ -109,7 +109,21 @@ private:
             const auto& range = apvts.getParameterRange (e.id);
             expectWithinAbsoluteError (range.start, e.min, 1.0e-6f, juce::String (e.id) + " min");
             expectWithinAbsoluteError (range.end,   e.max, 1.0e-6f, juce::String (e.id) + " max");
-            expectWithinAbsoluteError (range.convertFrom0to1 (p->getDefaultValue()), e.def, 1.0e-6f, juce::String (e.id) + " default");
+            // Release has a skewed continuous range but a discrete 1 ms host
+            // interval. The parameter conversion includes snapToLegalValue;
+            // the bare range conversion does not. Keep exact legal defaults.
+            if (juce::String (e.id) == pid::limiterRelease)
+            {
+                expectEquals (range.interval, 1.f, "release step");
+                expectEquals (range.skew, .35f, "release skew");
+                expectEquals (p->convertFrom0to1 (p->getDefaultValue()), e.def, "release legal default");
+                expectEquals (rig.raw (e.id), e.def, "release actual APVTS default");
+                for (int ms = 5; ms <= 2000; ++ms)
+                    expectEquals (p->convertFrom0to1 (p->convertTo0to1 (static_cast<float> (ms))),
+                                  static_cast<float> (ms), "release discrete round trip");
+            }
+            else
+                expectWithinAbsoluteError (range.convertFrom0to1 (p->getDefaultValue()), e.def, 1.0e-6f, juce::String (e.id) + " default");
             expect ((dynamic_cast<juce::AudioParameterBool*> (p) != nullptr) == e.isBool, juce::String (e.id) + " type");
             expectEquals (dynamic_cast<juce::AudioProcessorParameterWithID*> (p)->getVersionHint(), e.versionHint, juce::String (e.id) + " version hint");
         }

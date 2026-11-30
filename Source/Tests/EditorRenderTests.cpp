@@ -301,6 +301,21 @@ public:
         auto historyImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
         expectEquals(historyImage.getWidth(),1000);
         expectEquals(historyImage.getHeight(),580);
+        // Assert the source history contains fully wet bins with the actual
+        // settled ceiling, independently of the screenshot colour test.
+        auto history=std::make_unique<synthcat::dsp::LimiterHistory::Snapshot>();
+        const bool gotHistory=proc.readLimiterHistory(*history);
+        expect(gotHistory&&history->count>0,"real limiter history");
+        unsigned wetCeilingBins=0;
+        if(gotHistory)
+            for(unsigned i=0;i<history->count;++i)
+            {
+                const auto& b=history->bins[i];
+                if(b.flags==synthcat::gui::LimiterHistoryPlot::wetFlag&&
+                    std::abs(b.ceilingMin-std::pow(10.f,-4.f/20.f))<.00001f&&
+                    std::abs(b.ceilingMax-b.ceilingMin)<.00001f)++wetCeilingBins;
+            }
+        expect(wetCeilingBins>10,"aligned wet ceiling must exist in the source history");
         int pink=0,amber=0;
         auto region=lim->getBounds();
         for(int y=region.getY();y<region.getBottom();++y)
@@ -310,6 +325,8 @@ public:
                 if(colour.getRed()>235&&colour.getGreen()>90&&colour.getGreen()<135&&colour.getBlue()>110)++pink;
                 if(colour.getRed()>170&&colour.getGreen()>85&&colour.getBlue()<80)++amber;
             }
+        // Keep the original strict pixel assertion: do not accept a faint
+        // antialiased approximation or substitute the data-only assertion.
         expect(pink>10,"aligned ceiling must render in active history");
         expect(amber>10,"real reduction must render in history");
         if(dir!=nullptr)
