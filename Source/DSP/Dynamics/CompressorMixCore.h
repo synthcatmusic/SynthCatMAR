@@ -39,14 +39,16 @@ public:
         stereo.reset(); makeup.snap(); mix.snap(); link.snap(); mode.snap();
         threshold.snap(); slope.snap(); knee.snap(); attack.snap(); release.snap();
         updateCurve();
+        makeupGain = std::pow(10.0, makeup.value/20.0);
     }
     CompressorFrame process(float l, float r) noexcept {
         l = finite(l); r = finite(r);
-        const double m = mix.next(), gain = std::pow(10.0, makeup.next()/20.0);
+        const double m = mix.next();
+        if (makeup.remaining) makeupGain = std::pow(10.0, makeup.next()/20.0);
         const double k = link.next(), d = mode.next();
         if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining) updateCurve();
         const auto g = stereo.processBlend(l,r,d,k);
-        return {render(l,g.left,gain,m), render(r,g.right,gain,m), g};
+        return {render(l,g.left,makeupGain,m), render(r,g.right,makeupGain,m), g};
     }
 private:
     struct Ramp {
@@ -78,6 +80,7 @@ private:
     }
     StereoCompressorCore stereo;
     double sampleRate = 48000.0;
+    double makeupGain = 1.0;
     unsigned rampSamples = 960;
     Ramp makeup, mix{1.0,1.0}, link{1.0,1.0}, mode;
     Ramp threshold, slope, knee, attack, release;

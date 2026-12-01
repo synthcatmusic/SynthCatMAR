@@ -33,7 +33,9 @@ public:
         tick(3, rl, rr);
         link = std::isfinite(link) ? std::clamp(link, 0.0, 1.0) : 1.0;
         rmsMix = std::isfinite(rmsMix) ? std::clamp(rmsMix, 0.0, 1.0) : 0.0;
-        return {channelGain(0, link, rmsMix), channelGain(1, link, rmsMix)};
+        const double leftGain = channelGain(0, link, rmsMix);
+        if (link == 1.0) return {leftGain, leftGain};
+        return {leftGain, channelGain(1, link, rmsMix)};
     }
     double rmsMagnitude(unsigned channel) const noexcept {
         return channel < power.size() ? std::sqrt(power[channel]) : 0.0;
@@ -59,8 +61,9 @@ private:
         return (1.0-link)*lanes[offset+i].gainDb() + link*common;
     }
     double channelGain(int i, double link, double rmsMix) const noexcept {
-        const double peak = linkedDb(i, 0, link), rms = linkedDb(i, 3, link);
-        const double db = rmsMix == 0.0 ? peak : rmsMix == 1.0 ? rms : (1.0-rmsMix)*peak + rmsMix*rms;
+        const double db = rmsMix == 0.0 ? linkedDb(i, 0, link)
+            : rmsMix == 1.0 ? linkedDb(i, 3, link)
+            : (1.0-rmsMix)*linkedDb(i, 0, link) + rmsMix*linkedDb(i, 3, link);
         return std::pow(10.0, db / 20.0);
     }
     std::array<CompressorCore,6> lanes{};
