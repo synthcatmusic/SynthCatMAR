@@ -18,7 +18,7 @@ public:
         return true;
     }
     void reset() noexcept { if (preparedChannels) core.reset(); minimumGain = {1.0,1.0}; history.reset(); }
-    bool readHistory(CompressorHistory::Snapshot& out) const noexcept { return history.read(out); }
+    bool readHistory(CompressorHistory::Snapshot& out, bool reusePrevious = false) const noexcept { return history.read(out,reusePrevious); }
     StereoGain lastMinimumGain() const noexcept { return minimumGain; }
     void setTargets(CompressorSettings settings, CompressorMixSettings mix) noexcept {
         if (!preparedChannels) return;

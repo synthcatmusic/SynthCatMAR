@@ -48,13 +48,29 @@ public:
         published.store(++next);
         pending = {}; filled = 0;
     }
-    bool read(Snapshot& dest) const noexcept {
+    // reusePrevious is opt-in: dest must be the unmodified snapshot from this
+    // same instance (or empty). Published bins are immutable by sequence.
+    bool read(Snapshot& dest, bool reusePrevious = false) const noexcept {
+        const auto oldCount = dest.count;
+        const auto oldEnd = dest.end;
         dest.count = 0;
         const auto start = first.load(), end = published.load();
         const auto begin = std::max(start,end>capacity ? end-capacity : 0);
         const auto seconds = interval.load();
         if (begin>end) return false;
-        for (auto i=begin;i<end;++i) {
+        auto unread = begin;
+        if (reusePrevious && oldCount <= capacity && oldCount <= oldEnd
+            && dest.secondsPerBin == seconds && oldEnd <= end) {
+            const auto oldBegin = oldEnd-oldCount;
+            if (begin >= oldBegin && begin < oldEnd) {
+                const auto offset = static_cast<unsigned>(begin-oldBegin);
+                const auto retained = static_cast<unsigned>(oldEnd-begin);
+                if (offset != 0)
+                    std::move(dest.bins.begin()+offset, dest.bins.begin()+offset+retained, dest.bins.begin());
+                unread = oldEnd;
+            }
+        }
+        for (auto i=unread;i<end;++i) {
             const auto& slot = slots[i%capacity];
             const auto stamp = 2*(i+1);
             if (slot.stamp.load()!=stamp) return false;

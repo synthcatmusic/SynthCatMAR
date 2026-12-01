@@ -71,10 +71,10 @@ unsigned SynthCatProcessor::limiterOutputStatus() const noexcept
         ?limiterModule->outputStatus():synthcat::dsp::ProcessingModule::Unavailable;
 }
 
-bool SynthCatProcessor::readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot& out) const noexcept
+bool SynthCatProcessor::readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot& out, bool reusePrevious) const noexcept
 {
     if (processingStreamActive.load(std::memory_order_acquire) && compressorModule != nullptr
-        && compressorModule->readHistory(out) && processingStreamActive.load(std::memory_order_acquire)) return true;
+        && compressorModule->readHistory(out,reusePrevious) && processingStreamActive.load(std::memory_order_acquire)) return true;
     out.count=0; return false;
 }
 

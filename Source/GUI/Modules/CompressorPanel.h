@@ -3,6 +3,7 @@
 #include "../Theme/Colours.h"
 #include "../../DSP/Dynamics/CompressorPresets.h"
 #include "CompressorHistoryView.h"
+#include "CompressorPlotCache.h"
 #include <array>
 #include <limits>
 
@@ -89,7 +90,7 @@ public:
             snapshot=next;valid=sawAdvance && now-lastUpdate<=500.;
         }
         else {valid=false;lastSequence=0;sawAdvance=false;snapshot={};}
-        processor.readCompressorHistory(history);
+        processor.readCompressorHistory(history,true);
         freezeButton.setEnabled(historyView.isFrozen() || (valid && history.count>0));
         refreshPreset(false);
         const std::array<double,3> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6)};
@@ -235,10 +236,7 @@ private:
             juce::Path path;
             for(unsigned i=first;i<plotted.count;++i)
             {
-                const auto& b=plotted.bins[i];
-                const float v=trace==0?std::max(b.input[0],b.input[1]):trace==1?std::max(b.output[0],b.output[1]):std::min(b.gain[0],b.gain[1]);
-                const float db=juce::Decibels::gainToDecibels(v,-240.f);
-                const float f=juce::jlimit(0.f,1.f,-db/(trace==2?24.f:60.f));
+                const float f=plotCache.values(plotted,i)[static_cast<unsigned>(trace)];
                 const float x=graph.getRight()-graph.getWidth()*static_cast<float>(plotted.count-1-i)/static_cast<float>(span-1);
                 const float y=graph.getY()+graph.getHeight()*f;
                 if(i==first)path.startNewSubPath(x,y);else path.lineTo(x,y);
@@ -283,6 +281,7 @@ private:
     SynthCatProcessor& processor;
     dynamics::CompressorHistory::Snapshot history;
     CompressorHistoryView historyView;
+    CompressorPlotCache plotCache;
     juce::TextButton historyButton{"HISTORY"}, freezeButton{"FREEZE"};
     juce::ComboBox presetSelector,timeScale;
     int lastReflectedPreset=0;

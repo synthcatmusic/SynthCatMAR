@@ -86,7 +86,8 @@ public:
     // Aligned actual master peaks (pre-monitor), with wet-only GR and flags.
     bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&) const noexcept;
     unsigned limiterOutputStatus() const noexcept;
-    bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&) const noexcept;
+    // Opt-in reuse requires an unmodified snapshot from this processor.
+    bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&, bool reusePrevious = false) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
 
     // Temporary audition, deliberately not a parameter or part of saved state.
