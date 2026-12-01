@@ -2,6 +2,7 @@
 #include "DSP/Chain/GainModule.h"
 #include "DSP/Saturation/SaturationModule.h"
 #include "DSP/Dynamics/CompressorModule.h"
+#include "DSP/Dynamics/TransientShaperModule.h"
 #include "DSP/Limiter/LimiterModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
@@ -40,6 +41,9 @@ SynthCatProcessor::SynthCatProcessor()
     compressorModule = compressor.get();
     chain.addModule ({ "compressor", "Compressor", Anchor::None, true }, std::move(compressor));
     chain.setBypassSource ("compressor", apvts.getRawParameterValue (pid::compressorBypass));
+    chain.addModule ({ "transient_shaper", "Transient Shaper", Anchor::None, true },
+                     std::make_unique<synthcat::dsp::TransientShaperModule> (apvts));
+    chain.setBypassSource ("transient_shaper", apvts.getRawParameterValue (pid::transientBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
     // The aligned dry path preserves timing while the limiter is bypassed.
@@ -224,8 +228,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     setAnalysisSettings (parsed->analysis);
     resetAnalysisPeaks();
     // Supply missing values before APVTS connects its adapters to the new tree.
-    // In particular a pre-compressor project must never inherit a live enabled
-    // compressor. APVTS PARAM values are denormalised, unlike host automation.
+    // Older projects must never inherit a live enabled dynamics module. APVTS PARAM values are denormalised, unlike host automation.
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::RangedAudioParameter*> (p))
             if (! parsed->parameters.getChildWithProperty ("id", withId->paramID).isValid())

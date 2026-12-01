@@ -107,6 +107,10 @@ private:
             { pid::compressorMix, false, 0.0f, 100.0f, 100.0f, 5 },
             { pid::compressorStereoLink, false, 0.0f, 100.0f, 100.0f, 5 },
             { pid::compressorDetector, false, 0.0f, 1.0f, 0.0f, 5 },
+            { pid::transientBypass, true, 0, 1, 1, 6 },
+            { pid::transientAttack, false, -12, 12, 0, 6 },
+            { pid::transientSustain, false, -12, 12, 0, 6 },
+            { pid::transientMix, false, 0, 100, 100, 6 },
         };
 
         for (auto& e : frozen)
@@ -181,7 +185,7 @@ private:
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 3.5f, 1.0e-4f);
         expectWithinAbsoluteError (rig.raw (pid::outputGain), -7.2f, 1.0e-4f);
         expect (rig.raw (pid::globalBypass) >= 0.5f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "compressor", "x", "y", "output_gain", "limiter" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "saturation", "compressor", "transient_shaper", "x", "y", "output_gain", "limiter" },
                 "missing CHAIN node must leave the default order");
 
         // Exactly what 0.1.0 wrote: the APVTS tree with stateVersion = 1.
@@ -202,7 +206,7 @@ private:
         begin ("Current state round-trips parameters and module order");
         StateRig a;
         a.proc.apvts.getParameter (pid::inputGain)->setValueNotifyingHost (a.proc.apvts.getParameter (pid::inputGain)->convertTo0to1 (-4.5f));
-        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" }));
+        expect (a.proc.getChain().requestOrder ({ "input_gain", "y", "x", "saturation", "compressor", "transient_shaper", "output_gain", "limiter" }));
 
         auto xml = a.save();
         expect (xml != nullptr);
@@ -212,14 +216,14 @@ private:
         auto* chain = xml->getChildByName ("CHAIN");
         expect (chain != nullptr, "CHAIN node missing");
         if (chain != nullptr)
-            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,compressor,output_gain,limiter"));
+            expectEquals (chain->getStringAttribute ("order"), juce::String ("input_gain,y,x,saturation,compressor,transient_shaper,output_gain,limiter"));
 
         StateRig b (false);
         b.load (*xml);
         b.proc.prepareToPlay (48000.0, 512);
         expectWithinAbsoluteError (b.raw (pid::inputGain), -4.5f, 1.0e-4f);
-        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" });
-        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" },
+        expect (b.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "transient_shaper", "output_gain", "limiter" });
+        expect (b.proc.getChain().getActiveOrder()    == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "transient_shaper", "output_gain", "limiter" },
                 "restore before prepare must adopt the order without a transition");
     }
 
@@ -292,7 +296,7 @@ private:
         StateRig rig;
         rig.load (*xml);
         expectWithinAbsoluteError (rig.raw (pid::inputGain), 6.0f, 1.0e-4f);
-        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "output_gain", "limiter" },
+        expect (rig.proc.getChain().getRequestedOrder() == juce::StringArray { "input_gain", "y", "x", "saturation", "compressor", "transient_shaper", "output_gain", "limiter" },
                 "unknown id dropped, duplicate dropped, anchors restored");
 
         auto parsed = synthcat::state::parse (*xml, "SYNTHCAT_STATE");
@@ -313,8 +317,8 @@ private:
             rig.load (xml);
 
             const auto order = rig.proc.getChain().getRequestedOrder();
-            expectEquals (order.size(), 7, juce::String ("order '") + o + "'");
-            expect (order[0] == "input_gain" && order[5] == "output_gain" && order[6] == "limiter", juce::String ("anchors for '") + o + "'");
+            expectEquals (order.size(), 8, juce::String ("order '") + o + "'");
+            expect (order[0] == "input_gain" && order[6] == "output_gain" && order[7] == "limiter", juce::String ("anchors for '") + o + "'");
             expect (rig.proc.getChain().sanitiseOrder (order) == order, "result must be a fixed point of sanitise");
         }
 
@@ -327,7 +331,7 @@ private:
         juce::XmlElement foreign ("SOMETHING_ELSE");
         rig.load (foreign);
         expect (rig.proc.getChain().getRequestedOrder() == validOrder, "foreign state must preserve order");
-        expectEquals (validOrder.size(), 7);
+        expectEquals (validOrder.size(), 8);
     }
 
     void testOrderRestoredWhilePlaying()

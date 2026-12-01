@@ -29,7 +29,7 @@ public:
         begin ("Default warm bypass, zero added latency, enabled steady-state linked compression and bypass alignment");
         {
             SynthCatProcessor p;
-            expect (p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","output_gain","limiter"});
+            expect (p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
             expectEquals(raw(p,id::compressorBypass),1.f);
             synthcat::dynamics::CompressorTelemetry::Snapshot gr;
             expect(!p.readCompressorTelemetry(gr));
@@ -85,14 +85,14 @@ public:
             SynthCatProcessor p;
             set(p,id::compressorBypass,0.f);set(p,id::compressorThreshold,-32.f);
             set(p,id::compressorDetector,1.f);set(p,id::compressorMix,37.f);
-            expect(p.getChain().requestOrder({"input_gain","compressor","saturation","output_gain","limiter"}));
+            expect(p.getChain().requestOrder({"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"}));
             juce::MemoryBlock state;p.getStateInformation(state);
             SynthCatProcessor restored;restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
             expectEquals(raw(restored,id::compressorBypass),0.f);
             expectWithinAbsoluteError(raw(restored,id::compressorThreshold),-32.f,1e-5f);
             expectEquals(raw(restored,id::compressorDetector),1.f);
             expectWithinAbsoluteError(raw(restored,id::compressorMix),37.f,1e-5f);
-            expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","output_gain","limiter"});
+            expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"});
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             auto* gain=old.createNewChildElement("PARAM");gain->setAttribute("id","input_gain");gain->setAttribute("value",3.0);
             old.createNewChildElement("CHAIN")->setAttribute("order","input_gain,saturation,output_gain,limiter");
@@ -103,7 +103,7 @@ public:
             expectEquals(raw(restored,id::compressorDetector),0.f);
             expectWithinAbsoluteError(raw(restored,id::compressorMix),100.f,1e-5f);
             expectWithinAbsoluteError(raw(restored,id::inputGain),3.f,1e-5f);
-            expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","output_gain","limiter"});
+            expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
         }
         begin ("Active mono and stereo processor automation: finite output and tracked allocations");
         if (!synthcat::test::trackingAvailable()) { skip ("allocation tracking is not available on this platform/build"); return; }

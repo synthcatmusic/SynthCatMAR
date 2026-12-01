@@ -46,6 +46,10 @@ namespace synthcat::params
         inline constexpr const char* compressorMix = "compressor_mix";
         inline constexpr const char* compressorStereoLink = "compressor_stereo_link";
         inline constexpr const char* compressorDetector = "compressor_detector";
+        inline constexpr const char* transientBypass = "transient_shaper_bypass";
+        inline constexpr const char* transientAttack = "transient_shaper_attack";
+        inline constexpr const char* transientSustain = "transient_shaper_sustain";
+        inline constexpr const char* transientMix = "transient_shaper_mix";
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -58,6 +62,7 @@ namespace synthcat::params
     inline constexpr int kParameterVersionPhase5 = 3;
     inline constexpr int kParameterVersionPhase6 = 4;
     inline constexpr int kParameterVersionPhase7 = 5;
+    inline constexpr int kParameterVersionPhase72 = 6;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -159,6 +164,18 @@ namespace synthcat::params
             ParameterID { id::compressorDetector, kParameterVersionPhase7 }, "Compressor Detector",
             StringArray { "Peak", "RMS" }, 0));
 
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::transientBypass, kParameterVersionPhase72 }, "Transient Shaper Bypass", true));
+        const auto addTransient = [&](const char* paramId, const char* name, float lo, float hi, float def, const char* unit)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { paramId, kParameterVersionPhase72 }, name,
+                NormalisableRange<float> (lo, hi, .1f), def,
+                AudioParameterFloatAttributes().withLabel (unit)));
+        };
+        addTransient (id::transientAttack, "Transient Shaper Attack", -12, 12, 0, "dB");
+        addTransient (id::transientSustain, "Transient Shaper Sustain", -12, 12, 0, "dB");
+        addTransient (id::transientMix, "Transient Shaper Mix", 0, 100, 100, "%");
         return layout;
     }
 }
