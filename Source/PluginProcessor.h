@@ -84,7 +84,7 @@ public:
     void setAnalysisSettings (synthcat::state::AnalysisSettings settings) noexcept;
 
     // Aligned actual master peaks (pre-monitor), with wet-only GR and flags.
-    bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&) const noexcept;
+    bool readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot&, bool reusePrevious=false) const noexcept;
     unsigned limiterOutputStatus() const noexcept;
     // Opt-in reuse requires an unmodified snapshot from this processor.
     bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&, bool reusePrevious = false) const noexcept;

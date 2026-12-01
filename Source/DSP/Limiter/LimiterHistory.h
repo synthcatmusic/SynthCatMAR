@@ -69,15 +69,32 @@ namespace synthcat::dsp
         }
         // Bounded single attempt. On contention return false and invalidate
         // destination; the GUI may keep its previous coherent snapshot.
-        bool read(Snapshot& dest) const noexcept
+        // Reuse requires an unmodified successful snapshot from this history instance.
+        bool read(Snapshot& dest, bool reusePrevious=false) const noexcept
         {
+            const auto oldCount=dest.count;
+            const auto oldEnd=dest.end;
             dest.count=0;
             const auto start=first.load();
             const auto end=published.load();
             const auto begin=std::max(start,end>capacity?end-capacity:0);
             if(begin>end)return false;
             const double seconds=interval.load();
-            for(auto i=begin;i<end;++i)
+            auto unread=begin;
+            if(reusePrevious && oldCount<=capacity && oldCount<=oldEnd
+               && dest.secondsPerBin==seconds && oldEnd<=end)
+            {
+                const auto oldBegin=oldEnd-oldCount;
+                if(begin>=oldBegin && begin<oldEnd)
+                {
+                    const auto offset=static_cast<unsigned>(begin-oldBegin);
+                    const auto retained=static_cast<unsigned>(oldEnd-begin);
+                    if(offset!=0)
+                        std::move(dest.bins.begin()+offset,dest.bins.begin()+offset+retained,dest.bins.begin());
+                    unread=oldEnd;
+                }
+            }
+            for(auto i=unread;i<end;++i)
             {
                 const auto& s=slots[i%capacity];
                 const auto stamp=2*(i+1);

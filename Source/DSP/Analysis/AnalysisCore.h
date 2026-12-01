@@ -78,7 +78,10 @@ namespace synthcat::dsp
             if (size < 1024 || size > 32768 || (size & (size-1)) != 0
                 || !std::isfinite (sampleRate) || sampleRate <= 0.0 || !validAnalysisWindow (type)) return false;
             window.resize (size); workspace.resize (size); roots.resize (size/2);
-            bins.resize (size/2+1);
+            bins.resize (size/2+1); bitReverse.resize (size);
+            bitReverse[0] = 0;
+            for (std::size_t i = 1; i < size; ++i)
+                bitReverse[i] = (bitReverse[i/2] >> 1) | ((i & 1u) ? size/2 : 0u);
             double sum = 0.0;
             for (std::size_t i = 0; i < size; ++i)
             {
@@ -104,13 +107,11 @@ namespace synthcat::dsp
         bool analyse (const float* samples, std::size_t count) noexcept
         {
             if (n == 0 || samples == nullptr || count != n) return false;
-            for (std::size_t i = 0; i < n; ++i) workspace[i] = analysisSample (samples[i])*window[i];
-            for (std::size_t i = 1, j = 0; i < n; ++i)
+            // Window and permute in one pass. The butterfly order is unchanged.
+            for (std::size_t i = 0; i < n; ++i)
             {
-                std::size_t bit = n/2;
-                for (; j & bit; bit >>= 1) j ^= bit;
-                j ^= bit;
-                if (i < j) std::swap (workspace[i], workspace[j]);
+                const auto k = bitReverse[i];
+                workspace[i] = analysisSample (samples[k])*window[k];
             }
             for (std::size_t len = 2; len <= n; len *= 2)
                 for (std::size_t i = 0; i < n; i += len)
@@ -137,6 +138,7 @@ namespace synthcat::dsp
         std::size_t n = 0;
         double rate = 0.0, coherentSum = 1.0;
         std::vector<double> window, bins;
+        std::vector<std::size_t> bitReverse;
         std::vector<std::complex<double>> workspace, roots;
     };
 }

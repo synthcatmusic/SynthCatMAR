@@ -56,11 +56,11 @@ SynthCatProcessor::SynthCatProcessor()
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
 }
 
-bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out) const noexcept
+bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out, bool reusePrevious) const noexcept
 {
     if(!processingStreamActive.load(std::memory_order_acquire)||limiterModule==nullptr)
     {out.count=0;return false;}
-    if(!limiterModule->readHistory(out)||!processingStreamActive.load(std::memory_order_acquire))
+    if(!limiterModule->readHistory(out,reusePrevious)||!processingStreamActive.load(std::memory_order_acquire))
     {out.count=0;return false;}
     return true;
 }

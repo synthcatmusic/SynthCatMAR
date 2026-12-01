@@ -30,8 +30,8 @@ namespace synthcat::dsp
                                const std::atomic<float>* lookaheadParam=nullptr) noexcept
             : driveDb(drive),trimDb(trim),ceilingDbParam(ceilingParam),
               releaseMsParam(releaseParam),linkPercentParam(linkParam),lookaheadMsParam(lookaheadParam) {}
-        bool readHistory(LimiterHistory::Snapshot& snapshot) const noexcept
-        {return history.read(snapshot);}
+        bool readHistory(LimiterHistory::Snapshot& snapshot, bool reusePrevious=false) const noexcept
+        {return history.read(snapshot,reusePrevious);}
         unsigned outputStatus() const noexcept {return status.load(std::memory_order_acquire);}
 
         void prepare(double sampleRate,int,int numChannels) override
