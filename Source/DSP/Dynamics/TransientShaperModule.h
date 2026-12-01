@@ -31,6 +31,7 @@ public:
         if(block.process(channels,nc,count)){const auto range=block.lastGainRange();telemetry.publish(range.minimumDb,range.maximumDb);}
         else telemetry.invalidate();
     }
+    bool readHistory(dynamics::TransientShaperHistory::Snapshot& out,bool reusePrevious=false) const noexcept {return block.readHistory(out,reusePrevious);}
     bool readTelemetry(dynamics::TransientShaperTelemetry::Snapshot& out) const noexcept {return telemetry.read(out);}
 private:
     static_assert(std::atomic<float>::is_always_lock_free,"APVTS values must be lock-free");

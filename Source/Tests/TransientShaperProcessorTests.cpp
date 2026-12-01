@@ -82,8 +82,8 @@ public:
         }
         begin("Transient telemetry reports coherent wet gain and lifecycle");
         {
-            SynthCatProcessor p;TransientShaperTelemetry::Snapshot data;
-            expect(!p.readTransientTelemetry(data));
+            SynthCatProcessor p;TransientShaperTelemetry::Snapshot data;TransientShaperHistory::Snapshot history;
+            expect(!p.readTransientTelemetry(data));expect(!p.readTransientHistory(history));
             set(p,id::transientAttack,12.f);set(p,id::transientSustain,-12.f);
             set(p,id::transientMix,0.f); // telemetry must stay wet-only despite dry mix and bypass
             p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);
@@ -98,7 +98,15 @@ public:
                 positive=positive||data.maximumDb>1.f;negative=negative||data.minimumDb<-1.f;previous=data.sequence;
             }
             expect(coherent);expect(positive);expect(negative);
-            p.releaseResources();expect(!p.readTransientTelemetry(data));expectEquals(data.minimumDb,0.f);
+            expect(p.readTransientHistory(history)&&history.count==80);
+            bool dryEqual=true,validHistory=true;
+            for(unsigned k=0;k<history.count;++k){const auto& bin=history.bins[k];dryEqual=dryEqual&&bin[0]==bin[2]&&bin[1]==bin[3];validHistory=validHistory&&bin[0]<=bin[1]&&bin[4]<=bin[5];}
+            expect(dryEqual);expect(validHistory);
+            TransientShaperHistory::Snapshot incremental;
+            expect(p.readTransientHistory(incremental,true)&&incremental.count==history.count&&incremental.end==history.end);
+            bool equal=true;for(unsigned i=0;i<history.count;++i)equal=equal&&history.bins[i]==incremental.bins[i]&&history.bins[i][0]==history.bins[i][2]&&history.bins[i][1]==history.bins[i][3];
+            expect(equal,"dry mix history retains input extrema");
+            p.releaseResources();expect(!p.readTransientTelemetry(data));expectEquals(data.minimumDb,0.f);expect(!p.readTransientHistory(history)&&history.count==0);
             p.prepareToPlay(48000.,480);expect(!p.readTransientTelemetry(data));p.releaseResources();
         }
         begin("Active automation and local bypass under allocation tracking");

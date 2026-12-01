@@ -11,6 +11,7 @@
 #include "DSP/Dynamics/CompressorTelemetry.h"
 #include "DSP/Dynamics/CompressorHistory.h"
 #include "DSP/Dynamics/TransientShaperTelemetry.h"
+#include "DSP/Dynamics/TransientShaperHistory.h"
 
 namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; }
 #include "DSP/Metering/MeteringEngine.h"
@@ -89,6 +90,7 @@ public:
     unsigned limiterOutputStatus() const noexcept;
     // Opt-in reuse requires an unmodified snapshot from this processor.
     bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&, bool reusePrevious = false) const noexcept;
+    bool readTransientHistory(synthcat::dynamics::TransientShaperHistory::Snapshot&,bool reusePrevious=false) const noexcept;
     bool readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
 

@@ -1,5 +1,6 @@
 #pragma once
 #include "TransientShaperCore.h"
+#include "TransientShaperHistory.h"
 
 namespace synthcat::dynamics {
 // Single processing owner; host chain owns bypass and block segmentation.
@@ -8,13 +9,13 @@ public:
     static constexpr int maxBlockSize=2048;
     struct GainRange { double minimumDb=0., maximumDb=0.; };
     bool prepare(double fs,int channels,TransientSettings initial={},double wet=1.) noexcept {
-        preparedChannels=0; range={};
+        preparedChannels=0; range={};history.prepare(0.);
         if(!std::isfinite(fs)||fs<8000.||fs>384000.||(channels!=1&&channels!=2))return false;
         core.prepare(fs,initial); rampLength=static_cast<unsigned>(std::round(fs*.020));
         mixValue=mixTarget=boundMix(wet); mixRemaining=0;
-        preparedChannels=channels;return true;
+        history.prepare(fs);preparedChannels=channels;return true;
     }
-    void reset() noexcept {if(preparedChannels)core.reset();mixValue=mixTarget;mixRemaining=0;range={};}
+    void reset() noexcept {if(preparedChannels)core.reset();mixValue=mixTarget;mixRemaining=0;range={};history.reset();}
     void setTargets(TransientSettings s) noexcept {if(preparedChannels)core.setTargets(s);}
     void setMix(double wet) noexcept {
         wet=boundMix(wet);
@@ -23,6 +24,7 @@ public:
         mixStep=(mixTarget-mixValue)/static_cast<double>(mixRemaining);
     }
     static constexpr int latencySamples() noexcept {return 0;}
+    bool readHistory(TransientShaperHistory::Snapshot& out,bool reusePrevious=false) const noexcept {return history.read(out,reusePrevious);}
     GainRange lastGainRange() const noexcept {return range;}
     // Buffers must be distinct, nonoverlapping and at least count samples long.
     // Empty and rejected calls leave samples, detector and last range unchanged.
@@ -37,6 +39,7 @@ public:
             const auto y=core.process(dryL,dryR);
             if(mixRemaining){if(--mixRemaining==0)mixValue=mixTarget;else mixValue+=mixStep;}
             l[i]=blend(dryL,y.left,mixValue);if(r)r[i]=blend(dryR,y.right,mixValue);
+            history.push(dryL,dryR,l[i],r?r[i]:l[i],y.gainDb);
             range.minimumDb=std::min(range.minimumDb,y.gainDb);
             range.maximumDb=std::max(range.maximumDb,y.gainDb);
         }
@@ -53,6 +56,7 @@ private:
     double mixValue=1.,mixTarget=1.,mixStep=0.;
     unsigned rampLength=960,mixRemaining=0;
     TransientShaperCore core;
+    TransientShaperHistory history;
     GainRange range;
     int preparedChannels=0;
 };

@@ -90,6 +90,13 @@ bool SynthCatProcessor::readCompressorTelemetry(synthcat::dynamics::CompressorTe
     out = {}; return false;
 }
 
+bool SynthCatProcessor::readTransientHistory(synthcat::dynamics::TransientShaperHistory::Snapshot& out,bool reusePrevious) const noexcept
+{
+    if(processingStreamActive.load(std::memory_order_acquire)&&transientModule!=nullptr
+        &&transientModule->readHistory(out,reusePrevious)&&processingStreamActive.load(std::memory_order_acquire))return true;
+    out.count=0;return false;
+}
+
 bool SynthCatProcessor::readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot& out) const noexcept
 {
     if (processingStreamActive.load(std::memory_order_acquire) && transientModule != nullptr

@@ -550,10 +550,26 @@ public:
                 auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
                 if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
             }
+            auto* transientHistory=dynamic_cast<juce::TextButton*>(transient->findChildWithID("transient_history_view"));
+            auto* transientScale=dynamic_cast<juce::ComboBox*>(transient->findChildWithID("transient_history_scale"));
+            expect(transientHistory&&transientScale);
+            if(transientHistory&&transientHistory->onClick&&transientScale){
+                transientHistory->onClick();expect(transient->isHistoryVisible()&&transient->historyCount()>0&&transientScale->isVisible());
+                for(int seconds:{1,2,5}){transientScale->setSelectedId(seconds,juce::sendNotificationSync);expectEquals(transientScale->getSelectedId(),seconds);}
+                transientScale->setSelectedId(2,juce::sendNotificationSync);
+                for(int i=0;i<200;++i){for(int ch=0;ch<2;++ch)for(int j=0;j<480;++j)transientAudio.setSample(ch,j,static_cast<float>(std::sin(juce::MathConstants<double>::twoPi*440.*j/48000.)*(i%20<3?.65:.05)));proc.processBlock(transientAudio,midi);if(i%3==0)e->refreshMetersNow();}
+                e->refreshMetersNow();expect(transient->historyCount()>=200);
+                for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                    e->setSize(size.x,size.y);expect(!transientHistory->getBounds().intersects(transientScale->getBounds()));
+                    auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                    if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_history_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+                }
+                transientHistory->onClick();expect(!transient->isHistoryVisible()&&!transientScale->isVisible()&&transient->historyCount()==0);
+            }
             e->setCompressorVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0&&comp->isVisible());
             transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible());
             e->setAnalysisVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0);
-            e->setTransientVisible(true);proc.releaseResources();e->refreshMetersNow();expect(!transient->hasLiveGain());
+            e->setTransientVisible(true);proc.releaseResources();e->refreshMetersNow();expect(!transient->hasLiveGain());expect(transient->historyCount()==0);
             e->setTransientVisible(false);
         }
 
