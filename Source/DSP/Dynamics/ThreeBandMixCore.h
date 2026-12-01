@@ -9,7 +9,7 @@ struct ThreeBandMixSettings {
     double mix=1.;
     bool bypass=false;
 };
-// Standalone mixer; all controls owned by the processing thread. Fixed crossover/dynamics.
+// Standalone mixer; all controls owned by the processing thread. Fixed crossover; dynamics and mix controls independently automated.
 class ThreeBandMixCore {
 public:
     struct Frame { float left=0.f,right=0.f; };
@@ -24,6 +24,9 @@ public:
         next.setTargets(settings);next.reset();*this=std::move(next);return true;
     }
     std::size_t latencySamples() const noexcept {return core.latencySamples();}
+    void setDynamicsTargets(const std::array<ThreeBandSettings,3>& settings) noexcept {
+        if(channelCount)core.setDynamicsTargets(settings);
+    }
     void setTargets(const ThreeBandMixSettings& s) noexcept {
         if(!channelCount)return;
         bool solo=false;for(const auto& b:s.bands)solo=solo||b.solo;
