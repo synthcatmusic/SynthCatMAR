@@ -2,6 +2,8 @@
 #include "../../PluginProcessor.h"
 #include "../Components/LabelledKnob.h"
 #include "../Theme/Colours.h"
+#include "../../DSP/Dynamics/TransientShaperPresets.h"
+#include <limits>
 
 namespace synthcat::gui {
 class TransientShaperPanel final : public juce::Component, private juce::Timer {
@@ -22,6 +24,13 @@ public:
         timeScale.setComponentID("transient_history_scale");timeScale.addItem("1 s",1);timeScale.addItem("2 s",2);timeScale.addItem("5 s",5);
         timeScale.setSelectedId(2,juce::dontSendNotification);timeScale.onChange=[this]{repaint(meterArea);};
         addAndMakeVisible(historyButton);addChildComponent(timeScale);
+        presetSelector.setComponentID("transient_preset");
+        presetSelector.addItem("Custom",customPresetId);presetSelector.setItemEnabled(customPresetId,false);
+        for(std::size_t i=0;i<dynamics::transientShaperPresets.size();++i)
+            presetSelector.addItem(dynamics::transientShaperPresets[i].name,static_cast<int>(i+1));
+        presetSelector.setTooltip("Factory starting point. Preserves bypass and other modules.");
+        presetSelector.onChange=[this]{applyPreset(presetSelector.getSelectedId());};
+        addAndMakeVisible(presetSelector);refreshPreset(true);
         setVisible(false);
     }
     ~TransientShaperPanel() override {stopTimer();}
@@ -42,11 +51,13 @@ public:
             snapshot=next;valid=advanced&&now-lastUpdate<=500.;
         }else{valid=false;advanced=false;lastSequence=0;snapshot={};}
         if(showHistory&&valid)processor.readTransientHistory(history,true);else history.count=0;
+        refreshPreset(false);
         repaint(statusArea);repaint(meterArea);
     }
     void resized() override {
         auto a=getLocalBounds().reduced(12);auto top=a.removeFromTop(28);
         bypass.setBounds(top.removeFromRight(88));historyButton.setBounds(top.removeFromRight(78).reduced(2,2));timeScale.setBounds(top.removeFromRight(75).reduced(2,2));titleArea=top;statusArea=a.removeFromTop(24);
+        presetSelector.setBounds(statusArea.removeFromRight(165).reduced(2,1));
         meterArea=a.removeFromTop(juce::roundToInt(a.getHeight()*.45f)).reduced(2,4);
         a.removeFromTop(8);
         attack.setBounds(a.removeFromLeft(a.getWidth()/3).reduced(4));
@@ -83,6 +94,36 @@ public:
         g.drawFittedText(valid?"MAX "+juce::String(snapshot.maximumDb,2)+" dB":"MAX --",labels,juce::Justification::centredRight,1);
     }
 private:
+    inline static constexpr int customPresetId=100;
+    inline static constexpr std::array<const char*,3> presetIds{params::id::transientAttack,params::id::transientSustain,params::id::transientMix};
+    void applyPreset(int id) {
+        const auto* preset=dynamics::transientPresetForId(id);
+        if(!preset){refreshPreset(true);return;}
+        std::array<juce::RangedAudioParameter*,3> parameters{};
+        for(std::size_t i=0;i<parameters.size();++i){
+            parameters[i]=processor.apvts.getParameter(presetIds[i]);
+            if(!parameters[i]){refreshPreset(true);return;}
+        }
+        for(std::size_t i=0;i<parameters.size();++i){
+            auto* p=parameters[i];const auto v=p->convertTo0to1(preset->values[i]);
+            if(std::abs(p->getValue()-v)<1.e-7f)continue;
+            p->beginChangeGesture();p->setValueNotifyingHost(v);p->endChangeGesture();
+        }
+        refreshPreset(true);refreshNow();
+    }
+    void refreshPreset(bool force) {
+        // Preserve a pending asynchronous ComboBox selection.
+        if(!force&&presetSelector.getSelectedId()!=lastReflectedPreset)return;
+        std::array<float,3> values{};
+        for(std::size_t i=0;i<values.size();++i){
+            const auto* p=processor.apvts.getRawParameterValue(presetIds[i]);
+            values[i]=p?p->load(std::memory_order_relaxed):std::numeric_limits<float>::quiet_NaN();
+        }
+        const int matched=dynamics::matchTransientPreset(values);
+        lastReflectedPreset=matched?matched:customPresetId;
+        if(presetSelector.getSelectedId()!=lastReflectedPreset)
+            presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
+    }
     void drawHistory(juce::Graphics& g) {
         namespace t=synthcat::theme;
         g.setColour(t::background);g.fillRoundedRectangle(meterArea.toFloat(),4.f);
@@ -116,6 +157,7 @@ private:
     void timerCallback() override {if(isShowing())refreshNow();}
     SynthCatProcessor& processor;
     LabelledKnob attack,sustain,mix;
+    juce::ComboBox presetSelector;int lastReflectedPreset=0;
     juce::ToggleButton bypass{"BYPASS"};
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
     dynamics::TransientShaperTelemetry::Snapshot snapshot;

@@ -566,6 +566,41 @@ public:
                 }
                 transientHistory->onClick();expect(!transient->isHistoryVisible()&&!transientScale->isVisible()&&transient->historyCount()==0);
             }
+            begin("Transient shaper presets: host values, bypass preservation and state recall");
+            auto* tp=dynamic_cast<juce::ComboBox*>(transient->findChildWithID("transient_preset"));
+            expect(tp!=nullptr);
+            if(tp){
+                constexpr std::array<const char*,3> keys{pid::transientAttack,pid::transientSustain,pid::transientMix};
+                auto* bypassParam=proc.apvts.getParameter(pid::transientBypass);
+                const float compThreshold=proc.apvts.getRawParameterValue(pid::compressorThreshold)->load();
+                for(float bypassValue:{0.f,1.f}){
+                    bypassParam->setValueNotifyingHost(bypassValue);
+                    for(int i=1;i<=6;++i){
+                        tp->setSelectedId(i,juce::sendNotificationSync);e->refreshMetersNow();
+                        expectEquals(tp->getSelectedId(),i);
+                        const auto* transientValues=synthcat::dynamics::transientPresetForId(i);
+                        for(std::size_t j=0;j<keys.size();++j)
+                            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(keys[j])->load(),transientValues->values[j],.001f);
+                        expectEquals(proc.apvts.getRawParameterValue(pid::transientBypass)->load(),bypassValue);
+                        expectEquals(proc.apvts.getRawParameterValue(pid::compressorThreshold)->load(),compThreshold);
+                    }
+                }
+                juce::MemoryBlock saved;proc.getStateInformation(saved);
+                auto* attackParam=proc.apvts.getParameter(pid::transientAttack);
+                attackParam->setValueNotifyingHost(attackParam->convertTo0to1(-7.f));e->refreshMetersNow();
+                expectEquals(tp->getText(),juce::String("Custom"));
+                proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
+                expectEquals(tp->getSelectedId(),6);
+                tp->setSelectedId(2,juce::sendNotificationAsync);e->refreshMetersNow();
+                expectEquals(tp->getSelectedId(),2); // pending choice is not overwritten by refresh
+                tp->onChange();e->refreshMetersNow();expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::transientAttack)->load(),3.f,.001f);
+                for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                    e->setSize(size.x,size.y);expect(!tp->getBounds().isEmpty()&&transient->getLocalBounds().contains(tp->getBounds()));
+                    if(transientHistory)expect(!tp->getBounds().intersects(transientHistory->getBounds()));
+                    if(transientScale)expect(!tp->getBounds().intersects(transientScale->getBounds()));
+                    if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_presets_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+                }
+            }
             e->setCompressorVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0&&comp->isVisible());
             transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible());
             e->setAnalysisVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0);
