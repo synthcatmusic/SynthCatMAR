@@ -1,6 +1,6 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.6.0 — Phase 6 integration candidate on feature/phase-6.** Main remains v0.5.0 until owner-approved merge. Versioned candidate CI and remaining host checks pending; no public release is implied.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.0-RC1 — Phase 7 candidate on feature/phase-7.** Main remains v0.6.0 until owner-approved merge. Windows CI and DAW validation pending; not a public release.
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
@@ -13,8 +13,9 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 | 3 | Loudness, LRA, true/sample peak, RMS, crest factor, clipping and history | Consolidated v0.3.0, with documented limitations |
 | 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Consolidated in main (PR #2; Builds #25 and #26 passed) |
 | 5 | Four saturation models, oversampling and integration | Consolidated v0.5.0 (PR #3) |
-| 6 | Lookahead true-peak limiter, controls, history, presets | Implemented; pre-version CI and FL Studio smoke passed; candidate validation pending |
-| 7–12 | Dynamics, EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
+| 6 | Lookahead true-peak limiter, controls, history, presets | Consolidated v0.6.0 |
+| 7 | Stereo compressor, transient shaper, three-band dynamics | RC1; Windows and host validation pending |
+| 8–12 | EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
 
@@ -27,7 +28,15 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 - True-peak limiter: separate 8x detector and reconstruction guard, interpolated warm lookahead anchors 0/1/2/5/10/20 ms, ceiling, release, link, pre-limiter gain, drive and output trim. Default bypass; live aligned peak/GR history, 1/3/10 s zoom, freeze and eight response presets plus Custom. Final anchor before temporary monitor audition.
 - Versioned state v3 saves parameters and analysis preferences, not measured history or temporary audition. Header displays configured version and Git revision.
 
-Measurement itself does not modify audio. Explicit audition, active saturation and active limiting do. Bypassed processing retains its fixed delay; local limiter bypass retains aligned output trim, global bypass is aligned unity. No compressor or EQ yet. The finite reconstruction guard does not guarantee arbitrary continuous-signal peaks, bypass/transition or monitor output. See [Phase 6 release record](docs/PHASE_6_RELEASE.md). Auto Gain matches a fixed AC-RMS reference, not programme LUFS; oversampling does not guarantee alias-free audio. See [SATURATION_HOST.md](docs/SATURATION_HOST.md) and [Phase 5 release gate](docs/PHASE_5_RELEASE_GATE.md).
+Measurement itself does not modify audio. Explicit audition, active saturation and active limiting do. Bypassed processing retains its fixed delay; local limiter bypass retains aligned output trim, global bypass is aligned unity. Phase 7 adds bypassed-by-default dynamics modules; no EQ yet. The finite reconstruction guard does not guarantee arbitrary continuous-signal peaks, bypass/transition or monitor output. See [Phase 6 release record](docs/PHASE_6_RELEASE.md). Auto Gain matches a fixed AC-RMS reference, not programme LUFS; oversampling does not guarantee alias-free audio. See [SATURATION_HOST.md](docs/SATURATION_HOST.md) and [Phase 5 release gate](docs/PHASE_5_RELEASE_GATE.md).
+
+- Phase 7 stereo compressor and transient shaper with controls, presets and history; three-band compressor with independent controls, Peak/RMS, Solo/Mute, crossover display, live meters and expandable gain-reduction history. Solo/Mute affect exported audio.
+- Distribution factory now includes the selectable multiband, bypassed by default; Minimum Phase/Minimum Latency default. Linear Phase cutoffs fixed at 180/2500 Hz. Live Switch is experimental, adds the FIR delay in either mode, and may cause audible phase cancellation. Policy changes and Minimum Latency mode changes require host preparation (stop alone may not suffice). At 48 kHz, total latency is 2376 samples (IIR minimum latency) or 3592 samples (FIR or Live Switch).
+- Multiband supports 44.1–192 kHz, block sizes 1–2048, mono/stereo; unsupported configurations bypass that module, not certification of the rest of the plugin. See [RC1 validation gate](docs/PHASE_7_RC1.md).
+
+### Phase 7 validation
+
+Previous 7.4.1 local Linux SELECTABLE Release: 165 subtests, 28,588 checks, zero failures or skips, 64 official EBU WAVs / 118 comparisons. Benchmark history 24/24 cases; dual engine still misses audio deadlines at high rates. These are pre-RC1 evidence. Windows, actual DAW PDC, session recall, export, listening and full-plugin sanitization remain pending. See [audit](docs/PHASE_7_4_AUDIT.md) and [corrections](docs/PHASE_7_4_1_CORRECTIONS.md).
 
 ### Phase 6 validation
 

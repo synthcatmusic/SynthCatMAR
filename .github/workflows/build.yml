@@ -39,6 +39,22 @@ jobs:
         with:
           name: SynthCat-VST3-win64
           path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/
+      # RC1: validate official fixtures using the same executable; no third Windows build.
+      - uses: actions/setup-python@v5
+        if: github.ref == 'refs/heads/feature/phase-7'
+        with:
+          python-version: '3.12'
+      - name: Stage official EBU fixtures (Phase 7 candidate)
+        if: github.ref == 'refs/heads/feature/phase-7'
+        shell: pwsh
+        run: python scripts/prepare_ebu_test_set.py --output "$env:RUNNER_TEMP/ebu-test-set"
+      - name: Run strict official EBU validation with existing Release executable
+        if: github.ref == 'refs/heads/feature/phase-7'
+        shell: pwsh
+        run: |
+          $env:SYNTHCAT_EBU_TEST_DIR = "$env:RUNNER_TEMP/ebu-test-set"
+          & build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip
+          exit $LASTEXITCODE
 
   # MSVC Debug CRT exercises malloc-family allocation tracking.
   windows-tests-debug-crt:
@@ -115,7 +131,7 @@ jobs:
   # Explicitly run this job via Run workflow. A failed download or measurement
   # must fail the manually requested validation, never count as a pass.
   windows-ebu-official-files:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/feature/phase-7'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4

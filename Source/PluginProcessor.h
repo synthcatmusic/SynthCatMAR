@@ -12,8 +12,9 @@
 #include "DSP/Dynamics/CompressorHistory.h"
 #include "DSP/Dynamics/TransientShaperTelemetry.h"
 #include "DSP/Dynamics/TransientShaperHistory.h"
+#include "DSP/Dynamics/ThreeBandHistory.h"
 
-namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; }
+namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; class ThreeBandModule; }
 #include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
 #include "State/AnalysisPreferences.h"
@@ -23,7 +24,8 @@ class SynthCatProcessor final : public juce::AudioProcessor
 public:
     static constexpr int kMaxChannels = synthcat::dsp::ModuleChain::kMaxChannels;
 
-    SynthCatProcessor();
+    enum class ExperimentalMultiband { disabled, minimumPhase, linearPhase, selectable };
+    explicit SynthCatProcessor(ExperimentalMultiband multiband = ExperimentalMultiband::disabled);
     ~SynthCatProcessor() override = default;
 
     // AudioProcessor ------------------------------------------------------------
@@ -94,6 +96,19 @@ public:
     bool readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
 
+    // Phase: -2: module unavailable after preparation; -1: not prepared/absent;
+    // 0: Minimum Phase; 1: Linear Phase; 2: transitioning. Policy: -1 inactive, 0 minimum, 1 live.
+    int activeMultibandPhase() const noexcept;
+    int activeMultibandLatencyPolicy() const noexcept;
+    struct LatencyDisplay { int samples; double milliseconds; };
+    LatencyDisplay getLatencyDisplay() const noexcept
+    {
+        const auto v=latencyDisplay.load(std::memory_order_acquire);
+        return {static_cast<int>(v & 0xffffffffu),static_cast<double>(v >> 32)/100.};
+    }
+    bool readMultibandHistory(synthcat::dynamics::ThreeBandHistory::Snapshot&,bool reusePrevious=false) const noexcept;
+    bool readMultibandTelemetry(synthcat::dynamics::ThreeBandHistory::Latest&) const noexcept;
+
     // Temporary audition, deliberately not a parameter or part of saved state.
     using MonitorMode = synthcat::dsp::MonitorMode;
     void setMonitorMode (MonitorMode mode) noexcept
@@ -122,6 +137,7 @@ private:
     synthcat::dsp::LimiterModule* limiterModule = nullptr; // owned by chain
     synthcat::dsp::CompressorModule* compressorModule = nullptr; // owned by chain
     synthcat::dsp::TransientShaperModule* transientModule = nullptr; // owned by chain
+    synthcat::dsp::ThreeBandModule* multibandModule = nullptr; // owned by chain
     synthcat::dsp::MeteringEngine metering;
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
     // Ownership is established once in construction and never changes during processing.
@@ -133,6 +149,8 @@ private:
     std::atomic<bool> monitorActive { false };
     static_assert (std::atomic<MonitorMode>::is_always_lock_free && std::atomic<bool>::is_always_lock_free,
                    "Audition communication must be lock-free");
+    static_assert(std::atomic<std::uint64_t>::is_always_lock_free,"Latency display publication must be lock-free");
+    std::atomic<std::uint64_t> latencyDisplay{0}; // samples + hundredths of ms, one coherent publication
     std::atomic<bool> processingStreamActive{false};
     bool prepared = false;
 

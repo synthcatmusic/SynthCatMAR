@@ -1,6 +1,6 @@
 # Development roadmap
 
-Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 development is on feature/phase-6. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
+Current main: v0.6.0 at 9f70e1a. Phase 7 RC1 development is on feature/phase-7. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
 
 | Phase | Scope | Current status |
 |---|---|---|
@@ -10,7 +10,7 @@ Current main: v0.5.0 at 71e3bef (PR #3 merged after owner approval). Phase 6 dev
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
 | 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
 | 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
-| 7 | Compressor, transient shaper, three-band dynamics | Planned |
+| 7 | Compressor, transient shaper, three-band dynamics | v0.7.0-RC1 prepared; Windows and DAW gates pending |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
 | 10 | Premium Frutiger Aero UI and runtime localization | Planned |

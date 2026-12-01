@@ -27,6 +27,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 
     bypassButton.setTooltip ("Global bypass. Crossfades to the unprocessed (latency-aligned) signal over 20 ms so it never clicks.");
 
+    latencyLabel.setComponentID("processor_latency");
     latencyLabel.setJustificationType (juce::Justification::centredLeft);
     latencyLabel.setFont (juce::Font (juce::FontOptions (11.0f)));
     latencyLabel.setTooltip ("Latency reported to the host, in samples and milliseconds.");
@@ -52,6 +53,13 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     transientViewButton.setComponentID("transient_view");
     transientViewButton.setTooltip("Show transient shaper controls or return to analysis.");
     transientViewButton.onClick = [this] { setTransientVisible (!transientVisible); };
+    if (p.apvts.getParameter(pid::multibandBypass)) {
+        multibandPanel=std::make_unique<synthcat::gui::ThreeBandPanel>(p);
+        addChildComponent(*multibandPanel);
+        addAndMakeVisible(multibandViewButton);
+        multibandViewButton.setComponentID("multiband_view");
+        multibandViewButton.onClick=[this]{setMultibandVisible(!multibandPanel->isVisible());};
+    }
     addChildComponent (saturationPanel);
     addAndMakeVisible (saturationViewButton);
     saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
@@ -97,12 +105,13 @@ void SynthCatEditor::setAnalysisVisible (bool visible)
     setLimiterVisible (false);
     setCompressorVisible (false);
     setTransientVisible (false);
+    setMultibandVisible(false);
 }
 
 void SynthCatEditor::applyAnalysisVisible (bool visible)
 {
-    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible);
-    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible);
+    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()));
+    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()));
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
     if (analysisPanel.isVisible()) analysisPanel.refreshNow();
 }
@@ -112,6 +121,7 @@ void SynthCatEditor::setSaturationVisible (bool visible)
     saturationVisible = visible;
     if (visible)
     {
+        setMultibandVisible(false);
         transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
         limiterVisible = false; limiterPanel.setVisible (false); limiterViewButton.setButtonText ("LIMITER");
         compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
@@ -127,6 +137,7 @@ void SynthCatEditor::setLimiterVisible (bool visible)
     limiterVisible = visible;
     if (visible)
     {
+        setMultibandVisible(false);
         transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
         saturationVisible = false; saturationPanel.setVisible (false); saturationViewButton.setButtonText ("SATURATION");
         compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
@@ -142,6 +153,7 @@ void SynthCatEditor::setCompressorVisible (bool visible)
     compressorVisible = visible;
     if (visible)
     {
+        setMultibandVisible(false);
         transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
         limiterVisible=false; limiterPanel.setVisible(false); limiterViewButton.setButtonText("LIMITER");
         saturationVisible=false; saturationPanel.setVisible(false); saturationViewButton.setButtonText("SATURATION");
@@ -156,6 +168,7 @@ void SynthCatEditor::setTransientVisible (bool visible)
 {
     transientVisible=visible;
     if(visible){
+        setMultibandVisible(false);
         saturationVisible=false; saturationPanel.setVisible(false); saturationViewButton.setButtonText("SATURATION");
         limiterVisible=false; limiterPanel.setVisible(false); limiterViewButton.setButtonText("LIMITER");
         compressorVisible=false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
@@ -166,19 +179,34 @@ void SynthCatEditor::setTransientVisible (bool visible)
     if(visible)transientPanel.refreshNow();
 }
 
+void SynthCatEditor::setMultibandVisible(bool visible)
+{
+    if (!multibandPanel) return;
+    if (visible) {
+        setSaturationVisible(false);setLimiterVisible(false);setCompressorVisible(false);setTransientVisible(false);
+    }
+    multibandPanel->setVisible(visible);
+    multibandViewButton.setButtonText(visible?"RETURN":"MULTIBAND");
+    applyAnalysisVisible(processor.getAnalysisVisible());
+    if (visible) multibandPanel->refreshNow();
+}
+
 void SynthCatEditor::timerCallback()
 {
-    if (!saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && analysisPanel.isVisible() != processor.getAnalysisVisible())
+    if (!saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
     monitorSelector.setEnabled (!bypassButton.getToggleState() && processor.getTotalNumInputChannels() == 2);
     monitorWarning.setText (audition ? "AUDITION ON - METERS PRE-MONITOR" : "MONITOR", juce::dontSendNotification);
-    const int latency = processor.getLatencySamples();
-    const double sr = processor.getSampleRate();
-    const double ms = sr > 0.0 ? 1000.0 * latency / sr : 0.0;
-    latencyLabel.setText ("LATENCY  " + juce::String (latency) + " smp  /  " + juce::String (ms, 2) + " ms",
+    refreshLatencyLabel();
+}
+
+void SynthCatEditor::refreshLatencyLabel()
+{
+    const auto latency=processor.getLatencyDisplay();
+    latencyLabel.setText ("LATENCY  " + juce::String (latency.samples) + " smp  /  " + juce::String (latency.milliseconds, 2) + " ms",
                           juce::dontSendNotification);
 }
 
@@ -221,7 +249,7 @@ void SynthCatEditor::paint (juce::Graphics& g)
     auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (120).reduced (8, 0);
     g.setColour (t::textDim);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
-    g.drawFittedText (juce::String ("v") + JucePlugin_VersionString + " / " + SYNTHCAT_BUILD_REVISION,
+    g.drawFittedText (juce::String ("v") + JucePlugin_VersionString + SYNTHCAT_RELEASE_SUFFIX + " / " + SYNTHCAT_BUILD_REVISION,
                       buildArea, juce::Justification::centredRight, 1, 0.7f);
 
     // panel behind the gain controls and level meters
@@ -239,6 +267,7 @@ void SynthCatEditor::resized()
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
     auto footer = l.footer.reduced (20, 0);
     auto nav = footer.removeFromTop(24);
+    if (multibandPanel) {multibandViewButton.setBounds(nav.removeFromRight(108).reduced(0,2));nav.removeFromRight(8);}
     limiterViewButton.setBounds (nav.removeFromRight (100).reduced (0, 2));
     nav.removeFromRight (8);
     transientViewButton.setBounds (nav.removeFromRight (100).reduced (0, 2));
@@ -269,4 +298,5 @@ void SynthCatEditor::resized()
     limiterPanel.setBounds (l.right);
     compressorPanel.setBounds (l.right);
     transientPanel.setBounds (l.right);
+    if(multibandPanel)multibandPanel->setBounds(l.right);
 }

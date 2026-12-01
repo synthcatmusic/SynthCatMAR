@@ -25,6 +25,8 @@ target_sources(SynthCatTests PRIVATE
     LimiterProcessorTests.cpp
     CompressorProcessorTests.cpp
     TransientShaperProcessorTests.cpp
+    ThreeBandProcessorTests.cpp
+    ThreeBandHistoryTests.cpp
     AnalysisProcessorTests.cpp
     AllocationTracker.cpp
     RunnerPolicy.cpp
@@ -45,7 +47,8 @@ target_include_directories(SynthCatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(SynthCatTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_UNIT_TESTS=1)
+    JUCE_UNIT_TESTS=1
+    SYNTHCAT_EXPECTED_FACTORY_MODE=${multiband_mode})
 
 target_link_libraries(SynthCatTests PRIVATE
     SynthCatMasteringToolkit

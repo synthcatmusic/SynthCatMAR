@@ -2,7 +2,18 @@
 
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
-## [0.6.0] — Phase 6 integration candidate (pending review)
+## [0.7.0-RC1] — Phase 7 release candidate (not a public release)
+
+### Added
+- Stereo compressor, transient shaper and three-band dynamics; per-band controls, peak/RMS detection, stereo linking, Dry/Wet, Solo/Mute, metering and expandable history.
+- Selectable IIR/FIR crossover and experimental fixed-latency Live Switch; minimum latency and minimum phase default, all dynamics bypassed by default. Parameter IDs and plugin identity retained; host preparation required for latency-policy changes.
+- Continuous telemetry across live phase changes; explicit pass-through for unsupported multiband configurations; hardened APVTS state restoration.
+
+### Validation and limitations
+- Previous local 7.4.1 Release: 165 subtests / 28,588 checks / 118 official EBU comparisons, zero failures or skips. RC1 Windows and DAW gates pending; see [RC1 gate](docs/PHASE_7_RC1.md). No claim of transparent live switching, hard real-time performance, or certification.
+- Numeric host version 0.7.0, editor suffix -RC1. No merge/tag/public release. FIR frequencies fixed; Live Switch remains opt-in and potentially expensive at 192 kHz. Experimental alternative mixers remain unlinked.
+
+## [0.6.0] — Phase 6 (merged into main)
 
 ### Added
 - Separate 8x limiter-grade peak detector, lookahead scheduler, release envelope, stereo linking and conservative finite-FIR streaming output guard.

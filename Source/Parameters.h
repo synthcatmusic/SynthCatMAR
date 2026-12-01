@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 
 namespace synthcat::params
 {
@@ -50,6 +51,20 @@ namespace synthcat::params
         inline constexpr const char* transientAttack = "transient_shaper_attack";
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
         inline constexpr const char* transientMix = "transient_shaper_mix";
+        // Phase 7.3 experimental IDs. Never reuse these names.
+        inline constexpr const char* multibandLatencyPolicy = "multiband_latency_policy";
+        inline constexpr const char* multibandPhase = "multiband_phase_mode";
+        inline constexpr const char* multibandBypass = "multiband_bypass";
+        inline constexpr const char* multibandMix = "multiband_mix";
+        inline constexpr const char* multibandLowCut = "multiband_low_cutoff";
+        inline constexpr const char* multibandHighCut = "multiband_high_cutoff";
+        enum BandControl { threshold, ratio, knee, attack, release, makeup, mix, stereoLink, detector, solo, mute, bandControlCount };
+        inline constexpr std::array<std::array<const char*,bandControlCount>,3> multibandBand{{
+            {{"multiband_low_threshold", "multiband_low_ratio", "multiband_low_knee", "multiband_low_attack", "multiband_low_release", "multiband_low_makeup", "multiband_low_mix", "multiband_low_stereo_link", "multiband_low_detector", "multiband_low_solo", "multiband_low_mute"}},
+            {{"multiband_mid_threshold", "multiband_mid_ratio", "multiband_mid_knee", "multiband_mid_attack", "multiband_mid_release", "multiband_mid_makeup", "multiband_mid_mix", "multiband_mid_stereo_link", "multiband_mid_detector", "multiband_mid_solo", "multiband_mid_mute"}},
+            {{"multiband_high_threshold", "multiband_high_ratio", "multiband_high_knee", "multiband_high_attack", "multiband_high_release", "multiband_high_makeup", "multiband_high_mix", "multiband_high_stereo_link", "multiband_high_detector", "multiband_high_solo", "multiband_high_mute"}}
+        }};
+
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -63,10 +78,11 @@ namespace synthcat::params
     inline constexpr int kParameterVersionPhase6 = 4;
     inline constexpr int kParameterVersionPhase7 = 5;
     inline constexpr int kParameterVersionPhase72 = 6;
+    inline constexpr int kParameterVersionPhase73 = 7;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
-    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
+    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false)
     {
         using namespace juce;
         AudioProcessorValueTreeState::ParameterLayout layout;
@@ -176,6 +192,54 @@ namespace synthcat::params
         addTransient (id::transientAttack, "Transient Shaper Attack", -12, 12, 0, "dB");
         addTransient (id::transientSustain, "Transient Shaper Sustain", -12, 12, 0, "dB");
         addTransient (id::transientMix, "Transient Shaper Mix", 0, 100, 100, "%");
+        // OFF retains the published layout. Both experimental modes share band IDs;
+        // cutoff automation is exposed only for IIR until a FIR producer is integrated.
+        if (multiband)
+        {
+            constexpr int version = kParameterVersionPhase73;
+            const auto add = [&](const char* paramId, String name, float lo, float hi, float step, float def, const char* unit)
+            {
+                layout.add (std::make_unique<AudioParameterFloat> (ParameterID { paramId, version }, name,
+                    NormalisableRange<float> (lo, hi, step), def, AudioParameterFloatAttributes().withLabel (unit)));
+            };
+            const auto flag = [&](const char* paramId, String name, bool def)
+            {
+                layout.add (std::make_unique<AudioParameterBool> (ParameterID { paramId, version }, name, def));
+            };
+            flag(id::multibandBypass, "Multiband Bypass", true);
+            add(id::multibandMix, "Multiband Mix", 0, 100, .1f, 100, "%");
+            const char* names[]{"Low", "Mid", "High"};
+            for (std::size_t k=0; k<id::multibandBand.size(); ++k)
+            {
+                const auto& b=id::multibandBand[k];
+                const String prefix=String("Multiband ")+names[k]+" ";
+                add(b[id::threshold],prefix+"Threshold",-80,0,.1f,-18,"dBFS");
+                add(b[id::ratio],prefix+"Ratio",1,40,.01f,2,":1");
+                add(b[id::knee],prefix+"Knee",0,24,.1f,6,"dB");
+                add(b[id::attack],prefix+"Attack",.01f,1000,.01f,10,"ms");
+                add(b[id::release],prefix+"Release",1,5000,1,100,"ms");
+                add(b[id::makeup],prefix+"Makeup",-24,24,.1f,0,"dB");
+                add(b[id::mix],prefix+"Mix",0,100,.1f,100,"%");
+                add(b[id::stereoLink],prefix+"Stereo Link",0,100,.1f,100,"%");
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{b[id::detector],version},prefix+"Detector",StringArray{"Peak","RMS"},0));
+                flag(b[id::solo],prefix+"Solo",false);
+                flag(b[id::mute],prefix+"Mute",false);
+            }
+            if (adjustableCutoffs || selectablePhase)
+            {
+                add(id::multibandLowCut,"Multiband Low Crossover",150,800,1,180,"Hz");
+                add(id::multibandHighCut,"Multiband High Crossover",1500,8000,1,2500,"Hz");
+            }
+            if (selectablePhase)
+            {
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandPhase,version},
+                    "Multiband Phase Mode",StringArray{"Minimum Phase","Linear Phase"},0,
+                    AudioParameterChoiceAttributes().withAutomatable(false)));
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandLatencyPolicy,version},
+                    "Multiband Latency Policy (on prepare)",StringArray{"Minimum Latency","Live Switch (experimental)"},0,
+                    AudioParameterChoiceAttributes().withAutomatable(false)));
+            }
+        }
         return layout;
     }
 }

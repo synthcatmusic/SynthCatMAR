@@ -10,6 +10,7 @@
 #include "GUI/Modules/LimiterPanel.h"
 #include "GUI/Modules/CompressorPanel.h"
 #include "GUI/Modules/TransientShaperPanel.h"
+#include "GUI/Modules/ThreeBandPanel.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
 
@@ -23,11 +24,12 @@ public:
     void resized() override;
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); }
+    void refreshMetersNow() { refreshLatencyLabel(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
     void setSaturationVisible (bool visible);
     void setLimiterVisible (bool visible);
     void setCompressorVisible (bool visible);
     void setTransientVisible (bool visible);
+    void setMultibandVisible (bool visible);
     void setAnalysisVisible (bool visible);
     void setStereoViewVisible (bool visible) { analysisPanel.setStereoVisible (visible); }
     bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
@@ -37,6 +39,7 @@ private:
     Layout computeLayout() const;
     void applyAnalysisVisible (bool visible);
     void timerCallback() override;
+    void refreshLatencyLabel();
 
     SynthCatProcessor& processor;
 
@@ -60,6 +63,8 @@ private:
     synthcat::gui::TransientShaperPanel transientPanel;
     juce::TextButton transientViewButton { "TRANSIENT" };
     bool transientVisible = false;
+    std::unique_ptr<synthcat::gui::ThreeBandPanel> multibandPanel;
+    juce::TextButton multibandViewButton { "MULTIBAND" };
 
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
