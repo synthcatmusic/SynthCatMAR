@@ -470,6 +470,57 @@ public:
             }
             historyView->onClick();expectEquals(historyView->getButtonText(),juce::String("HISTORY"));
         }
+        begin ("Compressor factory presets: response only, custom reflection and saved state");
+        auto* preset=dynamic_cast<juce::ComboBox*>(comp->findChildWithID("compressor_preset"));
+        expect(preset!=nullptr);
+        if(preset)
+        {
+            constexpr std::array<const char*,7> response{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorDetector};
+            constexpr std::array<const char*,3> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass};
+            std::array<float,3> before{};
+            for(std::size_t j=0;j<before.size();++j)before[j]=proc.apvts.getRawParameterValue(preserved[j])->load();
+            for(int id=1;id<=6;++id)
+            {
+                preset->setSelectedId(id,juce::sendNotificationSync);e->refreshMetersNow();
+                expectEquals(preset->getSelectedId(),id);
+                const auto* presetValues=synthcat::dynamics::compressorPresetForId(id);
+                for(std::size_t j=0;j<response.size();++j)
+                    expectWithinAbsoluteError(proc.apvts.getRawParameterValue(response[j])->load(),presetValues->values[j],.001f);
+                for(std::size_t j=0;j<before.size();++j)
+                    expectEquals(proc.apvts.getRawParameterValue(preserved[j])->load(),before[j]);
+            }
+            juce::MemoryBlock saved;proc.getStateInformation(saved);
+            auto* threshold=proc.apvts.getParameter(pid::compressorThreshold);
+            threshold->setValueNotifyingHost(threshold->convertTo0to1(-31.f));e->refreshMetersNow();
+            expectEquals(preset->getText(),juce::String("Custom"));
+            proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
+            expectEquals(preset->getSelectedId(),6);
+        }
+        begin ("Compressor history freeze and time scale are display-only");
+        auto* freeze=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_freeze"));
+        auto* compScale=dynamic_cast<juce::ComboBox*>(comp->findChildWithID("compressor_history_scale"));
+        expect(freeze!=nullptr&&compScale!=nullptr);
+        if(historyView&&historyView->onClick&&freeze&&freeze->onClick&&compScale)
+        {
+            historyView->onClick();
+            for(int pass=0;pass<2;++pass){compAudio.clear();proc.processBlock(compAudio,midi);e->refreshMetersNow();}
+            expect(freeze->isVisible()&&freeze->isEnabled()&&compScale->isVisible());
+            const auto before=comp->liveHistoryEnd();
+            freeze->onClick();expect(comp->isHistoryFrozen());
+            expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(before));
+            compAudio.clear();proc.processBlock(compAudio,midi);e->refreshMetersNow();
+            expect(comp->liveHistoryEnd()>before);expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(before));
+            for(int seconds:{1,2,5}){compScale->setSelectedId(seconds,juce::sendNotificationSync);expectEquals(comp->historySeconds(),seconds);}
+            freeze->onClick();expect(!comp->isHistoryFrozen());expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(comp->liveHistoryEnd()));
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+            {
+                e->setSize(size.x,size.y);
+                for(auto* control:std::array<juce::Component*,3>{freeze,compScale,historyView})
+                    expect(!control->getBounds().isEmpty()&&comp->getLocalBounds().contains(control->getBounds()));
+                expect(!freeze->getBounds().intersects(compScale->getBounds())&&!freeze->getBounds().intersects(historyView->getBounds()));
+            }
+            historyView->onClick();expect(!freeze->isVisible()&&!compScale->isVisible());
+        }
         e->setLimiterVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0&&lim->isVisible());
         e->setCompressorVisible(true);expect(comp->isVisible()&&!lim->isVisible());
         e->setAnalysisVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0);

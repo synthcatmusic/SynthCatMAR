@@ -1,7 +1,10 @@
 #pragma once
 #include "../../PluginProcessor.h"
 #include "../Theme/Colours.h"
+#include "../../DSP/Dynamics/CompressorPresets.h"
+#include "CompressorHistoryView.h"
 #include <array>
+#include <limits>
 
 namespace synthcat::gui
 {
@@ -34,7 +37,29 @@ public:
         historyButton.setComponentID("compressor_history_view");
         addAndMakeVisible(historyButton);
         historyButton.setTooltip("Switch between transfer curve and five-second sample-peak history.");
-        historyButton.onClick=[this]{ showHistory=!showHistory; historyButton.setButtonText(showHistory?"CURVE":"HISTORY"); repaint(); };
+        historyButton.onClick=[this]{
+            showHistory=!showHistory; historyButton.setButtonText(showHistory?"CURVE":"HISTORY");
+            freezeButton.setVisible(showHistory); timeScale.setVisible(showHistory); repaint(plotArea);
+        };
+        presetSelector.setComponentID("compressor_preset");
+        presetSelector.addItem("Custom",customPresetId); presetSelector.setItemEnabled(customPresetId,false);
+        for(std::size_t i=0;i<dynamics::compressorPresets.size();++i)
+            presetSelector.addItem(dynamics::compressorPresets[i].name,static_cast<int>(i+1));
+        presetSelector.onChange=[this]{applyPreset(presetSelector.getSelectedId());};
+        addAndMakeVisible(presetSelector); refreshPreset(true);
+        freezeButton.setComponentID("compressor_history_freeze");
+        freezeButton.setTooltip("Freeze only the history plot; audio and meters remain live.");
+        freezeButton.onClick=[this]{
+            if(historyView.isFrozen()) historyView.resume();
+            else if(valid) historyView.freeze(history);
+            freezeButton.setButtonText(historyView.isFrozen()?"RESUME":"FREEZE");
+            repaint(plotArea);
+        };
+        timeScale.setComponentID("compressor_history_scale");
+        timeScale.addItem("1 s",1); timeScale.addItem("2 s",2); timeScale.addItem("5 s",5);
+        timeScale.setSelectedId(5,juce::dontSendNotification);
+        timeScale.onChange=[this]{historyView.setSeconds(timeScale.getSelectedId()); repaint(plotArea);};
+        addChildComponent(freezeButton); addChildComponent(timeScale);
         setVisible(false);
     }
     ~CompressorPanel() override {stopTimer();}
@@ -46,6 +71,10 @@ public:
     int refreshIntervalMs() const noexcept {return isTimerRunning()?getTimerInterval():0;}
     bool hasLiveReduction() const noexcept {return valid;}
     dynamics::CompressorTelemetry::Snapshot displayedReduction() const noexcept {return snapshot;}
+    bool isHistoryFrozen() const noexcept {return historyView.isFrozen();}
+    std::uint64_t displayedHistoryEnd() const noexcept {return historyView.display(history).end;}
+    std::uint64_t liveHistoryEnd() const noexcept {return history.end;}
+    int historySeconds() const noexcept {return historyView.getSeconds();}
     void refreshNow()
     {
         const auto now=juce::Time::getMillisecondCounterHiRes();
@@ -61,17 +90,27 @@ public:
         }
         else {valid=false;lastSequence=0;sawAdvance=false;snapshot={};}
         processor.readCompressorHistory(history);
-        curve.configure(48000.,{read(ids[0],-18),read(ids[1],2),read(ids[2],6),10,100});
+        freezeButton.setEnabled(historyView.isFrozen() || (valid && history.count>0));
+        refreshPreset(false);
+        const std::array<double,3> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6)};
+        if(target!=curveTarget) {
+            curveTarget=target;
+            curve.configure(48000.,{target[0],target[1],target[2],10,100});
+        }
         repaint();
     }
     void resized() override
     {
         auto a=getLocalBounds().reduced(12); auto top=a.removeFromTop(28);
         bypass.setBounds(top.removeFromRight(88)); detector.setBounds(top.removeFromRight(84).reduced(2,2));
-        titleArea=top; statusArea=a.removeFromTop(22); noteArea=a.removeFromBottom(22);
-        auto graph=a.removeFromTop(juce::roundToInt(a.getHeight()*.46f));
+        titleArea=top; statusArea=a.removeFromTop(24); noteArea=a.removeFromBottom(22);
+        presetSelector.setBounds(statusArea.removeFromRight(190).reduced(2,1));
+        auto graph=a.removeFromTop(juce::roundToInt(a.getHeight()*(a.getHeight()<400?.40f:.46f)));
         grArea=graph.removeFromRight(160).reduced(4,0); plotArea=graph.reduced(3,0); a.removeFromTop(6);
-        historyButton.setBounds(plotArea.getRight()-66,plotArea.getY()+3,62,18);
+        auto graphTools=plotArea.reduced(4,3).removeFromTop(20);
+        historyButton.setBounds(graphTools.removeFromRight(62)); graphTools.removeFromRight(3);
+        freezeButton.setBounds(graphTools.removeFromRight(63)); graphTools.removeFromRight(3);
+        timeScale.setBounds(graphTools.removeFromRight(82));
         for(int row=0;row<2;++row)
         {
             auto strip=a.removeFromTop(row==0?a.getHeight()/2:a.getHeight());
@@ -107,14 +146,45 @@ private:
         const auto* p=processor.apvts.getRawParameterValue(id);const double v=p?p->load(std::memory_order_relaxed):fallback;
         return std::isfinite(v)?v:fallback;
     }
+    inline static constexpr int customPresetId=100;
+    inline static constexpr std::array<const char*,7> presetIds{params::id::compressorThreshold,params::id::compressorRatio,params::id::compressorKnee,params::id::compressorAttack,params::id::compressorRelease,params::id::compressorMix,params::id::compressorDetector};
+    void applyPreset(int id)
+    {
+        const auto* preset=dynamics::compressorPresetForId(id);
+        if(!preset){refreshPreset(true);return;}
+        std::array<juce::RangedAudioParameter*,7> parameters{};
+        for(std::size_t i=0;i<parameters.size();++i) {
+            parameters[i]=processor.apvts.getParameter(presetIds[i]);
+            if(!parameters[i]){refreshPreset(true);return;}
+        }
+        for(std::size_t i=0;i<parameters.size();++i) {
+            auto* p=parameters[i]; const auto v=p->convertTo0to1(preset->values[i]);
+            if(std::abs(p->getValue()-v)<1.e-7f)continue;
+            p->beginChangeGesture(); p->setValueNotifyingHost(v); p->endChangeGesture();
+        }
+        refreshPreset(true); refreshNow();
+    }
+    void refreshPreset(bool force)
+    {
+        // Do not overwrite a pending asynchronous ComboBox selection.
+        if(!force && presetSelector.getSelectedId()!=lastReflectedPreset)return;
+        std::array<float,7> values{};
+        for(std::size_t i=0;i<values.size();++i)
+            values[i]=static_cast<float>(read(presetIds[i],std::numeric_limits<double>::quiet_NaN()));
+        const int matched=dynamics::matchCompressorPreset(values);
+        lastReflectedPreset=matched?matched:customPresetId;
+        if(presetSelector.getSelectedId()!=lastReflectedPreset)
+            presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link and bypass.");
+    }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
     {
         namespace t=synthcat::theme;
         g.setColour(t::background);g.fillRoundedRectangle(plotArea.toFloat(),4.f);
-        auto a=plotArea.reduced(8);auto title=a.removeFromTop(16);
+        auto a=plotArea.reduced(8);auto title=a.removeFromTop(19);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawText("STATIC TRANSFER / dBFS",title,juce::Justification::centredLeft);
+        g.drawFittedText("STATIC TRANSFER / dBFS",title.withTrimmedRight(65),juce::Justification::centredLeft,1);
         auto graph=a.withTrimmedLeft(30).withTrimmedBottom(17).withTrimmedRight(10).toFloat();
         const auto px=[&](double db){return graph.getX()+graph.getWidth()*static_cast<float>((db+80.)/80.);};
         const auto py=[&](double db){return graph.getBottom()-graph.getHeight()*static_cast<float>((db+80.)/80.);};
@@ -140,12 +210,16 @@ private:
         namespace t=synthcat::theme;
         g.setColour(t::background);g.fillRoundedRectangle(plotArea.toFloat(),4.f);
         auto a=plotArea.reduced(8);g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("HISTORY / IN - OUT - GR",a.removeFromTop(18).withTrimmedRight(65),juce::Justification::centredLeft,1);
+        g.drawFittedText("HISTORY",a.removeFromTop(21).withTrimmedRight(216),juce::Justification::centredLeft,1);
+        const auto& plotted=historyView.display(history);
+        const auto span=historyView.spanBins(plotted);
+        const auto first=plotted.count>span?plotted.count-span:0u;
+        const bool plotLive=historyView.isFrozen() || valid;
         auto legend=a.removeFromBottom(15);
         g.setColour(t::electricBlue);g.drawText("IN",legend.removeFromLeft(28),juce::Justification::centredLeft);
         g.setColour(t::cyan);g.drawText("OUT",legend.removeFromLeft(36),juce::Justification::centredLeft);
         g.setColour(t::warning);g.drawText("GR",legend.removeFromLeft(28),juce::Justification::centredLeft);
-        g.setColour(t::textDim);g.drawFittedText(valid?juce::String(history.secondsPerBin*dynamics::CompressorHistory::capacity,2)+" s / LIVE":"HOLD / NO DATA",legend,juce::Justification::centredRight,1);
+        g.setColour(t::textDim);g.drawFittedText(juce::String(historyView.getSeconds())+" s / "+(historyView.isFrozen()?"FROZEN":valid&&plotted.count?"LIVE":"HOLD / NO DATA"),legend,juce::Justification::centredRight,1);
         auto graph=a.withTrimmedLeft(24).withTrimmedRight(22).toFloat();
         if(graph.isEmpty())return;
         for(int i=0;i<=3;++i)
@@ -159,17 +233,17 @@ private:
         for(int trace=0;trace<3;++trace)
         {
             juce::Path path;
-            for(unsigned i=0;i<history.count;++i)
+            for(unsigned i=first;i<plotted.count;++i)
             {
-                const auto& b=history.bins[i];
+                const auto& b=plotted.bins[i];
                 const float v=trace==0?std::max(b.input[0],b.input[1]):trace==1?std::max(b.output[0],b.output[1]):std::min(b.gain[0],b.gain[1]);
                 const float db=juce::Decibels::gainToDecibels(v,-240.f);
                 const float f=juce::jlimit(0.f,1.f,-db/(trace==2?24.f:60.f));
-                const float x=graph.getRight()-graph.getWidth()*static_cast<float>(history.count-1-i)/static_cast<float>(dynamics::CompressorHistory::capacity-1);
+                const float x=graph.getRight()-graph.getWidth()*static_cast<float>(plotted.count-1-i)/static_cast<float>(span-1);
                 const float y=graph.getY()+graph.getHeight()*f;
-                if(i==0)path.startNewSubPath(x,y);else path.lineTo(x,y);
+                if(i==first)path.startNewSubPath(x,y);else path.lineTo(x,y);
             }
-            g.setColour((trace==0?t::electricBlue:trace==1?t::cyan:t::warning).withAlpha(valid?1.f:.4f));
+            g.setColour((trace==0?t::electricBlue:trace==1?t::cyan:t::warning).withAlpha(plotLive?1.f:.4f));
             g.strokePath(path,juce::PathStrokeType(1.3f));
         }
     }
@@ -208,7 +282,11 @@ private:
     }
     SynthCatProcessor& processor;
     dynamics::CompressorHistory::Snapshot history;
-    juce::TextButton historyButton{"HISTORY"};
+    CompressorHistoryView historyView;
+    juce::TextButton historyButton{"HISTORY"}, freezeButton{"FREEZE"};
+    juce::ComboBox presetSelector,timeScale;
+    int lastReflectedPreset=0;
+    std::array<double,3> curveTarget{1.,0.,-1.};
     bool showHistory=false;
     juce::ToggleButton bypass{"BYPASS"};juce::ComboBox detector;
     std::array<juce::Slider,8> knobs;std::array<juce::Label,8> labels;

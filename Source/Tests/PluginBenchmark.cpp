@@ -69,7 +69,14 @@ bool run(const Case& c)
             e->setSize(c.width,c.height);
             const juce::String view(c.view);
             e->setAnalysisVisible(view=="spectrum");
-            if(view=="compressor") e->setCompressorVisible(true);
+            if(view=="compressor" || view=="compressor_history") e->setCompressorVisible(true);
+            if(view=="compressor_history")
+            {
+                auto* panel=e->findChildWithID("compressor_panel");
+                auto* button=panel?dynamic_cast<juce::TextButton*>(panel->findChildWithID("compressor_history_view")):nullptr;
+                if(!button || !button->onClick)return false;
+                button->onClick();
+            }
             if(view=="limiter") e->setLimiterVisible(true);
         }
         instances.push_back(std::move(x));
@@ -142,6 +149,7 @@ int runPluginBenchmark()
         {"closed",0,0,1,48000,256,4096,true,false},
         {"loudness",880,560,1,48000,256,4096,true,false},
         {"compressor",880,560,1,48000,256,4096,true,false},
+        {"compressor_history",880,560,1,48000,256,4096,true,false},
         {"limiter",1400,800,1,48000,256,4096,true,false},
         {"spectrum",1400,800,1,48000,256,32768,true,false},
         {"compressor",1400,800,1,48000,256,4096,true,true},
