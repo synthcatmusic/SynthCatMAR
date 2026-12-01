@@ -1,0 +1,20 @@
+# Phase 7.2d1 — transient shaper signed gain telemetry and editor
+
+Base d5c21aba0722217eee5637a6dff7fd8cdb7fa85f. Publish the existing block core minimum/maximum internal wet gain dB once per successful nonempty segment; no changes to sample DSP, mix, parameter IDs, state, chain order or latency. Single audio writer, packed lock-free atomic uint64_t: nonzero 32-bit sequence and two biased 16-bit values quantized to 0.01 dB within +/-24 dB. Nonfinite or reversed range invalidates. Readers take one coherent acquire load. Prepare/reset invalidates; processor also checks stream active before/after read. No new heap allocation or GUI access in callback. Lifecycle remains quiescent with one processing owner. Range is pre-Dry/Wet and chain bypass, not audible net gain; warm bypass can show nonzero internal gain. Latest segment only, not a continuous history or true-peak measurement.
+
+New TransientShaperPanel reuses LabelledKnob for three APVTS controls and bound local bypass. TRANSIENT navigation is exclusive with all other panels, RETURN restores analysis preference. 30 Hz timer when panel visible, stopped on hide; no live claim until sequence advances, invalid or >500 ms without advance blanks numeric/bar values. Requested bypass/routing status explicit. Orange attenuation, cyan boost, signed min/max markers and zero center. Partial repaint of status/meter. Editor snapshot at 880x560 inspected: labels and controls legible, no overlap; generated 1400x800 as well. Visual choice is current dark/cyan theme, not a final Phase 10 redesign. Next 7.2d2: sample-time gain history, input/output transient visualization with bounded snapshots, before presets. Current bar is latest-segment data, not a time series or separate attack/sustain envelope visualization.
+
+## Offline validation
+
+Retained g72c workspace, checked hashes of all seven modified original source files against remote, incremental JUCE 8.0.8 Linux build using GCC 14.2.0, CMake/Ninja Release -O2 -DNDEBUG, two jobs: exit 0 for SynthCatTests and VST3. All ten source/test blobs match local files. Executable SHA-256 8f0dfa15c6a88059526f19dd7f6f5be573fe6856620a025f35c6f7d249d06143; VST3 ELF SHA-256 8edfb2b98ba4115f28e8cd733b6c13ac257c58dbeafcaa892669350ef4407678. Existing warnings (floating comparisons and old editor test dangling else) remain. Strict Xvfb suite with official EBU directory: 145 tests, 24651 checks passed, 0 failures, 0 omissions, exit 0. EBU 64/64 WAVs selected, 118 comparisons, 0 numerical failures/missing/invalid. New processor subtest 8 checks (positive and negative gain despite local bypass and mix zero, sequence, invalidation); editor subtest 21 checks (APVTS attack/bypass, live sequence, minimum/expanded size, exclusive navigation and released stream). Existing allocation-tracked active automation regression also passed. No claim of certification.
+
+Standalone strict GCC C++17 -O2 and separate ASan/UBSan -O1 -g no-pie with halt_on_error: 48001 quantization cases, invalid/reset and clamp cases, 200000 publications with interleaved invalidations, 304590 successful concurrent reads (normal) and 445323 (sanitized); counts scheduling-dependent. No sanitizer diagnostics. Scoped concurrency exercise, not ThreadSanitizer or hard realtime certification.
+
+Reproduce from repository root:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/TransientShaperTelemetryStandalone.cpp -o /tmp/transient-telemetry
+/tmp/transient-telemetry
+g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -pthread -I. tools/reference/TransientShaperTelemetryStandalone.cpp -o /tmp/transient-telemetry-san
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/transient-telemetry-san
+```
+Run full suite with SYNTHCAT_EBU_TEST_DIR and SYNTHCAT_SCREENSHOT_DIR under Xvfb. No new performance benchmark, native Windows/DAW or musical validation in this increment. No changes to workflows, version, main, release or PR. Single [skip ci] commit on feature/phase-7.

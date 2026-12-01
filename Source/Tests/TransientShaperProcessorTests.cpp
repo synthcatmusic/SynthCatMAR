@@ -80,6 +80,27 @@ public:
             expectWithinAbsoluteError(raw(restored,id::compressorThreshold),-24.f,1.e-5f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"});
         }
+        begin("Transient telemetry reports coherent wet gain and lifecycle");
+        {
+            SynthCatProcessor p;TransientShaperTelemetry::Snapshot data;
+            expect(!p.readTransientTelemetry(data));
+            set(p,id::transientAttack,12.f);set(p,id::transientSustain,-12.f);
+            set(p,id::transientMix,0.f); // telemetry must stay wet-only despite dry mix and bypass
+            p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);
+            expect(!p.readTransientTelemetry(data));
+            juce::AudioBuffer<float> audio(2,480);juce::MidiBuffer midi;
+            bool positive=false,negative=false,coherent=true;
+            std::uint32_t previous=0;
+            for(int i=0;i<80;++i){
+                for(int ch=0;ch<2;++ch)for(int j=0;j<480;++j)audio.setSample(ch,j,i%20<5?.5f:.015625f);
+                p.processBlock(audio,midi);
+                coherent=coherent&&p.readTransientTelemetry(data)&&data.sequence!=previous&&data.minimumDb<=data.maximumDb;
+                positive=positive||data.maximumDb>1.f;negative=negative||data.minimumDb<-1.f;previous=data.sequence;
+            }
+            expect(coherent);expect(positive);expect(negative);
+            p.releaseResources();expect(!p.readTransientTelemetry(data));expectEquals(data.minimumDb,0.f);
+            p.prepareToPlay(48000.,480);expect(!p.readTransientTelemetry(data));p.releaseResources();
+        }
         begin("Active automation and local bypass under allocation tracking");
         if(!synthcat::test::trackingAvailable()){skip("allocation tracking unavailable");return;}
         SynthCatProcessor p;p.setRateAndBufferSizeDetails(48000.,257);p.prepareToPlay(48000.,257);

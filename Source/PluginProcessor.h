@@ -10,8 +10,9 @@
 #include "DSP/Limiter/LimiterHistory.h"
 #include "DSP/Dynamics/CompressorTelemetry.h"
 #include "DSP/Dynamics/CompressorHistory.h"
+#include "DSP/Dynamics/TransientShaperTelemetry.h"
 
-namespace synthcat::dsp { class LimiterModule; class CompressorModule; }
+namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; }
 #include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
 #include "State/AnalysisPreferences.h"
@@ -88,6 +89,7 @@ public:
     unsigned limiterOutputStatus() const noexcept;
     // Opt-in reuse requires an unmodified snapshot from this processor.
     bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&, bool reusePrevious = false) const noexcept;
+    bool readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
 
     // Temporary audition, deliberately not a parameter or part of saved state.
@@ -117,6 +119,7 @@ private:
     synthcat::dsp::ModuleChain chain;
     synthcat::dsp::LimiterModule* limiterModule = nullptr; // owned by chain
     synthcat::dsp::CompressorModule* compressorModule = nullptr; // owned by chain
+    synthcat::dsp::TransientShaperModule* transientModule = nullptr; // owned by chain
     synthcat::dsp::MeteringEngine metering;
     // Large FFT workspace and triple-buffer storage live on the heap, not the host/test stack.
     // Ownership is established once in construction and never changes during processing.

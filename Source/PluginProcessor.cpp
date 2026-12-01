@@ -41,8 +41,9 @@ SynthCatProcessor::SynthCatProcessor()
     compressorModule = compressor.get();
     chain.addModule ({ "compressor", "Compressor", Anchor::None, true }, std::move(compressor));
     chain.setBypassSource ("compressor", apvts.getRawParameterValue (pid::compressorBypass));
-    chain.addModule ({ "transient_shaper", "Transient Shaper", Anchor::None, true },
-                     std::make_unique<synthcat::dsp::TransientShaperModule> (apvts));
+    auto transient = std::make_unique<synthcat::dsp::TransientShaperModule> (apvts);
+    transientModule = transient.get();
+    chain.addModule ({ "transient_shaper", "Transient Shaper", Anchor::None, true }, std::move(transient));
     chain.setBypassSource ("transient_shaper", apvts.getRawParameterValue (pid::transientBypass));
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
@@ -86,6 +87,13 @@ bool SynthCatProcessor::readCompressorTelemetry(synthcat::dynamics::CompressorTe
 {
     if (processingStreamActive.load(std::memory_order_acquire) && compressorModule != nullptr
         && compressorModule->readTelemetry(out) && processingStreamActive.load(std::memory_order_acquire)) return true;
+    out = {}; return false;
+}
+
+bool SynthCatProcessor::readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot& out) const noexcept
+{
+    if (processingStreamActive.load(std::memory_order_acquire) && transientModule != nullptr
+        && transientModule->readTelemetry(out) && processingStreamActive.load(std::memory_order_acquire)) return true;
     out = {}; return false;
 }
 

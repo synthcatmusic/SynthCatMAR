@@ -525,6 +525,37 @@ public:
         e->setCompressorVisible(true);expect(comp->isVisible()&&!lim->isVisible());
         e->setAnalysisVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0);
         e->setAnalysisVisible(false);
+        begin ("Transient shaper panel controls, live signed gain and exclusive navigation");
+        auto* transient=dynamic_cast<synthcat::gui::TransientShaperPanel*>(e->findChildWithID("transient_shaper_panel"));
+        auto* transientNav=dynamic_cast<juce::TextButton*>(e->findChildWithID("transient_view"));
+        expect(transient!=nullptr&&transientNav!=nullptr);
+        if(transient&&transientNav&&transientNav->onClick){
+            transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible()&&!lim->isVisible());
+            expect(transient->refreshIntervalMs()>0);
+            auto* attackBox=transient->findChildWithID(juce::String(pid::transientAttack)+"_knob");
+            auto* attackSlider=attackBox?dynamic_cast<juce::Slider*>(attackBox->findChildWithID(pid::transientAttack)):nullptr;
+            expect(attackSlider!=nullptr);
+            if(attackSlider){attackSlider->setValue(12.,juce::sendNotificationSync);expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::transientAttack)->load(),12.f,1.e-5f);}
+            auto* transientBypass=dynamic_cast<juce::ToggleButton*>(transient->findChildWithID(pid::transientBypass));
+            expect(transientBypass!=nullptr);
+            if(transientBypass){transientBypass->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::transientBypass)->load(),0.f);}
+            juce::AudioBuffer<float> transientAudio(2,480);
+            for(int i=0;i<30;++i){for(int ch=0;ch<2;++ch)for(int j=0;j<480;++j)transientAudio.setSample(ch,j,i%10<3?.5f:.03125f);proc.processBlock(transientAudio,midi);e->refreshMetersNow();}
+            expect(transient->hasLiveGain());expect(transient->displayedGain().sequence!=0);
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                e->setSize(size.x,size.y);
+                for(auto key:{pid::transientAttack,pid::transientSustain,pid::transientMix}){
+                    auto* knob=transient->findChildWithID(juce::String(key)+"_knob");expect(knob&&!knob->getBounds().isEmpty()&&transient->getLocalBounds().contains(knob->getBounds()));
+                }
+                auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+            }
+            e->setCompressorVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0&&comp->isVisible());
+            transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible());
+            e->setAnalysisVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0);
+            e->setTransientVisible(true);proc.releaseResources();e->refreshMetersNow();expect(!transient->hasLiveGain());
+            e->setTransientVisible(false);
+        }
 
     }
 };
