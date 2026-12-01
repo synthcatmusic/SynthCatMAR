@@ -1,0 +1,29 @@
+# Phase 7.2f2 — integrated transient shaper validation
+
+Base 17c41522e3d5c404f59b985f46e4a2bd327fc6ec. Owner supplied current private GitHub ZIP (comment matches full revision, ZIP CRC verified). Source/ plus root CMakeLists.txt path/Git-SHA-1 manifest matched remote: 165 files, FNV-1a 64 8cbb2da0835ccb1c. Restored prior ee4426c build cache at original path with offline recovery kit, verified its configuration fingerprint, overlaid current files and let Ninja reconfigure/revalidate dependencies. JUCE 8.0.8, GCC 14.2.0, Debian 13, CMake/Ninja Release -O2 -DNDEBUG, two jobs. Both SynthCatTests and Linux VST3 built successfully. Verified only Main.cpp and PluginBenchmark.cpp differ from the current ZIP among all 165 compilation inputs. Local tested blobs e8b653f804e2b395c901a1d137fe4453068fdc73 and 89a44fe989c918ffe1de86186c5811b71f5b2dbe respectively. No production DSP/GUI, parameter, state, routing or latency change. Test binary SHA-256 b429a15b577ca9967d7ffe9527c56dc8bebfd01dede8a308f452b09c003df2aa; VST3 ELF SHA-256 de5ab1ae753a9edbe0c5ecc9f3b7c7a7ac37cdc747fdaa88c18020e2e0bd8e1b. Existing warnings remain. Strict Xvfb suite with 70 staged EBU WAVs and --fail-on-skip: 146 registered tests, 24753 passed checks, 0 failures, 0 skips, exit 0. Official EBU harness 64/64 selected WAVs, 118 comparisons, 0 numerical failures, missing or invalid. No certification claim.
+
+## Integrated benchmark
+
+Existing --benchmark-plugin case set, timing periods and CSV schema retained. Added --benchmark-transient and --benchmark-transient-reverse, same six cases in opposite order on the same binary. Six seconds of warmup (enough for 512 completed 10 ms bins), two seconds of measurements, deterministic one-second repeating stereo sinusoid with four exponential amplitude bursts. Source generation and copies excluded from service time but included in completion relative to scheduled start. Saturation active +6 dB, compressor active -24 dB threshold, limiter active +3 dB drive, analysis FFT 4096 smooth. Transient settings match Drum Definition (+6 dB attack, -4 dB sustain, 75% wet); local bypass only for first closed case, internal detector/history still warm. For visible cases manually refresh and capture whole editor offscreen at 30 Hz; history view uses five-second scale and checks live gain and exactly 512 bins every measured frame. The existing CSV spectrum_live column carries relevant view liveness for transient cases, true by default in closed cases; no separate FFT liveness check in these cases. No new real-time guarantees or production optimizations.
+
+Both forward and reverse runs exit 0, no compile during measurements. Shared Linux, four-core CPU quota, affinity 0–4, 4 GiB memory limit; Xvfb, software snapshots, simulated periodic audio worker, not a native audio host or compositor. All outputs finite, images valid, measured history full and live, zero analyzer dropped samples. Counts summed across the two executions; time entries are medians of two per-run p95 values, not pooled quantiles. All audio entries include the entire chain across all instances in that case.
+
+| Scenario | Audio blocks | Audio p95 ms | Period ms | Completion p95 ms | Refresh p95 us | Frame p95 ms | Service / completion / frame overruns |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Closed bypassed, 48k/256 | 750 | .943405 | 5.333333 | 1.103741 | n/a | n/a | 0 / 0 / 0 |
+| Closed active, 48k/256 | 750 | 1.118250 | 5.333333 | 1.346117 | n/a | n/a | 0 / 0 / 0 |
+| Meter 880x560, 48k/256 | 750 | 1.042729 | 5.333333 | 1.374335 | 23.5635 | 5.340145 | 0 / 6 / 0 |
+| History 880x560, 48k/256 | 750 | 1.005942 | 5.333333 | 1.178721 | 23.0360 | 5.946116 | 0 / 0 / 0 |
+| Three histories 880x560, 48k/256 | 750 | 3.250976 | 5.333333 | 3.870977 | 53.1670 | 18.014391 | 4 / 19 / 0 |
+| History 1400x800, 96k/128 | 3000 | .464979 | 1.333333 | 1.383980 | 32.4325 | 8.613096 | 12 / 91 / 0 |
+| Total | 6750 | n/a | n/a | n/a | n/a | n/a | 16 / 116 / 0 |
+
+480 measured graphical batches total, all under 33.333 ms; max 23.430546 ms (three histories). Completion counts include service overruns, not additive. Forward/reverse audio service overrun totals 2/14 and completion 25/91, illustrating run-to-run variation. Worst service time 27.025994 ms, worst completion 51.455805 ms, both 96k/128 reverse. Cannot attribute these tails specifically to transient processing, history raster, scheduler or another module from this experiment. Closed bypass is warm bypass, not a pre-transient baseline. Same-revision mode comparisons only, not a before/after speedup, and no direct comparison to g4 one-second cases with different signals/configuration. Current UI performance encouraging; deadline issues remain, especially high sample rate/small buffer. Functional success is not a real-time pass. Two seconds of timed audio per case and two repetitions are insufficient to establish rare-tail bounds. No real musical listening, full ASan/TSan, Windows or native DAW measurements in this increment. Existing 7.2f1 exact standalone comparison and rejected optimization unchanged. No claim of release readiness.
+
+Reproduce from a trusted same-configuration build:
+```sh
+SYNTHCAT_EBU_TEST_DIR=/path/to/ebu xvfb-run -a /path/to/SynthCatTests --fail-on-skip
+xvfb-run -a /path/to/SynthCatTests --benchmark-transient > forward.csv
+xvfb-run -a /path/to/SynthCatTests --benchmark-transient-reverse > reverse.csv
+```
+Run sequentially without compilation, preserve raw CSVs and environment. Phase 7.2 offline implementation and functional validation complete; keep native Windows/host, listening and deadline-tail investigation open before Phase 7 merge/release. Next 7.3 may start as independent crossover research and numerical tests on feature/phase-7, without declaring the transient realtime gate passed. No workflow changes/dispatch, main merge, PR, tag or version bump. Single [skip ci] commit.

@@ -9,7 +9,7 @@
 #include "RunnerPolicy.h"
 #include "SynthCatTest.h"
 
-int runPluginBenchmark();
+int runPluginBenchmark(bool transientOnly=false, bool reverse=false);
 
 namespace
 {
@@ -28,6 +28,10 @@ int main (int argc, char** argv)
 
     if (argc == 2 && std::string(argv[1]) == "--benchmark-plugin")
         return runPluginBenchmark();
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-transient")
+        return runPluginBenchmark(true);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-transient-reverse")
+        return runPluginBenchmark(true,true);
 
     juce::String category = "SynthCat";
     bool failOnSkip = false;
