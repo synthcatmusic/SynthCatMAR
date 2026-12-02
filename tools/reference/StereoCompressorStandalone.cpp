@@ -3,12 +3,19 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <iomanip>
 using namespace synthcat::dynamics;
 unsigned long long checks = 0;
-void check(bool ok) { ++checks; if (!ok) { std::cerr << "FAIL " << checks << '\n'; std::exit(1); } }
-void near(double a,double b,double tol=2e-10) { check(std::isfinite(a) && std::abs(a-b)<=tol); }
+double currentRate = 0.;
+int currentFrame = -1;
+const char* currentCheck = "setup";
+void check(bool ok) { ++checks; if (!ok) { std::cerr << "FAIL " << checks << " fs=" << currentRate << " frame=" << currentFrame << " check=" << currentCheck << '\n'; std::exit(1); } }
+void near(double a,double b,double tol=2e-10) { if (!std::isfinite(a) || std::abs(a-b)>tol || !std::isfinite(b))
+        std::cerr << std::setprecision(17) << "actual=" << a << " expected=" << b << " tolerance=" << tol << '\n';
+    check(std::isfinite(a) && std::abs(a-b)<=tol); }
 int main() {
     for (double fs : {8000.,44100.,48000.,96000.,192000.,384000.}) {
+        currentRate=fs;currentFrame=-1;currentCheck="RMS initialisation";
         StereoCompressorCore c;
         const CompressorSettings s{-20,4,0,10,100};
         c.configure(fs,s,30);
@@ -23,6 +30,7 @@ int main() {
         double power[2]{}, env[2][3]{};
         const double alpha=std::exp(-1000./(fs*30));
         for(int i=0;i<8192;++i) {
+            currentFrame=i;
             double l=dist(rng),r=dist(rng)*0.1;
             if(i%257==0) l=std::numeric_limits<double>::quiet_NaN();
             double x=std::isfinite(l)?std::abs(l):0, y=std::abs(r);
@@ -42,15 +50,15 @@ int main() {
             auto a=zero.process(l,r,mode,0),b=full.process(l,r,mode,1),d=mid.process(l,r,mode,.37),e=swap.process(r,l,mode,.37);
             double link=(i%101)/100.; auto f=changing.process(l,r,mode,link);
             auto expected=[&](int k,double mix){return std::pow(10.,((1-mix)*env[m][k]+mix*env[m][2])/20);};
-            near(a.left,expected(0,0)); near(a.right,expected(1,0));
-            near(b.left,expected(0,1)); near(b.left,b.right,0);
-            near(d.left,expected(0,.37)); near(d.right,expected(1,.37));
-            near(e.left,d.right,0); near(e.right,d.left,0);
-            near(f.left,expected(0,link)); near(f.right,expected(1,link));
-            check(b.left<=a.left+1e-12 && b.right<=a.right+1e-12);
-            check(d.left>0 && d.left<=1 && d.right>0 && d.right<=1);
+            currentCheck="unlinked left"; near(a.left,expected(0,0)); currentCheck="unlinked right"; near(a.right,expected(1,0));
+            currentCheck="linked reference"; near(b.left,expected(0,1)); currentCheck="linked equality"; near(b.left,b.right,0);
+            currentCheck="partial left"; near(d.left,expected(0,.37)); currentCheck="partial right"; near(d.right,expected(1,.37));
+            currentCheck="swap left vs right"; near(e.left,d.right,0); currentCheck="swap right vs left"; near(e.right,d.left,0);
+            currentCheck="dynamic link left"; near(f.left,expected(0,link)); currentCheck="dynamic link right"; near(f.right,expected(1,link));
+            currentCheck="full link monotonicity"; check(b.left<=a.left+1e-12 && b.right<=a.right+1e-12);
+            currentCheck="gain bounds"; check(d.left>0 && d.left<=1 && d.right>0 && d.right<=1);
         }
-        c.reset(); auto g=c.process(std::numeric_limits<double>::infinity(),0,DetectorMode::RMS,1);
+        currentCheck="reset"; c.reset(); auto g=c.process(std::numeric_limits<double>::infinity(),0,DetectorMode::RMS,1);
         near(g.left,1,0); near(g.right,1,0);
     }
     std::cout << checks << " checks passed\n";
