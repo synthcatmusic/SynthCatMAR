@@ -1,4 +1,6 @@
-# Phase 8 — SMT Dynamic EQ: engineering plan
+# Phase 8 — SMT Dynamic EQ: original engineering plan
+
+**Scope superseded:** see [expanded competitive EQ and shared sidechain plan](PHASE_8_EXPANDED_PLAN.md). This historical baseline retains general engineering constraints; eight-band/no-external-sidechain limits are no longer the target.
 
 Status: PROPOSED / planning only, 2026-12-02. Base: merged main v0.7.1, 4ffc2fea08b3d9b77ab667c726e7a2f572b6cffd (PR #6). Development branch feature/phase-8. SynthCat is the artist/brand; SynthCat Mastering Toolkit (SMT) is the product. Numeric version remains 0.7.1 until the integrated Phase 8 candidate is ready. This document specifies targets, not implemented or validated functionality.
 
