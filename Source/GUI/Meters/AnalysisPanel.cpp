@@ -62,7 +62,7 @@ namespace synthcat::gui
         scopeButton.setTooltip ("Switch between spectrum and Mid/Side vectorscope.");
         scopeButton.onClick = [this] { setStereoVisible (scopeButton.getToggleState()); };
         addAndMakeVisible (octave);
-        addAndMakeVisible (scopeButton);
+        // Scope state remains in the existing preference logic; navigation is now external.
         sensitivity.addItem ("Zoom: Auto", 1);
         sensitivity.addItem ("Zoom: x1", 2);
         sensitivity.addItem ("Zoom: x2", 3);
@@ -102,15 +102,13 @@ namespace synthcat::gui
             sensitivity.setBounds (controls.removeFromLeft (112));
             controls.removeFromLeft (6);
             trails.setBounds (controls.removeFromLeft (82));
-            controls.removeFromLeft (6);
-            scopeButton.setBounds (controls.removeFromLeft (100));
+
         }
         else
         {
-            const int w = std::max (0, std::min (104, (controls.getWidth()-24)/5));
+            const int w = std::max (0, std::min (104, (controls.getWidth()-18)/4));
             for (juce::Component* c : { static_cast<juce::Component*> (&smooth), static_cast<juce::Component*> (&hold),
-                                       static_cast<juce::Component*> (&reset), static_cast<juce::Component*> (&octave),
-                                       static_cast<juce::Component*> (&scopeButton) })
+                                       static_cast<juce::Component*> (&reset), static_cast<juce::Component*> (&octave) })
             {
                 c->setBounds (controls.removeFromLeft (w));
                 controls.removeFromLeft (6);

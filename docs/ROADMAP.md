@@ -11,7 +11,8 @@ Phase 7 v0.7.0 integration approved by owner for PR #5 on 2026-12-02; subsequent
 | 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
 | 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
 | 7 | Compressor, transient shaper, three-band dynamics | v0.7.0: owner-approved integration; RC1 Windows and local EBU passed |
-| 8 | Eight-band dynamic parametric EQ | Planned |
+| 7.1 | Reorderable/adaptive tabs and two-mode navigation | Owner-approved; Build #68 passed |
+| 8 | Eight-band dynamic parametric EQ | Next; planned from merged v0.7.1 |
 | 9 | Reference playback, A/B, delta | Planned |
 | 10 | Premium Frutiger Aero UI and runtime localization | Planned |
 | 11 | Presets and analysis-only mastering assistant | Planned |
@@ -74,3 +75,6 @@ Build #63 at `a6be1d1`: Windows Release/Debug CRT and Linux compressor/reference
 
 ## Phase 7 integration approval
 Owner reported checks in order and explicitly approved fusion on 2026-12-02. Final editor suffix removed; DSP and parameter identities unchanged. Record the actual merge revision from GitHub PR #5. Phase 8 remains planned; no automatic release or tag. Detailed host evidence and remaining technical limitations are tracked in PHASE_7_RC1_VALIDATION.md and TECHNICAL_DEBT.md.
+
+## v0.7.1 integration approval
+2026-12-02: owner reported all DAW checks passed and explicitly approved consolidation and merge. Build #68 (c5c1317) passed Windows Release/Debug and focused compressor/preparer gates. Phase 8 remains planned until actual merge is verified. No public release/tag.

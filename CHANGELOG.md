@@ -2,6 +2,15 @@
 
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
+## [0.7.1] — Owner-approved navigation integration (2026-12-02)
+
+- Replace the separately validated Signal Chain page with two footer modes and fixed analysis tabs or draggable processing tabs, matching the approved layout.
+- Preserve state v3, parameter IDs, DSP, latency, anchors and default order. Commit routing on drop only; cancel stale drags after host restore. Locked limiter, keyboard reordering and reset.
+- Added GUI regression tests for disabled/selectable multiband, anchors, live mailbox, transition completion, latency, recall, reset and layouts. Build #68 passed: 170 tests, 30,136 Release / 30,122 Debug CRT checks, no failures, one expected external EBU omission per suite. Owner reported all DAW checks passed and explicitly approved integration. Final suffix-only change not separately tested yet.
+
+- Adaptive tab labels use measured regular/bold font widths and a minimum 72 px cell (70 px visible tab). Full tooltip/title remains available. Conditional horizontal paging supports longer chains; overflow drag destinations are restricted to visible free modules, with sequential drops or Alt+Left/Right to move further.
+- Numeric version remains 0.7.1; remove editor RC1 suffix only. No public release or tag.
+
 ## [0.7.0] — Phase 7 owner-approved integration (2026-12-02)
 
 ### Added
@@ -129,3 +138,4 @@ Fixed during validation: `return TRUE;` did not compile in the MSVC Debug-CRT al
 - JUCE 8 / CMake VST3 skeleton, parameter architecture (`global_bypass`, `input_gain`, `output_gain`), click-free bypass and gain smoothing, sample-peak meters, resizable editor, test harness. Validated on Windows x64 (GitHub Actions) and in FL Studio.
 
 Phase 4 consolidation follow-up: Builds #25 and #26 passed; owner demonstrated v0.4.0 in FL Studio and approved PR #2, merged at 40af0fe. No public release or tag created.
+

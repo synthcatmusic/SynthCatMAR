@@ -11,6 +11,8 @@
 #include "GUI/Modules/CompressorPanel.h"
 #include "GUI/Modules/TransientShaperPanel.h"
 #include "GUI/Modules/ThreeBandPanel.h"
+#include "GUI/Components/NavigationTab.h"
+#include "GUI/Components/TabStripLayout.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
 
@@ -21,23 +23,39 @@ public:
     ~SynthCatEditor() override;
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { refreshLatencyLabel(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
+    void refreshMetersNow() { refreshLatencyLabel(); refreshNavigation(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
     void setSaturationVisible (bool visible);
     void setLimiterVisible (bool visible);
     void setCompressorVisible (bool visible);
     void setTransientVisible (bool visible);
     void setMultibandVisible (bool visible);
     void setAnalysisVisible (bool visible);
-    void setStereoViewVisible (bool visible) { analysisPanel.setStereoVisible (visible); }
+    void setStereoViewVisible (bool visible);
     bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
 
 private:
     struct Layout { juce::Rectangle<int> header, left, right, footer; };
     Layout computeLayout() const;
-    void applyAnalysisVisible (bool visible);
+    void showMode (bool processing);
+    void selectProcessing (const juce::String& id);
+    void selectAnalysis (int index);
+    void updateViews();
+    void refreshNavigation();
+    void layoutTabs (bool revealSelected = true);
+    void scrollTabs (int delta);
+    synthcat::gui::NavigationTab* tabFor (const juce::String& id);
+    void beginTabDrag (const juce::String& id);
+    void updateTabDrag (juce::Point<int> position);
+    void endTabDrag (juce::Point<int> position);
+    void cancelTabDrag();
+    void moveTab (const juce::String& id, int target);
+    void moveTabBy (const juce::String& id, int delta);
+    void resetOrder();
+    juce::StringArray freeOrder (const juce::StringArray& order) const;
     void timerCallback() override;
     void refreshLatencyLabel();
 
@@ -50,21 +68,26 @@ private:
     synthcat::gui::PeakMeter    inputMeter, outputMeter;
     synthcat::gui::LoudnessPanel loudnessPanel;
     synthcat::gui::AnalysisPanel analysisPanel;
-    juce::TextButton analysisViewButton { "SPECTRUM" };
     synthcat::gui::SaturationPanel saturationPanel;
-    juce::TextButton saturationViewButton { "SATURATION" };
-    bool saturationVisible = false;
     synthcat::gui::LimiterPanel limiterPanel;
-    juce::TextButton limiterViewButton { "LIMITER" };
-    bool limiterVisible = false;
     synthcat::gui::CompressorPanel compressorPanel;
-    juce::TextButton compressorViewButton { "COMPRESSOR" };
-    bool compressorVisible = false;
     synthcat::gui::TransientShaperPanel transientPanel;
-    juce::TextButton transientViewButton { "TRANSIENT" };
-    bool transientVisible = false;
     std::unique_ptr<synthcat::gui::ThreeBandPanel> multibandPanel;
-    juce::TextButton multibandViewButton { "MULTIBAND" };
+
+    synthcat::gui::NavigationTab loudnessTab { "LOUDNESS", "LUFS" }, spectrumTab { "SPECTRUM", "FFT" }, stereoTab { "STEREO", "STEREO" };
+    synthcat::gui::NavigationTab saturationTab { "SATURATION", "SAT", true }, compressorTab { "COMPRESSOR", "COMP", true },
+        transientTab { "TRANSIENT", "TRANS", true }, multibandTab { "MULTIBAND", "MB", true }, limiterTab { "LIMITER", "LIM", false, true };
+    juce::TextButton tabsBack { "<" }, tabsForward { ">" };
+    int processingFirst = 0, analysisFirst = 0;
+    juce::TextButton analysisModeButton { "ANALYSIS" }, processingModeButton { "PROCESSING" };
+    juce::String selectedProcessing { "saturation" };
+    juce::StringArray requestedOrder, dragOrder;
+    juce::String draggedId;
+    juce::Rectangle<int> tabBounds;
+    int dragTarget = -1;
+    bool processingMode = false;
+    juce::Label routingStatus;
+    juce::TextButton resetOrderButton { "RESET ORDER" };
 
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
