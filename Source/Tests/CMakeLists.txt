@@ -33,6 +33,7 @@ target_sources(SynthCatTests PRIVATE
     RunnerPolicyTests.cpp
     ProcessorSmokeTests.cpp
     ChainTests.cpp
+    SidechainIntegrationTests.cpp
     StateTests.cpp
     LoudnessMeterTests.cpp
     IntegratedLoudnessGateTests.cpp

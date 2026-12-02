@@ -408,7 +408,7 @@ void SynthCatEditor::timerCallback()
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
-    monitorSelector.setEnabled (!bypassButton.getToggleState() && processor.getTotalNumInputChannels() == 2);
+    monitorSelector.setEnabled (!bypassButton.getToggleState() && processor.getMainBusNumInputChannels() == 2);
     monitorWarning.setText (audition ? "AUDITION ON - METERS PRE-MONITOR" : "MONITOR", juce::dontSendNotification);
     refreshLatencyLabel();
 }

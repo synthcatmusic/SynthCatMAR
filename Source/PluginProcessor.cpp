@@ -14,6 +14,7 @@ SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
 {
     return BusesProperties()
         .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+        .withInput  ("Sidechain", juce::AudioChannelSet::stereo(), false)
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
@@ -146,6 +147,11 @@ bool SynthCatProcessor::readMultibandTelemetry(synthcat::dynamics::ThreeBandHist
 
 bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    if (layouts.inputBuses.size() != 2 || layouts.outputBuses.size() != 1)
+        return false;
+    const auto& aux = layouts.inputBuses[1];
+    if (! aux.isDisabled() && aux != juce::AudioChannelSet::mono() && aux != juce::AudioChannelSet::stereo())
+        return false;
     const auto& in  = layouts.getMainInputChannelSet();
     const auto& out = layouts.getMainOutputChannelSet();
 
@@ -158,7 +164,7 @@ bool SynthCatProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedSamplesPerBlock*/)
 {
     processingStreamActive.store(false,std::memory_order_release);
-    const int channels = juce::jlimit (1, kMaxChannels, getTotalNumInputChannels());
+    const int channels = juce::jlimit (1, kMaxChannels, getMainBusNumInputChannels());
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
     monitorActive.store (false, std::memory_order_release);
@@ -190,13 +196,26 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     juce::ScopedNoDenormals noDenormals;
 
     const int totalSamples = buffer.getNumSamples();
-    const int numChannels  = juce::jmin (buffer.getNumChannels(), getTotalNumInputChannels(), kMaxChannels);
+    const int numChannels = getMainBusNumInputChannels();
+    // JUCE's process buffer packs input buses in bus order. The main input and
+    // output are always the same mono/stereo layout; auxiliary-only channels
+    // are read-only and must never be cleared or treated as output channels.
+    if (! prepared || numChannels <= 0 || numChannels > kMaxChannels
+        || buffer.getNumChannels() < numChannels || totalSamples <= 0)
+        return;
 
-    for (int ch = getTotalNumInputChannels(); ch < buffer.getNumChannels(); ++ch)
-        buffer.clear (ch, 0, totalSamples);
-
-    if (! prepared || numChannels == 0 || totalSamples == 0)
-        return;                                         // pass-through until the host prepares us
+    const int auxChannels = getChannelCountOfBus (true, 1);
+    synthcat::dsp::SidechainHistory::Input external;
+    if (auxChannels > 0 && auxChannels <= 2)
+    {
+        const int offset = getChannelIndexInProcessBlockBuffer (true, 1, 0);
+        if (offset >= numChannels && offset <= buffer.getNumChannels() - auxChannels)
+        {
+            external.left = buffer.getReadPointer (offset);
+            if (auxChannels == 2)
+                external.right = buffer.getReadPointer (offset + 1);
+        }
+    }
 
     float inPeak = 0.0f;
     for (int ch = 0; ch < numChannels; ++ch)
@@ -205,7 +224,7 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
     const auto count = static_cast<std::uint32_t> (totalSamples);
     analysis->begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
-    chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples);
+    chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples, external);
     analysis->finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
 
     // Metering: strictly read-only analysis of the master, before temporary audition.

@@ -15,6 +15,7 @@ namespace synthcat::dsp
         const std::atomic<float>* bypassSource = nullptr;
         std::atomic<bool> bypassRequest { false };
         int latency = 0;
+        bool sidechainConsumer = false;
         unsigned outputFlags = ProcessingModule::Wet;
         DelayLine dryDelay;
         juce::AudioBuffer<float> dry { kMaxChannels, kMaxChunk };
@@ -207,6 +208,7 @@ namespace synthcat::dsp
         sampleRate  = sr;
         numChannels = juce::jlimit (1, kMaxChannels, channels);
         globalLatency = 0;
+        bool hasSidechainConsumer = false;
 
         for (auto& sp : slots)
         {
@@ -215,6 +217,8 @@ namespace synthcat::dsp
             s.module->reset();
             s.latency = juce::jmax (0, s.module->getLatencySamples());
             globalLatency += s.latency;
+            s.sidechainConsumer = s.module->usesSidechain();
+            hasSidechainConsumer = hasSidechainConsumer || s.sidechainConsumer;
 
             s.dry.setSize (kMaxChannels, kMaxChunk);
             s.dry.clear();
@@ -222,6 +226,11 @@ namespace synthcat::dsp
             s.bypassMix.reset (sr, kSmoothingSeconds);
             s.bypassMix.setCurrentAndTargetValue (s.info.bypassable && s.isBypassRequested() ? 1.0f : 0.0f);
         }
+
+        static_assert (kMaxChunk <= SidechainHistory::maxChunk);
+        // No capture work or history allocation for the existing non-consuming chain.
+        captureSidechain = sidechainHistory.prepare (hasSidechainConsumer ? globalLatency : 0,
+                                                      hasSidechainConsumer ? kMaxChunk : 0);
 
         globalDry.setSize (kMaxChannels, kMaxChunk);
         globalDry.clear();
@@ -354,7 +363,8 @@ namespace synthcat::dsp
         }
     }
 
-    void ModuleChain::process (float* const* channels, int channelCount, int totalSamples) noexcept
+    void ModuleChain::process (float* const* channels, int channelCount, int totalSamples,
+                               SidechainHistory::Input external) noexcept
     {
         if (! prepared || totalSamples <= 0)
             return;
@@ -380,7 +390,9 @@ namespace synthcat::dsp
             if (globalBypassMix.isSmoothing() || globalBypassMix.getTargetValue() > 0.0f)
                 flags |= ProcessingModule::GlobalBypass;
             if (phase != Phase::Idle) flags |= ProcessingModule::RoutingTransition;
-            processSegment (ptrs, nCh, n);
+            const SidechainHistory::Input aux { external.left ? external.left + pos : nullptr,
+                                                 external.right ? external.right + pos : nullptr };
+            processSegment (ptrs, nCh, n, aux);
             if (numActive > 0)
             {
                 auto& last = *slots[(size_t) activeOrder[(size_t) (numActive-1)]];
@@ -393,12 +405,22 @@ namespace synthcat::dsp
         transitioning.store (phase != Phase::Idle, std::memory_order_relaxed);
     }
 
-    void ModuleChain::processSlot (Slot& s, float* const* ch, int nCh, int n) noexcept
+    void ModuleChain::processSlot (Slot& s, float* const* ch, int nCh, int n, int precedingLatency) noexcept
     {
+        const auto processWet = [&]() noexcept
+        {
+            if (s.sidechainConsumer)
+            {
+                const SidechainContext context (sidechainHistory, precedingLatency);
+                s.module->processWithSidechain (ch, nCh, n, context);
+            }
+            else
+                s.module->process (ch, nCh, n);
+        };
         if (! s.info.bypassable)
         {
             s.outputFlags = ProcessingModule::Wet;
-            s.module->process (ch, nCh, n);
+            processWet();
             return;
         }
 
@@ -419,7 +441,7 @@ namespace synthcat::dsp
                 s.dryDelay.process (dry, nCh, n);
         }
 
-        s.module->process (ch, nCh, n);                     // warm bypass: always processed
+        processWet();                                      // warm bypass: always processed
 
         if (steadyActive)
             return;
@@ -439,8 +461,13 @@ namespace synthcat::dsp
                 ch[c][i] = blend (dry[c][i], ch[c][i], mixRamp[(size_t) i]);   // weight of the dry path
     }
 
-    void ModuleChain::processSegment (float* const* ch, int nCh, int n) noexcept
+    void ModuleChain::processSegment (float* const* ch, int nCh, int n,
+                                      SidechainHistory::Input external) noexcept
     {
+        // Keep history continuous through routing transitions. Only the module
+        // states/dry delays reset on applyOrder; the source timeline does not.
+        if (captureSidechain)
+            sidechainHistory.capture ({ ch[0], nCh == 2 ? ch[1] : nullptr }, external, n);
         const bool bSmoothing = globalBypassMix.isSmoothing();
         const bool tRamping   = phase == Phase::FadingOut || phase == Phase::FadingIn;
         const float bConst    = globalBypassMix.getTargetValue();
@@ -456,8 +483,13 @@ namespace synthcat::dsp
                 globalDelay.process (gdry, nCh, n);         // aligned with the chain's total latency
         }
 
+        int precedingLatency = 0;
         for (int p = 0; p < numActive; ++p)
-            processSlot (*slots[(size_t) activeOrder[(size_t) p]], ch, nCh, n);
+        {
+            auto& slot = *slots[(size_t) activeOrder[(size_t) p]];
+            processSlot (slot, ch, nCh, n, precedingLatency);
+            precedingLatency += slot.latency;
+        }
 
         if (fullyWet)
             return;

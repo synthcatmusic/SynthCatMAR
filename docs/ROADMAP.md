@@ -84,3 +84,6 @@ Phase 8 planning base: actual merged v0.7.1 main `4ffc2fe` (PR #6). See PHASE_8_
 
 
 Phase 8 scope expanded after owner discussion: shared sidechain first, 24 bands and competitive EQ feature research. 8.0a standalone history validated locally; bus integration, detector integration and full JUCE validation remain pending.
+
+
+Phase 8.0b candidate: optional sidechain bus and opt-in active-order-aligned history integration implemented on feature/phase-8. Existing modules retain original DSP; native JUCE integration tests and Windows CI pending. Phase 8.0c detector integration follows host/bus validation.

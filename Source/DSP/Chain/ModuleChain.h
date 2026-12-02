@@ -82,7 +82,10 @@ namespace synthcat::dsp
         int  getRoutingFadeSamples() const noexcept { return fadeSamples; }
         int  getRoutingHoldSamples() const noexcept { return holdSamples; }
 
-        void process (float* const* channels, int numChannels, int numSamples) noexcept;
+        // Auxiliary pointers (if present) reference numSamples read-only samples.
+        // Both buses are captured before any in-place work on each segment.
+        void process (float* const* channels, int numChannels, int numSamples,
+                      SidechainHistory::Input external = {}) noexcept;
 
     private:
         struct Slot;
@@ -95,8 +98,10 @@ namespace synthcat::dsp
 
         // audio thread
         void pollControls() noexcept;
-        void processSegment (float* const* channels, int numChannels, int numSamples) noexcept;
-        void processSlot (Slot& slot, float* const* channels, int numChannels, int numSamples) noexcept;
+        void processSegment (float* const* channels, int numChannels, int numSamples,
+                             SidechainHistory::Input external) noexcept;
+        void processSlot (Slot& slot, float* const* channels, int numChannels, int numSamples,
+                          int precedingLatency) noexcept;
         void advancePhase (int numSamples) noexcept;
         void applyOrder (uint64_t code) noexcept;
         int  samplesUntilPhaseEvent() const noexcept;
@@ -110,6 +115,8 @@ namespace synthcat::dsp
         juce::AudioBuffer<float> globalDry { kMaxChannels, kMaxChunk };
         DelayLine globalDelay;
         int globalLatency = 0;
+        SidechainHistory sidechainHistory;
+        bool captureSidechain = false;
 
         double sampleRate  = 0.0;
         int    numChannels = 2;

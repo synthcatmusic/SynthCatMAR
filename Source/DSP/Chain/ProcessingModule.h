@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_core/juce_core.h>
+#include "../Sidechain/SidechainHistory.h"
 
 namespace synthcat::dsp
 {
@@ -18,6 +19,21 @@ namespace synthcat::dsp
         Anchor anchor = Anchor::None;
         /** If false the chain never bypasses this module (e.g. the gain stages). */
         bool bypassable = true;
+    };
+
+    /** Read-only, segment-local detector view. Only valid during processWithSidechain;
+        never retain it or its history reference. Delay is the sum of reported latencies
+        of preceding slots in the ACTIVE order, including bypassed modules. */
+    class SidechainContext final
+    {
+    public:
+        SidechainContext (const SidechainHistory& h, int delay) noexcept : history (h), preceding (delay) {}
+        int precedingLatencySamples() const noexcept { return preceding; }
+        SidechainHistory::Sample read (SidechainHistory::Source source, int offset) const noexcept
+        { return history.read (source, preceding, offset); }
+    private:
+        const SidechainHistory& history;
+        const int preceding;
     };
 
     /** A real-time DSP unit that processes audio in place.
@@ -39,6 +55,14 @@ namespace synthcat::dsp
         virtual void reset() noexcept = 0;
         virtual void process (float* const* channels, int numChannels, int numSamples) noexcept = 0;
         virtual int  getLatencySamples() const noexcept { return 0; }
+
+        // Fixed capability, queried at prepare. Opt-in modules may select local
+        // input directly or read PRE/EXTERNAL through this context. Existing
+        // modules keep the original process() path, including the limiter.
+        virtual bool usesSidechain() const noexcept { return false; }
+        virtual void processWithSidechain (float* const* channels, int numChannels, int numSamples,
+                                           const SidechainContext&) noexcept
+        { process (channels, numChannels, numSamples); }
 
         // Opt-in final-stage observation. Status describes the entire segment
         // conservatively, including any bypass/routing transition.

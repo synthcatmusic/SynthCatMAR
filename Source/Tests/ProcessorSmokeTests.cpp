@@ -42,8 +42,11 @@ namespace
             const auto set = channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo();
             juce::AudioProcessor::BusesLayout layout;
             layout.inputBuses.add (set);
+            layout.inputBuses.add (juce::AudioChannelSet::disabled());
             layout.outputBuses.add (set);
-            proc.setBusesLayout (layout);
+            const bool layoutApplied = proc.setBusesLayout (layout);
+            jassert (layoutApplied);
+            juce::ignoreUnused (layoutApplied);
             proc.setRateAndBufferSizeDetails (sr, block);
             if (prepare)
                 proc.prepareToPlay (sr, block);
@@ -140,7 +143,8 @@ private:
         using Layout = juce::AudioProcessor::BusesLayout;
         const auto make = [] (juce::AudioChannelSet in, juce::AudioChannelSet out)
         {
-            Layout l; l.inputBuses.add (in); l.outputBuses.add (out); return l;
+            Layout l; l.inputBuses.add (in); l.inputBuses.add (juce::AudioChannelSet::disabled());
+            l.outputBuses.add (out); return l;
         };
         expect (rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::stereo(), juce::AudioChannelSet::stereo())));
         expect (rig.proc.isBusesLayoutSupported (make (juce::AudioChannelSet::mono(), juce::AudioChannelSet::mono())));
