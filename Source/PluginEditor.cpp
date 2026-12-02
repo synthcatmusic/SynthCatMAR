@@ -19,7 +19,6 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       limiterPanel (p),
       compressorPanel (p),
       transientPanel (p),
-      signalChainPanel (p.getChain()),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -40,36 +39,66 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
         addAndMakeVisible (c);
 
     addChildComponent (analysisPanel);
-    addAndMakeVisible (analysisViewButton);
     addChildComponent (limiterPanel);
-    addAndMakeVisible (limiterViewButton);
-    limiterViewButton.setTooltip ("Show limiter controls or return to the previous analysis view.");
-    limiterViewButton.onClick = [this] { setLimiterVisible (!limiterVisible); };
     addChildComponent (compressorPanel);
-    addAndMakeVisible (compressorViewButton);
-    compressorViewButton.setTooltip ("Show compressor controls or return to analysis.");
-    compressorViewButton.onClick = [this] { setCompressorVisible (!compressorVisible); };
     addChildComponent (transientPanel);
-    addAndMakeVisible (transientViewButton);
-    transientViewButton.setComponentID("transient_view");
-    transientViewButton.setTooltip("Show transient shaper controls or return to analysis.");
-    transientViewButton.onClick = [this] { setTransientVisible (!transientVisible); };
-    if (p.apvts.getParameter(pid::multibandBypass)) {
-        multibandPanel=std::make_unique<synthcat::gui::ThreeBandPanel>(p);
-        addChildComponent(*multibandPanel);
-        addAndMakeVisible(multibandViewButton);
-        multibandViewButton.setComponentID("multiband_view");
-        multibandViewButton.onClick=[this]{setMultibandVisible(!multibandPanel->isVisible());};
-    }
     addChildComponent (saturationPanel);
-    addAndMakeVisible (saturationViewButton);
-    saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
-    saturationViewButton.onClick = [this] { setSaturationVisible (!saturationVisible); };
-    addChildComponent (signalChainPanel);
-    addAndMakeVisible (signalChainViewButton);
-    signalChainViewButton.setComponentID ("signal_chain_view");
-    signalChainViewButton.setTooltip ("Show the actual module routing order and move free modules.");
-    signalChainViewButton.onClick = [this] { setSignalChainVisible (!signalChainPanel.isVisible()); };
+    if (p.apvts.getParameter (pid::multibandBypass))
+    {
+        multibandPanel = std::make_unique<synthcat::gui::ThreeBandPanel> (p);
+        addChildComponent (*multibandPanel);
+    }
+
+    auto setupAnalysisTab = [this] (synthcat::gui::NavigationTab& tab, const char* id, int index)
+    {
+        tab.setComponentID (id);
+        tab.onClick = [this, index] { selectAnalysis (index); };
+        addChildComponent (tab);
+    };
+    setupAnalysisTab (loudnessTab, "loudness_view", 0);
+    setupAnalysisTab (spectrumTab, "spectrum_view", 1);
+    setupAnalysisTab (stereoTab, "stereo_view", 2);
+    auto setupProcessingTab = [this] (synthcat::gui::NavigationTab& tab, const char* componentId, const char* moduleId)
+    {
+        tab.setComponentID (componentId);
+        const juce::String id (moduleId);
+        tab.onClick = [this, id] { selectProcessing (id); };
+        if (tab.isMovable())
+        {
+            tab.onDragBegin = [this, id] { beginTabDrag (id); };
+            tab.onDragMove = [this] (juce::Point<int> pt) { updateTabDrag (pt); };
+            tab.onDragEnd = [this] (juce::Point<int> pt) { endTabDrag (pt); };
+            tab.onKeyboardMove = [this, id] (int delta) { moveTabBy (id, delta); };
+        }
+        addChildComponent (tab);
+    };
+    setupProcessingTab (saturationTab, "saturation_view", "saturation");
+    setupProcessingTab (compressorTab, "compressor_view", "compressor");
+    setupProcessingTab (transientTab, "transient_view", "transient_shaper");
+    if (multibandPanel) setupProcessingTab (multibandTab, "multiband_view", "multiband");
+    setupProcessingTab (limiterTab, "limiter_view", "limiter");
+
+    analysisModeButton.setComponentID ("analysis_mode");
+    processingModeButton.setComponentID ("processing_mode");
+    analysisModeButton.onClick = [this] { showMode (false); };
+    processingModeButton.onClick = [this] { showMode (true); };
+    for (auto* button : { &analysisModeButton, &processingModeButton })
+    {
+        button->setColour (juce::TextButton::buttonColourId, t::track);
+        button->setColour (juce::TextButton::buttonOnColourId, t::cyan.darker (0.85f));
+        button->setColour (juce::TextButton::textColourOnId, t::text);
+        button->setColour (juce::TextButton::textColourOffId, t::textDim);
+        addAndMakeVisible (button);
+    }
+    routingStatus.setComponentID ("chain_status");
+    routingStatus.setFont (juce::Font (juce::FontOptions (10.0f)));
+    routingStatus.setJustificationType (juce::Justification::centredRight);
+    routingStatus.setTooltip ("Requested tab order is saved; audio adopts it on processing. Routing changes temporarily use aligned dry audio.");
+    addChildComponent (routingStatus);
+    resetOrderButton.setComponentID ("chain_reset");
+    resetOrderButton.setTooltip ("Restore the original routing order without resetting parameters.");
+    resetOrderButton.onClick = [this] { resetOrder(); };
+    addChildComponent (resetOrderButton);
     monitorSelector.addItem ("Stereo", 1);
     monitorSelector.addItem ("Mid solo", 2);
     monitorSelector.addItem ("Side solo", 3);
@@ -86,13 +115,11 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     monitorWarning.setJustificationType (juce::Justification::centredLeft);
     monitorWarning.setTooltip ("Audition changes the audible signal. Host-declared offline rendering disables it, but real-time exports may not be detectable.");
     addAndMakeVisible (monitorWarning);
-    analysisViewButton.setTooltip ("Switch between loudness and spectral/stereo analysis.");
-    analysisViewButton.onClick = [this] { setAnalysisVisible (!processor.getAnalysisVisible()); };
     setResizeLimits (880, 560, 1800, 1100);
     setResizable (true, true);
     setSize (1000, 580);
 
-    applyAnalysisVisible (processor.getAnalysisVisible());
+    updateViews();
     timerCallback();
     startTimerHz (4);
 }
@@ -104,126 +131,232 @@ SynthCatEditor::~SynthCatEditor()
     setLookAndFeel (nullptr);
 }
 
-void SynthCatEditor::setAnalysisVisible (bool visible)
+// Existing programmatic view entry points remain compatible with render tests.
+void SynthCatEditor::setAnalysisVisible (bool visible) { selectAnalysis (visible ? (processor.getDisplayPreferences().scope ? 2 : 1) : 0); }
+void SynthCatEditor::setStereoViewVisible (bool visible) { selectAnalysis (visible ? 2 : 1); }
+void SynthCatEditor::setSaturationVisible (bool visible) { if (visible) selectProcessing ("saturation"); else if (processingMode && selectedProcessing == "saturation") showMode (false); }
+void SynthCatEditor::setLimiterVisible (bool visible) { if (visible) selectProcessing ("limiter"); else if (processingMode && selectedProcessing == "limiter") showMode (false); }
+void SynthCatEditor::setCompressorVisible (bool visible) { if (visible) selectProcessing ("compressor"); else if (processingMode && selectedProcessing == "compressor") showMode (false); }
+void SynthCatEditor::setTransientVisible (bool visible) { if (visible) selectProcessing ("transient_shaper"); else if (processingMode && selectedProcessing == "transient_shaper") showMode (false); }
+void SynthCatEditor::setMultibandVisible (bool visible) { if (visible && multibandPanel) selectProcessing ("multiband"); else if (processingMode && selectedProcessing == "multiband") showMode (false); }
+
+synthcat::gui::NavigationTab* SynthCatEditor::tabFor (const juce::String& id)
 {
-    processor.setAnalysisVisible (visible);
-    setSignalChainVisible (false);
-    setSaturationVisible (false);
-    setLimiterVisible (false);
-    setCompressorVisible (false);
-    setTransientVisible (false);
-    setMultibandVisible(false);
+    if (id == "saturation") return &saturationTab;
+    if (id == "compressor") return &compressorTab;
+    if (id == "transient_shaper") return &transientTab;
+    if (id == "multiband" && multibandPanel) return &multibandTab;
+    if (id == "limiter") return &limiterTab;
+    return nullptr;
 }
 
-void SynthCatEditor::applyAnalysisVisible (bool visible)
+void SynthCatEditor::showMode (bool processing)
 {
-    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible());
-    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible());
-    analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
+    cancelTabDrag();
+    processingMode = processing;
+    updateViews();
+}
+
+void SynthCatEditor::selectProcessing (const juce::String& id)
+{
+    if (tabFor (id) == nullptr) return;
+    selectedProcessing = id;
+    showMode (true);
+}
+
+void SynthCatEditor::selectAnalysis (int index)
+{
+    // Sync saved controls before changing the scope bit, including while hidden.
+    analysisPanel.refreshNow();
+    if (index != 0) analysisPanel.setStereoVisible (index == 2);
+    processor.setAnalysisVisible (index != 0);
+    showMode (false);
+}
+
+void SynthCatEditor::updateViews()
+{
+    const bool analysis = processor.getAnalysisVisible();
+    loudnessPanel.setVisible (!processingMode && !analysis);
+    analysisPanel.setVisible (!processingMode && analysis);
+    saturationPanel.setVisible (processingMode && selectedProcessing == "saturation");
+    compressorPanel.setVisible (processingMode && selectedProcessing == "compressor");
+    transientPanel.setVisible (processingMode && selectedProcessing == "transient_shaper");
+    limiterPanel.setVisible (processingMode && selectedProcessing == "limiter");
+    if (multibandPanel) multibandPanel->setVisible (processingMode && selectedProcessing == "multiband");
+    analysisModeButton.setToggleState (!processingMode, juce::dontSendNotification);
+    processingModeButton.setToggleState (processingMode, juce::dontSendNotification);
+    for (auto* tab : { &loudnessTab, &spectrumTab, &stereoTab }) tab->setVisible (!processingMode);
+    for (auto* tab : { &saturationTab, &compressorTab, &transientTab, &limiterTab }) tab->setVisible (processingMode);
+    if (multibandPanel) multibandTab.setVisible (processingMode);
+    routingStatus.setVisible (processingMode);
+    resetOrderButton.setVisible (processingMode);
+    refreshNavigation();
+    resized();
     if (analysisPanel.isVisible()) analysisPanel.refreshNow();
+    if (saturationPanel.isVisible()) saturationPanel.refreshNow();
+    if (compressorPanel.isVisible()) compressorPanel.refreshNow();
+    if (transientPanel.isVisible()) transientPanel.refreshNow();
+    if (limiterPanel.isVisible()) limiterPanel.refreshNow();
+    if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow();
 }
 
-void SynthCatEditor::setSaturationVisible (bool visible)
+juce::StringArray SynthCatEditor::freeOrder (const juce::StringArray& order) const
 {
-    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
-    saturationVisible = visible;
-    if (visible)
+    juce::StringArray result;
+    for (const auto& id : order)
+        if (processor.getChain().getModuleInfo (processor.getChain().findModule (id)).anchor == synthcat::dsp::Anchor::None)
+            result.add (id);
+    return result;
+}
+
+void SynthCatEditor::refreshNavigation()
+{
+    auto& chain = processor.getChain();
+    const auto next = chain.getRequestedOrder();
+    if (next != requestedOrder)
     {
-        setMultibandVisible(false);
-        transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
-        limiterVisible = false; limiterPanel.setVisible (false); limiterViewButton.setButtonText ("LIMITER");
-        compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
+        if (draggedId.isNotEmpty() && next != dragOrder) cancelTabDrag();
+        requestedOrder = next;
+        layoutTabs();
     }
-    saturationPanel.setVisible (visible);
-    saturationViewButton.setButtonText (visible ? "RETURN" : "SATURATION");
-    applyAnalysisVisible (processor.getAnalysisVisible());
-    if (visible) saturationPanel.refreshNow();
+    const auto active = chain.getActiveOrder();
+    const bool transitioning = chain.isTransitioning();
+    const bool pending = next != active;
+    routingStatus.setText (transitioning ? "TRANSITIONING" : pending ? "PENDING" : "ORDER APPLIED", juce::dontSendNotification);
+    routingStatus.setColour (juce::Label::textColourId, transitioning || pending ? t::warning : t::textDim);
+    resetOrderButton.setEnabled (next != chain.sanitiseOrder (juce::StringArray()));
+    const bool analysis = processor.getAnalysisVisible(), scope = processor.getDisplayPreferences().scope;
+    loudnessTab.setToggleState (!analysis, juce::dontSendNotification);
+    spectrumTab.setToggleState (analysis && !scope, juce::dontSendNotification);
+    stereoTab.setToggleState (analysis && scope, juce::dontSendNotification);
+    for (const auto& id : requestedOrder)
+        if (auto* tab = tabFor (id)) tab->setToggleState (id == selectedProcessing, juce::dontSendNotification);
 }
 
-void SynthCatEditor::setLimiterVisible (bool visible)
+void SynthCatEditor::layoutTabs()
 {
-    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
-    limiterVisible = visible;
-    if (visible)
+    auto area = tabBounds;
+    if (!processingMode)
     {
-        setMultibandVisible(false);
-        transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
-        saturationVisible = false; saturationPanel.setVisible (false); saturationViewButton.setButtonText ("SATURATION");
-        compressorVisible = false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
+        int count = 3;
+        for (auto* tab : { &loudnessTab, &spectrumTab, &stereoTab })
+        {
+            tab->setBounds (area.removeFromLeft (area.getWidth()/count).reduced (1,0));
+            --count;
+        }
     }
-    limiterPanel.setVisible (visible);
-    limiterViewButton.setButtonText (visible ? "RETURN" : "LIMITER");
-    applyAnalysisVisible (processor.getAnalysisVisible());
-    if (visible) limiterPanel.refreshNow();
-}
-
-void SynthCatEditor::setCompressorVisible (bool visible)
-{
-    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
-    compressorVisible = visible;
-    if (visible)
+    else
     {
-        setMultibandVisible(false);
-        transientVisible=false; transientPanel.setVisible(false); transientViewButton.setButtonText("TRANSIENT");
-        limiterVisible=false; limiterPanel.setVisible(false); limiterViewButton.setButtonText("LIMITER");
-        saturationVisible=false; saturationPanel.setVisible(false); saturationViewButton.setButtonText("SATURATION");
+        int count = 0;
+        for (const auto& id : requestedOrder) if (tabFor (id)) ++count;
+        for (const auto& id : requestedOrder)
+            if (auto* tab = tabFor (id))
+            {
+                tab->setBounds (area.removeFromLeft (area.getWidth()/count).reduced (1,0));
+                --count;
+            }
     }
-    compressorPanel.setVisible(visible);
-    compressorViewButton.setButtonText(visible?"RETURN":"COMPRESSOR");
-    applyAnalysisVisible(processor.getAnalysisVisible());
-    if(visible) compressorPanel.refreshNow();
+    repaint (tabBounds);
 }
 
-void SynthCatEditor::setTransientVisible (bool visible)
+void SynthCatEditor::cancelTabDrag()
 {
-    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
-    transientVisible=visible;
-    if(visible){
-        setMultibandVisible(false);
-        saturationVisible=false; saturationPanel.setVisible(false); saturationViewButton.setButtonText("SATURATION");
-        limiterVisible=false; limiterPanel.setVisible(false); limiterViewButton.setButtonText("LIMITER");
-        compressorVisible=false; compressorPanel.setVisible(false); compressorViewButton.setButtonText("COMPRESSOR");
-    }
-    transientPanel.setVisible(visible);
-    transientViewButton.setButtonText(visible?"RETURN":"TRANSIENT");
-    applyAnalysisVisible(processor.getAnalysisVisible());
-    if(visible)transientPanel.refreshNow();
+    draggedId.clear();
+    dragOrder.clear();
+    dragTarget = -1;
+    repaint (tabBounds);
 }
 
-void SynthCatEditor::setMultibandVisible(bool visible)
+void SynthCatEditor::beginTabDrag (const juce::String& id)
 {
-    if (!multibandPanel) return;
-    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
-    if (visible) {
-        setSaturationVisible(false);setLimiterVisible(false);setCompressorVisible(false);setTransientVisible(false);
-    }
-    multibandPanel->setVisible(visible);
-    multibandViewButton.setButtonText(visible?"RETURN":"MULTIBAND");
-    applyAnalysisVisible(processor.getAnalysisVisible());
-    if (visible) multibandPanel->refreshNow();
+    cancelTabDrag();
+    if (!processingMode || tabFor (id) == nullptr || !tabFor (id)->isMovable()) return;
+    dragOrder = processor.getChain().getRequestedOrder();
+    if (dragOrder != requestedOrder) { refreshNavigation(); return; }
+    dragTarget = freeOrder (dragOrder).indexOf (id);
+    if (dragTarget >= 0) draggedId = id;
 }
 
-void SynthCatEditor::setSignalChainVisible (bool visible)
+void SynthCatEditor::updateTabDrag (juce::Point<int> position)
 {
-    if (visible)
+    if (draggedId.isEmpty()) return;
+    if (!processingMode || processor.getChain().getRequestedOrder() != dragOrder)
     {
-        setSaturationVisible (false);
-        setLimiterVisible (false);
-        setCompressorVisible (false);
-        setTransientVisible (false);
-        setMultibandVisible (false);
+        cancelTabDrag();
+        refreshNavigation();
+        return;
     }
-    signalChainPanel.setVisible (visible);
-    signalChainViewButton.setButtonText (visible ? "RETURN" : "SIGNAL CHAIN");
-    applyAnalysisVisible (processor.getAnalysisVisible());
-    if (visible) signalChainPanel.refreshNow();
+    // Outside the tab band vertically: no drop. Horizontally clamp to free modules.
+    if (position.y < tabBounds.getY()-20 || position.y > tabBounds.getBottom()+20)
+        dragTarget = -1;
+    else
+    {
+        const auto free = freeOrder (dragOrder);
+        dragTarget = free.size()-1;
+        for (int i=0; i<free.size(); ++i)
+            if (auto* tab = tabFor (free[i]); tab != nullptr && position.x < tab->getRight())
+            {
+                dragTarget = i;
+                break;
+            }
+    }
+    repaint (tabBounds.expanded (0,2));
+    for (const auto& id : dragOrder) if (auto* tab = tabFor (id)) tab->repaint();
+}
+
+void SynthCatEditor::endTabDrag (juce::Point<int> position)
+{
+    updateTabDrag (position);
+    const auto id = draggedId;
+    const int target = dragTarget;
+    cancelTabDrag();
+    if (id.isNotEmpty() && target >= 0) moveTab (id, target);
+}
+
+void SynthCatEditor::moveTab (const juce::String& id, int target)
+{
+    auto& chain = processor.getChain();
+    const auto current = chain.getRequestedOrder();
+    if (!processingMode || current != requestedOrder) { refreshNavigation(); return; }
+    auto free = freeOrder (current);
+    const int from = free.indexOf (id);
+    if (from < 0 || target < 0 || target >= free.size() || from == target) return;
+    free.remove (from);
+    free.insert (target, id);
+    auto candidate = current;
+    int j=0;
+    for (int i=0; i<current.size(); ++i)
+        if (chain.getModuleInfo (chain.findModule (current[i])).anchor == synthcat::dsp::Anchor::None)
+            candidate.set (i, free[j++]);
+    if (chain.requestOrder (candidate))
+    {
+        selectedProcessing = id;
+        updateViews();
+        processor.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged (true));
+    }
+}
+
+void SynthCatEditor::moveTabBy (const juce::String& id, int delta)
+{
+    const auto free = freeOrder (processor.getChain().getRequestedOrder());
+    const int from = free.indexOf (id);
+    if (from >= 0) moveTab (id, from+delta);
+}
+
+void SynthCatEditor::resetOrder()
+{
+    cancelTabDrag();
+    auto& chain = processor.getChain();
+    const auto defaults = chain.sanitiseOrder (juce::StringArray());
+    const bool changed = defaults != chain.getRequestedOrder() && chain.requestOrder (defaults);
+    refreshNavigation();
+    if (changed) processor.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged (true));
 }
 
 void SynthCatEditor::timerCallback()
 {
-    if (signalChainPanel.isVisible()) signalChainPanel.refreshNow();
-    if (!saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible() && analysisPanel.isVisible() != processor.getAnalysisVisible())
-        applyAnalysisVisible (processor.getAnalysisVisible());
+    refreshNavigation();
+    if (!processingMode && analysisPanel.isVisible() != processor.getAnalysisVisible()) updateViews();
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
@@ -244,7 +377,7 @@ SynthCatEditor::Layout SynthCatEditor::computeLayout() const
     Layout l;
     auto area = getLocalBounds();
     l.header = area.removeFromTop (juce::roundToInt (getHeight() * 0.11f));
-    l.footer = area.removeFromBottom (48);
+    l.footer = area.removeFromBottom (54 + juce::jlimit (0, 12, (getHeight()-560)/20));
     area = area.reduced (14, 10);
     l.left  = area.removeFromLeft (juce::jlimit (250, 340, area.getWidth() / 3));
     area.removeFromLeft (12);
@@ -288,6 +421,20 @@ void SynthCatEditor::paint (juce::Graphics& g)
     g.drawRoundedRectangle (l.left.toFloat().reduced (0.5f), 8.0f, 1.0f);
 }
 
+void SynthCatEditor::paintOverChildren (juce::Graphics& g)
+{
+    if (draggedId.isEmpty() || dragTarget < 0 || !processingMode) return;
+    const auto free = freeOrder (dragOrder);
+    if (dragTarget >= free.size()) return;
+    if (auto* tab = tabFor (free[dragTarget]))
+    {
+        const int from = free.indexOf (draggedId);
+        const int x = dragTarget > from ? tab->getRight()-2 : tab->getX()+2;
+        g.setColour (t::cyan);
+        g.fillRect (x-1, tabBounds.getY()+2, 3, tabBounds.getHeight()-4);
+    }
+}
+
 void SynthCatEditor::resized()
 {
     const auto l = computeLayout();
@@ -295,23 +442,19 @@ void SynthCatEditor::resized()
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
     auto footer = l.footer.reduced (20, 0);
-    auto nav = footer.removeFromTop(24);
-    if (multibandPanel) {multibandViewButton.setBounds(nav.removeFromRight(108).reduced(0,2));nav.removeFromRight(8);}
-    limiterViewButton.setBounds (nav.removeFromRight (100).reduced (0, 2));
-    nav.removeFromRight (8);
-    transientViewButton.setBounds (nav.removeFromRight (100).reduced (0, 2));
-    nav.removeFromRight (8);
-    compressorViewButton.setBounds (nav.removeFromRight (112).reduced (0, 2));
-    nav.removeFromRight (8);
-    saturationViewButton.setBounds (nav.removeFromRight (110).reduced (0, 2));
-    nav.removeFromRight (8);
-    analysisViewButton.setBounds (nav.removeFromRight (120).reduced (0, 2));
-    nav.removeFromRight (8);
-    signalChainViewButton.setBounds (nav.removeFromRight (112).reduced (0, 2));
+    auto nav = footer.removeFromTop (footer.getHeight()-24);
+    analysisModeButton.setBounds (nav.removeFromLeft (nav.getWidth()/2).reduced (2,1));
+    processingModeButton.setBounds (nav.reduced (2,1));
     footer.removeFromRight (8);
     monitorSelector.setBounds (footer.removeFromRight (122).reduced (0, 1));
     footer.removeFromRight (8);
     latencyLabel.setBounds (footer.removeFromLeft (210));
+    if (processingMode)
+    {
+        auto routing = footer.removeFromRight (200);
+        resetOrderButton.setBounds (routing.removeFromRight (96).reduced (2,2));
+        routingStatus.setBounds (routing.reduced (2,1));
+    }
     monitorWarning.setBounds (footer);
 
     auto left = l.left.reduced (12);
@@ -323,12 +466,14 @@ void SynthCatEditor::resized()
     inputKnob.setBounds  (left.removeFromTop (half).reduced (4));
     outputKnob.setBounds (left.reduced (4));
 
-    loudnessPanel.setBounds (l.right);
-    analysisPanel.setBounds (l.right);
-    saturationPanel.setBounds (l.right);
-    limiterPanel.setBounds (l.right);
-    compressorPanel.setBounds (l.right);
-    transientPanel.setBounds (l.right);
-    if(multibandPanel)multibandPanel->setBounds(l.right);
-    signalChainPanel.setBounds (l.right);
+    auto content = l.right;
+    tabBounds = content.removeFromTop (26);
+    layoutTabs();
+    loudnessPanel.setBounds (content);
+    analysisPanel.setBounds (content);
+    saturationPanel.setBounds (content);
+    limiterPanel.setBounds (content);
+    compressorPanel.setBounds (content);
+    transientPanel.setBounds (content);
+    if (multibandPanel) multibandPanel->setBounds (content);
 }

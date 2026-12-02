@@ -81,16 +81,17 @@ public:
         else if(now-lastUpdate>500.)live=false;
         if(changed||live!=wasLive){repaint(meters);repaint(graph);}}
     void resized() override {
-        auto a=getLocalBounds().reduced(10);auto h=a.removeFromTop(24);bypass.setBounds(h.removeFromRight(86));title=h;
-        auto r=a.removeFromTop(24);
+        const bool compactLayout=getHeight()<420;
+        auto a=getLocalBounds().reduced(compactLayout?8:10);auto h=a.removeFromTop(compactLayout?22:24);bypass.setBounds(h.removeFromRight(86));title=h;
+        auto r=a.removeFromTop(compactLayout?22:24);
         if(phaseAttachment){phaseChoice.setBounds(r.removeFromLeft(145).reduced(1));if(policyAttachment)policyChoice.setBounds(r.removeFromLeft(110).reduced(1));mix->setBounds(r.reduced(2,0));
-            r=a.removeFromTop(18);phaseStatus.setBounds(r.removeFromLeft(r.getWidth()*3/5));status=r;
+            r=a.removeFromTop(compactLayout?16:18);phaseStatus.setBounds(r.removeFromLeft(r.getWidth()*3/5));status=r;
         }else{mix->setBounds(r.removeFromLeft(r.getWidth()/2));status=r;}
-        if(adjustable){r=a.removeFromTop(24);low->setBounds(r.removeFromLeft(r.getWidth()/2));high->setBounds(r);}
-        cross=a.removeFromTop(24).reduced(0,1);r=a.removeFromTop(23);for(unsigned i=0;i<3;++i)tabs[i].setBounds(r.removeFromLeft(r.getWidth()/static_cast<int>(3-i)).reduced(2,1));
+        if(adjustable){r=a.removeFromTop(compactLayout?22:24);low->setBounds(r.removeFromLeft(r.getWidth()/2));high->setBounds(r);}
+        cross=a.removeFromTop(compactLayout?22:24).reduced(0,1);r=a.removeFromTop(compactLayout?21:23);for(unsigned i=0;i<3;++i)tabs[i].setBounds(r.removeFromLeft(r.getWidth()/static_cast<int>(3-i)).reduced(2,1));
         const int controlsHeight=historyExpanded?0:juce::jlimit(113,169,a.getHeight()/3);
         controlsArea=a.removeFromTop(controlsHeight);for(auto& page:pages)page->setBounds(controlsArea);
-        meters=a.removeFromTop(58).reduced(0,2);graph=a.reduced(0,2);
+        meters=a.removeFromTop(compactLayout?44:58).reduced(0,2);graph=a.reduced(0,2);
         historyExpand.setBounds(graph.reduced(5,2).removeFromTop(18).removeFromRight(80));pathsDirty=true;
     }
     void paint(juce::Graphics& g) override;

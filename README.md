@@ -5,7 +5,7 @@ JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.0 — Phase 7 integrat
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
 ## Signal Chain update (v0.7.1-RC1 candidate)
-The SIGNAL CHAIN footer tab exposes the existing module-order mailbox. Move free modules with UP/DOWN; anchored Input Gain, Pre-limiter Gain and Limiter remain fixed. RESET ORDER restores registration order without changing parameters. Pending/transitioning/applied labels distinguish requested and processed order. Drag and drop is deferred. No DSP, latency, parameter IDs or state format changes. Windows validation pending; see [UI design](docs/UI_DESIGN.md).
+ANALYSIS and PROCESSING footer modes replace RETURN and the separate Signal Chain page. Fixed Loudness/Spectrum/Stereo tabs and horizontal draggable processor tabs share the existing visual style. The visible processing order is the requested DSP order; Input Gain, Pre-limiter Gain and Limiter stay anchored. Alt+Left/Right offers keyboard reordering; RESET ORDER restores registration order. Pending/transitioning/applied status remains visible in Processing. No DSP, latency, parameter IDs or state format changes. Windows validation pending; see [UI design](docs/UI_DESIGN.md).
 
 ## Status
 
