@@ -1,12 +1,13 @@
 #pragma once
 #include "PluginProcessor.h"
 #include "GUI/Theme/Colours.h"
+#include "ThreeBandDetectorRowLayout.h"
 #include <array>
 #include <memory>
 #include <cmath>
 
 namespace synthcat::gui {
-// Message thread only. DSP and APVTS schema unchanged.
+// Message thread only. Source choices are attached to the Phase 8 APVTS parameters.
 class ThreeBandPanel final : public juce::Component, private juce::Timer {
     using State=juce::AudioProcessorValueTreeState;
     struct Control final : juce::Component {
@@ -23,20 +24,31 @@ class ThreeBandPanel final : public juce::Component, private juce::Timer {
     };
     struct Page final : juce::Component {
         std::array<std::unique_ptr<Control>,8> controls;
-        juce::ComboBox detector;juce::ToggleButton solo{"SOLO"},mute{"MUTE"};
-        std::unique_ptr<State::ComboBoxAttachment> detectorAttachment;
+        juce::ComboBox detector,source;juce::ToggleButton solo{"SOLO"},mute{"MUTE"};
+        std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
         std::unique_ptr<State::ButtonAttachment> soloAttachment,muteAttachment;
         Page(State& s,unsigned k){
             const auto& ids=params::id::multibandBand[k];
             constexpr const char* labels[]{"Thresh. dB","Ratio :1","Knee dB","Attack ms","Release ms","Makeup dB","Mix %","Link %"};
             for(unsigned i=0;i<8;++i){controls[i]=std::make_unique<Control>(s,ids[i],labels[i]);addAndMakeVisible(*controls[i]);}
             detector.addItem("Peak",1);detector.addItem("RMS",2);detector.setComponentID(ids[8]);detector.setTooltip("Detector: Peak or RMS");
+            const auto* sourceId=params::id::multibandDetectorSource[k];
+            source.setComponentID(sourceId);
+            source.setName("Detector source");
+            source.addItem("Internal",1);source.addItem("Pre",2);source.addItem("External",3);
+            source.setTooltip("Requested detector source for this band: Internal = local band; Pre = SMT input before gain; External = auxiliary input. Unavailable history falls back to Internal; an enabled silent bus is valid silence. Selection does not confirm a host connection.");
+            detector.setName("Detector mode");
             solo.setComponentID(ids[9]);mute.setComponentID(ids[10]);solo.setTooltip("Solo changes exported audio");mute.setTooltip("Mute changes exported audio");
-            addAndMakeVisible(detector);addAndMakeVisible(solo);addAndMakeVisible(mute);
+            addAndMakeVisible(detector);addAndMakeVisible(source);addAndMakeVisible(solo);addAndMakeVisible(mute);
             detectorAttachment=std::make_unique<State::ComboBoxAttachment>(s,ids[8],detector);
+            sourceAttachment=std::make_unique<State::ComboBoxAttachment>(s,sourceId,source);
             soloAttachment=std::make_unique<State::ButtonAttachment>(s,ids[9],solo);muteAttachment=std::make_unique<State::ButtonAttachment>(s,ids[10],mute);
         }
-        void resized() override {auto a=getLocalBounds();auto bottom=a.removeFromBottom(25);detector.setBounds(bottom.removeFromLeft(110).reduced(2));solo.setBounds(bottom.removeFromLeft(85));mute.setBounds(bottom.removeFromLeft(85));
+        void resized() override {auto a=getLocalBounds();auto bottom=a.removeFromBottom(25);
+            const auto widths=ThreeBandDetectorRowLayout::widths(bottom.getWidth());
+            detector.setBounds(bottom.removeFromLeft(widths[0]).reduced(2));
+            source.setBounds(bottom.removeFromLeft(widths[1]).reduced(2));
+            solo.setBounds(bottom.removeFromLeft(widths[2]));mute.setBounds(bottom.removeFromLeft(widths[3]));
             for(unsigned row=0;row<4;++row){auto r=a.removeFromTop(a.getHeight()/static_cast<int>(4-row));controls[row*2]->setBounds(r.removeFromLeft(r.getWidth()/2).reduced(2,1));controls[row*2+1]->setBounds(r.reduced(2,1));}}
     };
 public:

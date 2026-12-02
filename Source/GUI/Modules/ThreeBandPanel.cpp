@@ -23,7 +23,7 @@ void ThreeBandPanel::paint(juce::Graphics& g){
         }
     }
     if(g.clipRegionIntersects(meters)){
-        g.setColour(t::background);g.fillRoundedRectangle(meters.toFloat(),4.f);auto a=meters.reduced(5,2);g.setColour(t::textDim);text(g,"SAMPLE PEAK IN / OUT (dBFS)  |  INTERNAL GR (dB)",a.removeFromTop(12));
+        g.setColour(t::background);g.fillRoundedRectangle(meters.toFloat(),4.f);auto a=meters.reduced(5,2);g.setColour(t::textDim);text(g,"SAMPLE PEAK IN / OUT (dBFS)  |  WET GR (dB)",a.removeFromTop(12));
         for(unsigned k=0;k<3;++k){auto r=a.removeFromTop(a.getHeight()/static_cast<int>(3-k));g.setColour(colours[k]);text(g,names[k],r.removeFromLeft(36));auto gr=r.removeFromRight(66);auto in=r.removeFromLeft(r.getWidth()/2);const auto b=live?history.bins[history.count-1][k]:dynamics::ThreeBandHistory::Band{};
             const auto meter=[&](juce::Rectangle<int> z,float v){auto label=z.removeFromRight(47);auto bar=z.reduced(2,2).toFloat();g.setColour(t::track);g.fillRect(bar);const auto level=db(v);if(live){g.setColour(colours[k]);g.fillRect(bar.withWidth(bar.getWidth()*std::clamp((level+60.f)/60.f,0.f,1.f)));}g.setColour(t::text);text(g,live?juce::String(level,1):"--",label,juce::Justification::centredRight);};
             meter(in,b.inputPeak);meter(r,b.outputPeak);g.setColour(t::text);text(g,live?juce::String(std::min(0.f,db(b.minGain)),1):"--",gr,juce::Justification::centredRight);}

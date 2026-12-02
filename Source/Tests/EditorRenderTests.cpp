@@ -686,6 +686,45 @@ public:
             }
             p.releaseResources();
         }
+        begin("Phase 8: per-band detector source attachments, recall and compact geometry");
+        for(auto mode:{Mode::minimumPhase,Mode::linearPhase,Mode::selectable}){
+            SynthCatProcessor p(mode);
+            std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+            auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)continue;
+            e->setMultibandVisible(true);
+            auto* panel=dynamic_cast<synthcat::gui::ThreeBandPanel*>(find(*e,"multiband_panel"));expect(panel!=nullptr);if(!panel)continue;
+            std::array<juce::ComboBox*,3> selectors{};
+            bool all=true;
+            for(unsigned k=0;k<3;++k){
+                selectors[k]=dynamic_cast<juce::ComboBox*>(find(*panel,id::multibandDetectorSource[k]));
+                expect(selectors[k]!=nullptr);all=all&&selectors[k]!=nullptr;
+            }
+            if(!all)continue;
+            for(unsigned k=0;k<3;++k){expectEquals(selectors[k]->getSelectedId(),1);expectEquals(selectors[k]->getNumItems(),3);}
+            for(unsigned k=0;k<3;++k){
+                panel->selectBand(k);selectors[k]->setSelectedId(static_cast<int>(k)+1,juce::sendNotificationSync);
+                expectEquals(p.apvts.getRawParameterValue(id::multibandDetectorSource[k])->load(),static_cast<float>(k));
+            }
+            for(unsigned k=0;k<3;++k)expectEquals(p.apvts.getRawParameterValue(id::multibandDetectorSource[k])->load(),static_cast<float>(k));
+            juce::MemoryBlock saved;p.getStateInformation(saved);
+            for(unsigned k=0;k<3;++k){auto* param=p.apvts.getParameter(id::multibandDetectorSource[k]);param->setValueNotifyingHost(param->convertTo0to1(2.f-static_cast<float>(k)));expectEquals(selectors[k]->getSelectedId(),3-static_cast<int>(k));}
+            p.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));
+            for(unsigned k=0;k<3;++k){expectEquals(p.apvts.getRawParameterValue(id::multibandDetectorSource[k])->load(),static_cast<float>(k));expectEquals(selectors[k]->getSelectedId(),static_cast<int>(k)+1);}
+            juce::XmlElement legacy("SYNTHCAT_STATE");legacy.setAttribute("stateVersion",3);
+            juce::AudioProcessor::copyXmlToBinary(legacy,saved);p.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));
+            for(unsigned k=0;k<3;++k){expectEquals(p.apvts.getRawParameterValue(id::multibandDetectorSource[k])->load(),0.f);expectEquals(selectors[k]->getSelectedId(),1);}
+            for(auto size:{juce::Point<int>{880,560},{1000,580},{1400,800},{1800,1100}}){
+                e->setSize(size.x,size.y);
+                for(unsigned k=0;k<3;++k){panel->selectBand(k);auto* source=selectors[k];auto* page=source->getParentComponent();
+                    expect(page&&page->isVisible());expect(source->getBounds().getWidth()>=75);expect(source->getBounds().getHeight()>=18);
+                    if(!page)continue;
+                    expect(page->getLocalBounds().contains(source->getBounds()));
+                    for(unsigned j:{8u,9u,10u}){auto* sibling=find(*page,id::multibandBand[k][j]);expect(sibling&&!sibling->getBounds().intersects(source->getBounds()));}
+                    for(unsigned j=0;j<3;++j)expect(selectors[j]->getParentComponent()->isVisible()==(j==k));
+                    panel->setHistoryExpanded(true);expect(!page->isVisible());panel->setHistoryExpanded(false);expect(page->isVisible());
+                }
+            }
+        }
         begin("Both modes: attachments, exclusive views, live history, resize, release");
         for(auto mode:{Mode::minimumPhase,Mode::linearPhase}){
             SynthCatProcessor p(mode);p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);

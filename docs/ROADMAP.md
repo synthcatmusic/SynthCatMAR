@@ -90,3 +90,6 @@ Phase 8.0b candidate: optional sidechain bus and opt-in active-order-aligned his
 
 
 8.0b Build #71 passed Windows and focused checks. 8.0c1 candidate: broadband compressor INTERNAL/PRE/EXTERNAL, source automation/recall, 20 ms detector-magnitude transition. Await CI and real DAW; multiband sidechain 8.0c2 separate. No version bump/merge.
+
+
+Phase 8.0c2 candidate consolidated: independent multiband detector sources, fixed/dual-phase routing, append-only APVTS and panel controls. Local standalone audit complete; native build, real-host/PDC and performance still pending. No version bump or merge.

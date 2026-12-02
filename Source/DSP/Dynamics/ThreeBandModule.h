@@ -14,6 +14,7 @@ public:
         namespace id=synthcat::params::id;
         for(std::size_t k=0;k<band.size();++k)for(std::size_t j=0;j<band[k].size();++j)
             band[k][j]=state.getRawParameterValue(id::multibandBand[k][j]);
+        for(std::size_t k=0;k<sourceParams.size();++k)sourceParams[k]=state.getRawParameterValue(id::multibandDetectorSource[k]);
         globalMix=state.getRawParameterValue(id::multibandMix);
         if(selectable){phase=state.getRawParameterValue(id::multibandPhase);policy=state.getRawParameterValue(id::multibandLatencyPolicy);}
         if(selectable||selected==Mode::minimumPhase){low=state.getRawParameterValue(id::multibandLowCut);high=state.getRawParameterValue(id::multibandHighCut);}
@@ -25,10 +26,10 @@ public:
         if(ready&&live){
             // Prepare both before entering streaming; free inactive old engine off the audio thread.
             core=dynamics::ThreeBandRoutingCore{};
-            ready=dual.prepare(fs,channels,selected,lowCut(),highCut(),256,settings(),mixSettings());
+            ready=dual.prepare(fs,channels,selected,lowCut(),highCut(),256,settings(),mixSettings(),false,5.,true,sources());
         }else if(ready){
             dual=dynamics::ThreeBandDualPhaseCore{};
-            ready=core.prepare(fs,channels,selected,selected==Mode::minimumPhase?lowCut():180.,selected==Mode::minimumPhase?highCut():2500.,256,settings(),mixSettings());
+            ready=core.prepare(fs,channels,selected,selected==Mode::minimumPhase?lowCut():180.,selected==Mode::minimumPhase?highCut():2500.,256,settings(),mixSettings(),false,true,sources());
         }
         history.prepare(ready?fs:0.);
         if(ready){activePolicy.store(live?1:0,std::memory_order_release);publish();}
@@ -36,15 +37,22 @@ public:
     }
     void reset() noexcept override {history.reset();if(ready){update();if(live)dual.reset();else core.reset();publish();}}
     int getLatencySamples() const noexcept override {return ready?static_cast<int>(live?dual.latencySamples():core.latencySamples()):0;}
-    void process(float* const* channels,int nc,int count) noexcept override {
+    bool usesSidechain() const noexcept override {return true;}
+    void process(float* const* channels,int nc,int count) noexcept override {processImpl(channels,nc,count,nullptr);}
+    void processWithSidechain(float* const* channels,int nc,int count,const SidechainContext& context) noexcept override {processImpl(channels,nc,count,&context);}
+private:
+    void processImpl(float* const* channels,int nc,int count,const SidechainContext* context) noexcept {
+        const auto key=[&](int i){using Keys=dynamics::ThreeBandRoutingCore::Keys;
+            return context?Keys{context->read(SidechainHistory::Source::pre,i),context->read(SidechainHistory::Source::external,i)}:Keys{};};
         if(ready&&count>0){update();if(live){
             // Continuous timeline of the requested engine; a bin straddling a request
             // aggregates both engines in time order, not the mixed signal.
             auto* ih=selected==Mode::minimumPhase?&history:nullptr;
             auto* fh=selected==Mode::linearPhase?&history:nullptr;
-            (void)dual.processBlock(channels,nc,count,ih,fh);publish();
-        }else (void)core.processBlock(channels,nc,count,&history);}
+            (void)dual.processBlockWithKeys(channels,nc,count,key,ih,fh);publish();
+        }else (void)core.processBlockWithKeys(channels,nc,count,key,&history);}
     }
+public:
     int activePhase() const noexcept {return active.load(std::memory_order_acquire);}
     int activeLatencyPolicy() const noexcept {return activePolicy.load(std::memory_order_acquire);}
     bool readHistory(dynamics::ThreeBandHistory::Snapshot& out,bool reusePrevious=false)const noexcept {return history.read(out,reusePrevious);}
@@ -53,6 +61,12 @@ private:
     static_assert(std::atomic<float>::is_always_lock_free,"APVTS values must be lock-free");
     using Param=const std::atomic<float>*;
     static double read(Param p,double fallback) noexcept {const double x=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(x)?x:fallback;}
+    dynamics::ThreeBandRoutingCore::Sources sources()const noexcept{
+        using Source=dynamics::ThreeBandDetectorSources::Source;
+        dynamics::ThreeBandRoutingCore::Sources s{};
+        for(std::size_t k=0;k<s.size();++k){const auto v=read(sourceParams[k],0.);s[k]=v>=1.5?Source::external:v>=.5?Source::pre:Source::internal;}
+        return s;
+    }
     double lowCut()const noexcept{return std::clamp(read(low,180.),150.,800.);}
     double highCut()const noexcept{return std::clamp(read(high,2500.),1500.,8000.);}
     std::array<dynamics::ThreeBandSettings,3> settings()const noexcept {
@@ -67,8 +81,8 @@ private:
     void publish()noexcept{active.store(live&&dual.transitioning()?2:selected==Mode::linearPhase?1:0,std::memory_order_release);}
     void update() noexcept {
         if(live){const auto target=requested();if(target!=selected){selected=target;dual.request(target);}
-            dual.setDynamicsTargets(settings());dual.setMixTargets(mixSettings());(void)dual.setIIRCutoffs(lowCut(),highCut());
-        }else{core.setDynamicsTargets(settings());core.setMixTargets(mixSettings());if(selected==Mode::minimumPhase)(void)core.setIIRCutoffs(lowCut(),highCut());}
+            dual.setSources(sources());dual.setDynamicsTargets(settings());dual.setMixTargets(mixSettings());(void)dual.setIIRCutoffs(lowCut(),highCut());
+        }else{core.setSources(sources());core.setDynamicsTargets(settings());core.setMixTargets(mixSettings());if(selected==Mode::minimumPhase)(void)core.setIIRCutoffs(lowCut(),highCut());}
     }
     static_assert(std::atomic<int>::is_always_lock_free,"Phase status must be lock-free");
     const Mode fixedMode;
@@ -78,6 +92,7 @@ private:
     dynamics::ThreeBandDualPhaseCore dual;
     dynamics::ThreeBandHistory history;
     std::array<std::array<Param,synthcat::params::id::bandControlCount>,3> band{};
+    std::array<Param,3> sourceParams{};
     Param globalMix=nullptr,low=nullptr,high=nullptr,phase=nullptr,policy=nullptr;
     bool ready=false,live=false;
 };

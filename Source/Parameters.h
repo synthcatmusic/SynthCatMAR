@@ -53,6 +53,7 @@ namespace synthcat::params
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
         inline constexpr const char* transientMix = "transient_shaper_mix";
         // Phase 7.3 experimental IDs. Never reuse these names.
+        inline constexpr std::array<const char*,3> multibandDetectorSource{{"multiband_low_detector_source","multiband_mid_detector_source","multiband_high_detector_source"}};
         inline constexpr const char* multibandLatencyPolicy = "multiband_latency_policy";
         inline constexpr const char* multibandPhase = "multiband_phase_mode";
         inline constexpr const char* multibandBypass = "multiband_bypass";
@@ -245,6 +246,11 @@ namespace synthcat::params
         // Append after every existing factory-mode parameter; preserve prior IDs and indices.
         layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::compressorDetectorSource,kParameterVersionPhase8},
             "Compressor Detector Source",StringArray{"Internal","Pre","External"},0));
+        if(multiband){
+            const StringArray names{"Multiband Low Detector Source","Multiband Mid Detector Source","Multiband High Detector Source"};
+            for(std::size_t k=0;k<id::multibandDetectorSource.size();++k)
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandDetectorSource[k],kParameterVersionPhase8},names[static_cast<int>(k)],StringArray{"Internal","Pre","External"},0));
+        }
         return layout;
     }
 }

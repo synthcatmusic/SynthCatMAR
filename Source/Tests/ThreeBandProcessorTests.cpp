@@ -28,7 +28,7 @@ public:
             if (p!=nullptr)
             {
                 constexpr int mode=SYNTHCAT_EXPECTED_FACTORY_MODE;
-                expectEquals(p->getParameters().size(),mode==3?75:mode==2?71:mode==1?73:36);
+                expectEquals(p->getParameters().size(),mode==3?78:mode==2?74:mode==1?76:36);
                 expect((p->getChain().findModule("multiband")>=0)==(mode!=0));
                 if(mode!=0)expectEquals(raw(*p,id::multibandBypass),1.f);
                 if(mode==3)
@@ -43,8 +43,8 @@ public:
         auto experimentalOwner=std::make_unique<SynthCatProcessor>(Mode::minimumPhase);auto& experimental=*experimentalOwner;
         expect(experimental.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","multiband","output_gain","limiter"});
         expectEquals(normal.getParameters().size(),36);
-        expectEquals(experimental.getParameters().size(),73);
-        auto firOwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fir=*firOwner;expectEquals(fir.getParameters().size(),71);
+        expectEquals(experimental.getParameters().size(),76);
+        auto firOwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fir=*firOwner;expectEquals(fir.getParameters().size(),74);
         expect(normal.apvts.getParameter(id::multibandBypass)==nullptr);
         expect(fir.apvts.getParameter(id::multibandLowCut)==nullptr&&fir.apvts.getParameter(id::multibandHighCut)==nullptr);
         expectEquals(raw(experimental,id::multibandBypass),1.f);
@@ -106,11 +106,12 @@ public:
         for(auto mode:{Mode::minimumPhase,Mode::linearPhase}) {
             auto sourceOwner=std::make_unique<SynthCatProcessor>(mode);auto& source=*sourceOwner;auto destOwner=std::make_unique<SynthCatProcessor>(mode);auto& dest=*destOwner;std::vector<std::pair<juce::String,float>> values;
             for(auto* param:source.getParameters())if(auto* p=dynamic_cast<juce::RangedAudioParameter*>(param))if(p->paramID.startsWith("multiband_")){
-                expectEquals(p->getVersionHint(),7);expect(p->isAutomatable());
+                const bool sourceId=std::any_of(id::multibandDetectorSource.begin(),id::multibandDetectorSource.end(),[&](const char* key){return p->paramID==key;});
+                expectEquals(p->getVersionHint(),sourceId?8:7);expect(p->isAutomatable());
                 p->setValueNotifyingHost(p->getDefaultValue()>.5f?.17f:.83f);
                 values.emplace_back(p->paramID,source.apvts.getRawParameterValue(p->paramID)->load());
             }
-            expectEquals(static_cast<int>(values.size()),mode==Mode::minimumPhase?37:35);
+            expectEquals(static_cast<int>(values.size()),mode==Mode::minimumPhase?40:38);
             expectEquals(raw(source,id::multibandBypass),0.f);
             juce::MemoryBlock saved;source.getStateInformation(saved);
             dest.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));
@@ -118,6 +119,35 @@ public:
             normal.getStateInformation(saved);dest.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));
             for(const auto& v:values){auto* param=dest.apvts.getParameter(v.first);expectWithinAbsoluteError(dest.apvts.getRawParameterValue(v.first)->load(),param->convertFrom0to1(param->getDefaultValue()),1.e-4f);}
             expectEquals(raw(dest,id::multibandBypass),1.f);
+        }
+        begin("Phase 8: native multiband sidechain bus drives programme only");
+        for(auto mode:{Mode::minimumPhase,Mode::linearPhase,Mode::selectable}){
+            auto owner=std::make_unique<SynthCatProcessor>(mode);auto& p=*owner;
+            auto layout=p.getBusesLayout();layout.inputBuses.set(1,juce::AudioChannelSet::stereo());
+            expect(p.setBusesLayout(layout));
+            set(p,id::multibandBypass,0.f);set(p,id::multibandBand[0][id::solo],1.f);
+            set(p,id::multibandBand[0][id::threshold],-24.f);set(p,id::multibandBand[0][id::ratio],4.f);
+            set(p,id::multibandBand[0][id::knee],0.f);set(p,id::multibandBand[0][id::attack],1.f);set(p,id::multibandBand[0][id::release],30.f);
+            if(mode==Mode::selectable){set(p,id::multibandPhase,1.f);set(p,id::multibandLatencyPolicy,1.f);}
+            set(p,id::multibandDetectorSource[0],2.f);
+            prepare(p,48000.,2);const int latency=p.getLatencySamples();
+            juce::AudioBuffer<float> buffer(4,4096);juce::MidiBuffer midi;int position=0;
+            bool intact=true,finite=true;
+            const auto render=[&](float main,float key){double energy=0.;
+                for(int block=0;block<8;++block){
+                    for(int i=0;i<4096;++i){const float tone=static_cast<float>(std::sin(6.283185307179586*70.*position++/48000.));
+                        buffer.setSample(0,i,main*tone);buffer.setSample(1,i,main*tone);buffer.setSample(2,i,key*tone);buffer.setSample(3,i,key*tone);}
+                    const auto first=position-4096;p.processBlock(buffer,midi);
+                    for(int i=0;i<4096;++i){const float expected=key*static_cast<float>(std::sin(6.283185307179586*70.*(first+i)/48000.));
+                        intact=intact&&buffer.getSample(2,i)==expected&&buffer.getSample(3,i)==expected;
+                        const float l=buffer.getSample(0,i),r=buffer.getSample(1,i);finite=finite&&std::isfinite(l)&&std::isfinite(r);
+                        if(block==7)energy+=double(l)*l+double(r)*r;}
+                }return energy;};
+            const double reduced=render(.02f,.8f);
+            set(p,id::multibandDetectorSource[0],0.f);const double internal=render(.02f,.8f);
+            expect(internal>0.);expect(reduced<internal*.2);
+            set(p,id::multibandDetectorSource[0],2.f);const double silence=render(0.f,.8f);
+            expectWithinAbsoluteError(silence,0.,1.e-12);expect(intact&&finite);expectEquals(p.getLatencySamples(),latency);p.releaseResources();
         }
         begin("Nondefault APVTS values reach routing core in both modes");
         for(auto mode:{Mode::minimumPhase,Mode::linearPhase}) {
@@ -170,7 +200,7 @@ public:
         begin("Selectable phase latches only at prepare, preserves latency and audio during pending requests");
         for(double fs:{44100.,48000.,88200.,96000.,176400.,192000.})for(int nc:{1,2}){
             auto pOwner=std::make_unique<SynthCatProcessor>(Mode::selectable);auto& p=*pOwner;auto fixedIIROwner=std::make_unique<SynthCatProcessor>(Mode::minimumPhase);auto& fixedIIR=*fixedIIROwner;auto fixedFIROwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fixedFIR=*fixedFIROwner;
-            expectEquals(p.getParameters().size(),75);
+            expectEquals(p.getParameters().size(),78);
             auto* phase=p.apvts.getParameter(id::multibandPhase);expect(phase&&!phase->isAutomatable());
             expectEquals(p.activeMultibandPhase(),-1);expectEquals(raw(p,id::multibandPhase),0.f);
             for(auto* q:{&p,&fixedIIR,&fixedFIR}){set(*q,id::multibandBypass,0);prepare(*q,fs,nc);}
