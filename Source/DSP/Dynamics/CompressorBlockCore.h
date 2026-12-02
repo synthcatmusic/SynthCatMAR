@@ -28,6 +28,12 @@ public:
     // Reject invalid calls without advancing state or writing buffers. Distinct,
     // nonoverlapping planar buffers of at least count samples are a caller precondition.
     bool process(float* const* channels, int channelCount, int count) noexcept {
+        return processWithDetector(channels,channelCount,count,[](int,float l,float r) noexcept
+        { return std::array<double,2>{l,r}; });
+    }
+    // Detector provider is invoked once per frame, before overwriting programme.
+    template<class Detector>
+    bool processWithDetector(float* const* channels, int channelCount, int count, Detector&& detector) noexcept {
         if (!preparedChannels || channelCount != preparedChannels || count < 0 || count > maxBlockSize) return false;
         if (count == 0) return true;
         if (!channels || !channels[0] || (channelCount == 2 && (!channels[1] || channels[0] == channels[1]))) return false;
@@ -35,12 +41,12 @@ public:
         auto* l = channels[0];
         if (channelCount == 1) {
             for (int i=0; i<count; ++i) {
-                const auto y = core.process(l[i], l[i]); history.push(l[i],l[i],y.left,y.left,y.wetGain); l[i] = y.left; observe(y.wetGain);
+                const auto key=detector(i,l[i],l[i]); const auto y = core.process(l[i], l[i],key[0],key[1]); history.push(l[i],l[i],y.left,y.left,y.wetGain); l[i] = y.left; observe(y.wetGain);
             }
         } else {
             auto* r = channels[1];
             for (int i=0; i<count; ++i) {
-                const auto y = core.process(l[i], r[i]); history.push(l[i],r[i],y.left,y.right,y.wetGain); l[i] = y.left; r[i] = y.right; observe(y.wetGain);
+                const auto key=detector(i,l[i],r[i]); const auto y = core.process(l[i], r[i],key[0],key[1]); history.push(l[i],r[i],y.left,y.right,y.wetGain); l[i] = y.left; r[i] = y.right; observe(y.wetGain);
             }
         }
         return true;

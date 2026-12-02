@@ -20,9 +20,14 @@ public:
         detector.setComponentID(params::id::compressorDetector);
         detector.addItem("Peak",1); detector.addItem("RMS",2);
         detector.setTooltip("Peak or RMS detector (30 ms power time constant).");
+        sourceSelector.setComponentID(params::id::compressorDetectorSource);
+        sourceSelector.addItem("Internal",1); sourceSelector.addItem("Pre",2); sourceSelector.addItem("External",3);
+        sourceSelector.setTooltip("Detector: local input, SMT input before gain, or external sidechain. Unavailable samples fall back to local input; enabled silent bus is valid silence.");
+        addAndMakeVisible(sourceSelector);
         addAndMakeVisible(bypass); addAndMakeVisible(detector);
         bypassAttachment=std::make_unique<State::ButtonAttachment>(p.apvts,params::id::compressorBypass,bypass);
         detectorAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorDetector,detector);
+        sourceAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorDetectorSource,sourceSelector);
         for(std::size_t i=0;i<ids.size();++i)
         {
             auto& k=knobs[i]; k.setComponentID(ids[i]); k.setName(names[i]); k.setTooltip(names[i]);
@@ -104,6 +109,7 @@ public:
     {
         auto a=getLocalBounds().reduced(12); auto top=a.removeFromTop(28);
         bypass.setBounds(top.removeFromRight(88)); detector.setBounds(top.removeFromRight(84).reduced(2,2));
+        sourceSelector.setBounds(top.removeFromRight(100).reduced(2,2));
         titleArea=top; statusArea=a.removeFromTop(24); noteArea=a.removeFromBottom(22);
         presetSelector.setBounds(statusArea.removeFromRight(190).reduced(2,1));
         auto graph=a.removeFromTop(juce::roundToInt(a.getHeight()*(a.getHeight()<400?.40f:.46f)));
@@ -132,7 +138,7 @@ public:
         g.drawFittedText("COMPRESSOR",titleArea,juce::Justification::centredLeft,1);
         const bool global=read(params::id::globalBypass,0)>=.5, local=read(params::id::compressorBypass,1)>=.5, routing=processor.getChain().isTransitioning();
         g.setColour(global||local||routing?t::warning:t::textDim);g.setFont(juce::Font(juce::FontOptions(11.f)));
-        g.drawFittedText(global?"GLOBAL BYPASS REQUESTED":local?"LOCAL BYPASS REQUESTED":routing?"ROUTING TRANSITION":"INTERNAL WET GR / BEFORE MIX",statusArea,juce::Justification::centredLeft,1);
+        g.drawFittedText(global?"GLOBAL BYPASS REQUESTED":local?"LOCAL BYPASS REQUESTED":routing?"ROUTING TRANSITION":"WET GR / BEFORE MIX",statusArea,juce::Justification::centredLeft,1);
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
@@ -176,7 +182,7 @@ private:
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link and bypass.");
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -185,7 +191,7 @@ private:
         g.setColour(t::background);g.fillRoundedRectangle(plotArea.toFloat(),4.f);
         auto a=plotArea.reduced(8);auto title=a.removeFromTop(19);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("STATIC TRANSFER / dBFS",title.withTrimmedRight(65),juce::Justification::centredLeft,1);
+        g.drawFittedText("DETECTOR CURVE / dBFS",title.withTrimmedRight(65),juce::Justification::centredLeft,1);
         auto graph=a.withTrimmedLeft(30).withTrimmedBottom(17).withTrimmedRight(10).toFloat();
         const auto px=[&](double db){return graph.getX()+graph.getWidth()*static_cast<float>((db+80.)/80.);};
         const auto py=[&](double db){return graph.getBottom()-graph.getHeight()*static_cast<float>((db+80.)/80.);};
@@ -287,10 +293,10 @@ private:
     int lastReflectedPreset=0;
     std::array<double,3> curveTarget{1.,0.,-1.};
     bool showHistory=false;
-    juce::ToggleButton bypass{"BYPASS"};juce::ComboBox detector;
+    juce::ToggleButton bypass{"BYPASS"};juce::ComboBox detector,sourceSelector;
     std::array<juce::Slider,8> knobs;std::array<juce::Label,8> labels;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
-    std::unique_ptr<State::ComboBoxAttachment> detectorAttachment;
+    std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;
     dynamics::CompressorCore curve;
     dynamics::CompressorTelemetry::Snapshot snapshot;

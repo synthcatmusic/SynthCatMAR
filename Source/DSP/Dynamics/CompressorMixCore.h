@@ -42,12 +42,16 @@ public:
         makeupGain = std::pow(10.0, makeup.value/20.0);
     }
     CompressorFrame process(float l, float r) noexcept {
+        return process(l,r,finite(l),finite(r));
+    }
+    // Key and programme are independent. Only programme samples are rendered.
+    CompressorFrame process(float l, float r, double keyL, double keyR) noexcept {
         l = finite(l); r = finite(r);
         const double m = mix.next();
         if (makeup.remaining) makeupGain = std::pow(10.0, makeup.next()/20.0);
         const double k = link.next(), d = mode.next();
         if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining) updateCurve();
-        const auto g = stereo.processBlend(l,r,d,k);
+        const auto g = stereo.processBlend(keyL,keyR,d,k);
         return {render(l,g.left,makeupGain,m), render(r,g.right,makeupGain,m), g};
     }
 private:

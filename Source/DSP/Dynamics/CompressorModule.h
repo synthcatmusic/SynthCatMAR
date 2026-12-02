@@ -6,6 +6,7 @@
 #include "../Chain/ModuleChain.h"
 #include "CompressorBlockCore.h"
 #include "CompressorTelemetry.h"
+#include "CompressorDetectorSource.h"
 
 namespace synthcat::dsp
 {
@@ -25,6 +26,7 @@ namespace synthcat::dsp
             mix = state.getRawParameterValue (id::compressorMix);
             stereoLink = state.getRawParameterValue (id::compressorStereoLink);
             detector = state.getRawParameterValue (id::compressorDetector);
+            detectorSource = state.getRawParameterValue (id::compressorDetectorSource);
         }
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
@@ -33,6 +35,7 @@ namespace synthcat::dsp
             static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
             ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
                  && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
+            sourceBlend.prepare(sampleRate, source());
         }
         void reset() noexcept override
         {
@@ -41,6 +44,7 @@ namespace synthcat::dsp
             {
                 block.setTargets (curve(), mixTargets());
                 block.reset();
+                sourceBlend.reset(source());
             }
         }
         int getLatencySamples() const noexcept override { return 0; }
@@ -50,6 +54,24 @@ namespace synthcat::dsp
             block.setTargets (curve(), mixTargets());
             if (block.process (channels, numChannels, numSamples))
                 telemetry.publish (block.lastMinimumGain());
+            else telemetry.invalidate();
+        }
+
+        bool usesSidechain() const noexcept override { return true; }
+        void processWithSidechain(float* const* channels,int numChannels,int numSamples,
+                                  const SidechainContext& context) noexcept override
+        {
+            if(!ready || numSamples<=0) return;
+            block.setTargets(curve(),mixTargets());
+            sourceBlend.setTarget(source());
+            const auto key=[&](int i,float l,float r) noexcept
+            {
+                return sourceBlend.next(l,r,numChannels,
+                    [&](){return context.read(SidechainHistory::Source::pre,i);},
+                    [&](){return context.read(SidechainHistory::Source::external,i);});
+            };
+            if(block.processWithDetector(channels,numChannels,numSamples,key))
+                telemetry.publish(block.lastMinimumGain());
             else telemetry.invalidate();
         }
 
@@ -84,6 +106,13 @@ namespace synthcat::dsp
         const std::atomic<float>* mix = nullptr;
         const std::atomic<float>* stereoLink = nullptr;
         const std::atomic<float>* detector = nullptr;
+        const std::atomic<float>* detectorSource = nullptr;
+        dynamics::CompressorDetectorSource sourceBlend;
+        unsigned source() const noexcept
+        {
+            const float v=read(detectorSource,0.f);
+            return v>=1.5f?2u:v>=.5f?1u:0u;
+        }
         dynamics::CompressorBlockCore block;
         dynamics::CompressorTelemetry telemetry;
         bool ready = false;

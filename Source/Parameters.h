@@ -47,6 +47,7 @@ namespace synthcat::params
         inline constexpr const char* compressorMix = "compressor_mix";
         inline constexpr const char* compressorStereoLink = "compressor_stereo_link";
         inline constexpr const char* compressorDetector = "compressor_detector";
+        inline constexpr const char* compressorDetectorSource = "compressor_detector_source";
         inline constexpr const char* transientBypass = "transient_shaper_bypass";
         inline constexpr const char* transientAttack = "transient_shaper_attack";
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
@@ -79,6 +80,7 @@ namespace synthcat::params
     inline constexpr int kParameterVersionPhase7 = 5;
     inline constexpr int kParameterVersionPhase72 = 6;
     inline constexpr int kParameterVersionPhase73 = 7;
+    inline constexpr int kParameterVersionPhase8 = 8;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -240,6 +242,9 @@ namespace synthcat::params
                     AudioParameterChoiceAttributes().withAutomatable(false)));
             }
         }
+        // Append after every existing factory-mode parameter; preserve prior IDs and indices.
+        layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::compressorDetectorSource,kParameterVersionPhase8},
+            "Compressor Detector Source",StringArray{"Internal","Pre","External"},0));
         return layout;
     }
 }

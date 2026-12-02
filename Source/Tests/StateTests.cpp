@@ -111,6 +111,7 @@ private:
             { pid::transientAttack, false, -12, 12, 0, 6 },
             { pid::transientSustain, false, -12, 12, 0, 6 },
             { pid::transientMix, false, 0, 100, 100, 6 },
+            { pid::compressorDetectorSource, false, 0, 2, 0, 8 },
         };
 
         for (auto& e : frozen)

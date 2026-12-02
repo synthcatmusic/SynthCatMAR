@@ -28,7 +28,7 @@ public:
             if (p!=nullptr)
             {
                 constexpr int mode=SYNTHCAT_EXPECTED_FACTORY_MODE;
-                expectEquals(p->getParameters().size(),mode==3?74:mode==2?70:mode==1?72:35);
+                expectEquals(p->getParameters().size(),mode==3?75:mode==2?71:mode==1?73:36);
                 expect((p->getChain().findModule("multiband")>=0)==(mode!=0));
                 if(mode!=0)expectEquals(raw(*p,id::multibandBypass),1.f);
                 if(mode==3)
@@ -42,9 +42,9 @@ public:
         auto normalOwner=std::make_unique<SynthCatProcessor>();auto& normal=*normalOwner;expectEquals(normal.getChain().findModule("multiband"),-1);
         auto experimentalOwner=std::make_unique<SynthCatProcessor>(Mode::minimumPhase);auto& experimental=*experimentalOwner;
         expect(experimental.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","multiband","output_gain","limiter"});
-        expectEquals(normal.getParameters().size(),35);
-        expectEquals(experimental.getParameters().size(),72);
-        auto firOwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fir=*firOwner;expectEquals(fir.getParameters().size(),70);
+        expectEquals(normal.getParameters().size(),36);
+        expectEquals(experimental.getParameters().size(),73);
+        auto firOwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fir=*firOwner;expectEquals(fir.getParameters().size(),71);
         expect(normal.apvts.getParameter(id::multibandBypass)==nullptr);
         expect(fir.apvts.getParameter(id::multibandLowCut)==nullptr&&fir.apvts.getParameter(id::multibandHighCut)==nullptr);
         expectEquals(raw(experimental,id::multibandBypass),1.f);
@@ -170,7 +170,7 @@ public:
         begin("Selectable phase latches only at prepare, preserves latency and audio during pending requests");
         for(double fs:{44100.,48000.,88200.,96000.,176400.,192000.})for(int nc:{1,2}){
             auto pOwner=std::make_unique<SynthCatProcessor>(Mode::selectable);auto& p=*pOwner;auto fixedIIROwner=std::make_unique<SynthCatProcessor>(Mode::minimumPhase);auto& fixedIIR=*fixedIIROwner;auto fixedFIROwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fixedFIR=*fixedFIROwner;
-            expectEquals(p.getParameters().size(),74);
+            expectEquals(p.getParameters().size(),75);
             auto* phase=p.apvts.getParameter(id::multibandPhase);expect(phase&&!phase->isAutomatable());
             expectEquals(p.activeMultibandPhase(),-1);expectEquals(raw(p,id::multibandPhase),0.f);
             for(auto* q:{&p,&fixedIIR,&fixedFIR}){set(*q,id::multibandBypass,0);prepare(*q,fs,nc);}

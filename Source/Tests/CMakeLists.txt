@@ -24,6 +24,7 @@ target_sources(SynthCatTests PRIVATE
     LimiterModuleTests.cpp
     LimiterProcessorTests.cpp
     CompressorProcessorTests.cpp
+    CompressorSidechainTests.cpp
     TransientShaperProcessorTests.cpp
     ThreeBandProcessorTests.cpp
     ThreeBandHistoryTests.cpp

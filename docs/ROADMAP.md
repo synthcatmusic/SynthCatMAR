@@ -87,3 +87,6 @@ Phase 8 scope expanded after owner discussion: shared sidechain first, 24 bands 
 
 
 Phase 8.0b candidate: optional sidechain bus and opt-in active-order-aligned history integration implemented on feature/phase-8. Existing modules retain original DSP; native JUCE integration tests and Windows CI pending. Phase 8.0c detector integration follows host/bus validation.
+
+
+8.0b Build #71 passed Windows and focused checks. 8.0c1 candidate: broadband compressor INTERNAL/PRE/EXTERNAL, source automation/recall, 20 ms detector-magnitude transition. Await CI and real DAW; multiband sidechain 8.0c2 separate. No version bump/merge.
