@@ -8,11 +8,13 @@ import re
 import shutil
 import sys
 import tempfile
+from urllib.error import HTTPError
 from urllib.parse import unquote, urljoin, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zipfile import BadZipFile, ZipFile
 
 PUBLICATION = "https://tech.ebu.ch/publications/ebu_loudness_test_set"
+ARCHIVE_URL = "https://tech.ebu.ch/files/live/sites/tech/files/shared/testmaterial/ebu-loudness-test-setv05.zip"
 ARCHIVE_SHA256 = "9cc500b4df83f7c21855c74dce795ef5209a752bf884253ae57d0ce512efb062"
 MAX_BYTES = 2 * 1024**3
 
@@ -77,13 +79,23 @@ def download_archive(destination):
         print(f"GET {url}", flush=True)
         return opener.open(Request(require_ebu_url(url), headers={"User-Agent": "SynthCat-EBU-validation/1"}), timeout=60)
 
-    with fetch(PUBLICATION) as response:
-        page = response.read(2 * 1024**2 + 1)
-        if len(page) > 2 * 1024**2:
-            raise ValueError("EBU publication exceeds the expected HTML size")
-        archive_url = find_archive_url(response.geturl(), page.decode(response.headers.get_content_charset() or "utf-8"))
+    # The publication page and its linked ZIP are distinct resources. Use the
+    # official direct link first; the SHA-256 gate below remains mandatory.
+    # Do not retry an access denial or use an unofficial mirror.
+    try:
+        response = fetch(ARCHIVE_URL)
+    except HTTPError as error:
+        if error.code not in (404, 410):
+            raise
+        error.close()
+        with fetch(PUBLICATION) as publication:
+            page = publication.read(2 * 1024**2 + 1)
+            if len(page) > 2 * 1024**2:
+                raise ValueError("EBU publication exceeds the expected HTML size")
+            archive_url = find_archive_url(publication.geturl(), page.decode(publication.headers.get_content_charset() or "utf-8"))
+        response = fetch(archive_url)
 
-    with fetch(archive_url) as response, destination.open("wb") as archive:
+    with response, destination.open("wb") as archive:
         print(f"EBU archive response: HTTP {response.status}, {response.geturl()}", flush=True)
         downloaded = 0
         while chunk := response.read(1024**2):
