@@ -1,6 +1,6 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.0-RC1 — Phase 7 candidate on feature/phase-7.** Main remains v0.6.0 until owner-approved merge. Windows CI and DAW validation pending; not a public release.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.0-RC1 — Phase 7 candidate on feature/phase-7.** Main remains v0.6.0 until owner-approved merge. Windows Release/Debug and owner-run official EBU tests passed for Build #63; remaining DAW gates and owner approval pending. No release or tag.
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
@@ -14,7 +14,7 @@ See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measuremen
 | 4 | Spectrum and stereo analysis, temporary audition, persistent display settings | Consolidated in main (PR #2; Builds #25 and #26 passed) |
 | 5 | Four saturation models, oversampling and integration | Consolidated v0.5.0 (PR #3) |
 | 6 | Lookahead true-peak limiter, controls, history, presets | Consolidated v0.6.0 |
-| 7 | Stereo compressor, transient shaper, three-band dynamics | RC1; Windows and host validation pending |
+| 7 | Stereo compressor, transient shaper, three-band dynamics | RC1; Windows and EBU passed; remaining host checks open |
 | 8–12 | EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
@@ -36,7 +36,7 @@ Measurement itself does not modify audio. Explicit audition, active saturation a
 
 ### Phase 7 validation
 
-Previous 7.4.1 local Linux SELECTABLE Release: 165 subtests, 28,588 checks, zero failures or skips, 64 official EBU WAVs / 118 comparisons. Benchmark history 24/24 cases; dual engine still misses audio deadlines at high rates. These are pre-RC1 evidence. Windows, actual DAW PDC, session recall, export, listening and full-plugin sanitization remain pending. See [audit](docs/PHASE_7_4_AUDIT.md) and [corrections](docs/PHASE_7_4_1_CORRECTIONS.md).
+Previous 7.4.1 local Linux SELECTABLE Release: 165 subtests, 28,588 checks, zero failures or skips, 64 official EBU WAVs / 118 comparisons. Benchmark history 24/24 cases; dual engine still misses audio deadlines at high rates. These are pre-RC1 evidence. Build #63 Windows Release/Debug passed; owner-run Windows official EBU: 166 tests, 28,593 checks, 64/64 WAVs, 118/118 comparisons, zero failures or skips. The CI EBU download itself failed HTTP 403 before measurement. Owner FL Studio screenshots show the candidate processing audio; actual host PDC, session recall, export, REAPER, listening and full-plugin sanitization remain pending. See the [RC1 validation record](docs/PHASE_7_RC1_VALIDATION.md). See [audit](docs/PHASE_7_4_AUDIT.md) and [corrections](docs/PHASE_7_4_1_CORRECTIONS.md).
 
 ### Phase 6 validation
 
