@@ -2,6 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
 #include <cstdlib>
+#include <algorithm>
 #include "GUI/Theme/Colours.h"
 
 namespace synthcat::gui
@@ -10,14 +11,19 @@ namespace synthcat::gui
     class NavigationTab final : public juce::TextButton
     {
     public:
-        NavigationTab (const juce::String& name, bool canDrag = false, bool fixedEnd = false)
-            : juce::TextButton (name), movable (canDrag), locked (fixedEnd)
+        NavigationTab (const juce::String& name, const juce::String& shortName,
+                       bool canDrag = false, bool fixedEnd = false)
+            : juce::TextButton (name), fullName (name), compactName (shortName),
+              movable (canDrag), locked (fixedEnd)
         {
             setWantsKeyboardFocus (true);
+            setTitle (fullName);
             if (movable)
-                setTooltip ("Click to open. Drag horizontally to reorder; Alt+Left/Right also moves this module.");
+                setTooltip (fullName + " - Click to open. Drag horizontally to reorder; Alt+Left/Right also moves this module.");
             else if (locked)
-                setTooltip ("Final limiter: fixed at the end of the signal chain.");
+                setTooltip (fullName + " - Fixed at the end of the signal chain.");
+            else
+                setTooltip (fullName + " - Click to open.");
         }
 
         std::function<void()> onDragBegin;
@@ -25,6 +31,25 @@ namespace synthcat::gui
         std::function<void(int)> onKeyboardMove;
         bool isMovable() const noexcept { return movable; }
         bool isLocked() const noexcept { return locked; }
+        const juce::String& getFullName() const noexcept { return fullName; }
+        const juce::String& getCompactName() const noexcept { return compactName; }
+        void setCompact (bool compact)
+        {
+            const auto& text = compact ? compactName : fullName;
+            if (getButtonText() != text) setButtonText (text);
+            // Keep the accessible title independent of the visible abbreviation.
+            if (getTitle() != fullName) setTitle (fullName);
+        }
+        int requiredCellWidth (bool compact) const
+        {
+            const auto& text = compact ? compactName : fullName;
+            const auto regular = juce::Font (juce::FontOptions (13.0f).withStyle ("Regular"));
+            const auto bold = juce::Font (juce::FontOptions (13.0f).withStyle ("Bold"));
+            const auto textWidth = std::max (juce::GlyphArrangement::getStringWidthInt (regular,text),
+                                             juce::GlyphArrangement::getStringWidthInt (bold,text));
+            // 18 px label inset, 11 px grip/lock, 2 px cell gutter, 4 px safety.
+            return textWidth + 24 + ((movable || locked) ? 11 : 0);
+        }
 
         void mouseDown (const juce::MouseEvent& e) override
         {
@@ -109,6 +134,7 @@ namespace synthcat::gui
             }
         }
     private:
+        const juce::String fullName, compactName;
         const bool movable, locked;
         bool armed = false, dragging = false;
     };

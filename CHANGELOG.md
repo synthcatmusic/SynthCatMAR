@@ -135,3 +135,5 @@ Fixed during validation: `return TRUE;` did not compile in the MSVC Debug-CRT al
 - JUCE 8 / CMake VST3 skeleton, parameter architecture (`global_bypass`, `input_gain`, `output_gain`), click-free bypass and gain smoothing, sample-peak meters, resizable editor, test harness. Validated on Windows x64 (GitHub Actions) and in FL Studio.
 
 Phase 4 consolidation follow-up: Builds #25 and #26 passed; owner demonstrated v0.4.0 in FL Studio and approved PR #2, merged at 40af0fe. No public release or tag created.
+
+- Adaptive tab labels use measured regular/bold font widths and a minimum 72 px cell (70 px visible tab). Full tooltip/title remains available. Conditional horizontal paging supports longer chains; overflow drag destinations are restricted to visible free modules, with sequential drops or Alt+Left/Right to move further.

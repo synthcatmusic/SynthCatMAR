@@ -123,3 +123,5 @@ Empty folders under `Source/DSP` and `Source/GUI` are placeholders for later pha
 ## Licensing
 JUCE 8 is AGPLv3 or commercial. Distributing this plugin closed-source requires a JUCE commercial license.
 The official EBU test files are not included; obtain them from https://tech.ebu.ch/loudness.
+
+Adaptive tab labels keep full module names at comfortable widths and use SAT / COMP / TRANS / MB / LIM when necessary. Analysis labels can shorten to LUFS / FFT / STEREO. Full tooltips and accessible titles are retained; whole-tab horizontal paging appears only if compact names cannot fit. Future processors supply both labels. No changes to the chain itself.

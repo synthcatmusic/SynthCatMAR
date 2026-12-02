@@ -12,6 +12,57 @@ namespace
 
         void runTest() override
         {
+            begin ("Adaptive tab strip geometry: current and future module counts");
+            using Layout = synthcat::gui::TabStripLayout;
+            constexpr int full = 110, compact = 72;
+            for (int n=1; n<=16; ++n)
+                for (int width : {0, 100, 120, 200, 320, 556, 576, 720, 1020, 1420, 1760})
+                {
+                    const auto p = Layout::calculate (width,n,full,compact);
+                    expect (p.compact == (width < n*full));
+                    expect (p.overflow == (width < n*compact));
+                    expect (p.count >= 0 && p.count <= n);
+                    expectEquals (p.first,0);
+                    if (p.count > 0)
+                    {
+                        expect (p.available / p.count >= (p.compact ? compact : full));
+                        const auto last = Layout::calculate (width,n,full,compact,999);
+                        expectEquals (last.first+last.count,n);
+                        const auto reveal = Layout::calculate (width,n,full,compact,0,n-1);
+                        expect (reveal.contains (n-1));
+                        const auto back = Layout::calculate (width,n,full,compact,reveal.first,0);
+                        expect (back.contains (0));
+                    }
+                }
+            const auto five = Layout::calculate (556,5,full,compact);
+            const auto six = Layout::calculate (556,6,full,compact);
+            const auto ten = Layout::calculate (556,10,full,compact);
+            expect (!five.compact && !five.overflow && five.count == 5);
+            expect (six.compact && !six.overflow && six.count == 6);
+            expect (ten.compact && ten.overflow && ten.count == 7);
+            expect (Layout::calculate (556,10,full,compact,1).first == 1);
+            // Measured text, not a hardcoded English length, can force abbreviation.
+            expect (Layout::calculate (556,5,140,80).compact);
+            expect (!Layout::calculate (1020,6,140,80).compact);
+            expect (Layout::calculate (556,6,140,100).overflow);
+
+            begin ("Adaptive labels retain full title, tooltip and unchanged drag semantics");
+            synthcat::gui::NavigationTab sample ("SATURATION", "SAT", true);
+            synthcat::gui::NavigationTab fixed ("LIMITER", "LIM", false, true);
+            synthcat::gui::NavigationTab analyser ("SPECTRUM", "FFT");
+            for (auto* tab : {&sample,&fixed,&analyser})
+            {
+                expect (tab->requiredCellWidth (false) > tab->requiredCellWidth (true));
+                expectEquals (tab->getButtonText(),tab->getFullName());
+                tab->setCompact (true);
+                expectEquals (tab->getButtonText(),tab->getCompactName());
+                expectEquals (tab->getTitle(),tab->getFullName());
+                expect (tab->getTooltip().contains (tab->getFullName()));
+                tab->setCompact (false);
+                expectEquals (tab->getButtonText(),tab->getFullName());
+            }
+            expect (sample.isMovable() && !fixed.isMovable() && fixed.isLocked() && !analyser.isMovable());
+
             using Mode = SynthCatProcessor::ExperimentalMultiband;
             for (const auto mode : { Mode::disabled, Mode::selectable })
             {
@@ -60,6 +111,25 @@ namespace
                 expect (compressor->getToggleState());
                 expect (saturation->getRight() <= compressor->getX() && compressor->getRight() <= transient->getX());
                 expect (limiter->getX() >= transient->getRight());
+                auto* back = button ("tabs_scroll_left");
+                auto* forward = button ("tabs_scroll_right");
+                expect (back && forward && !back->isVisible() && !forward->isVisible());
+                expect (saturation->getTooltip().contains ("SATURATION") && limiter->getTooltip().contains ("LIMITER"));
+                for (auto size : {juce::Point<int>(880,560),juce::Point<int>(910,560),juce::Point<int>(1400,800)})
+                {
+                    e->setSize (size.x,size.y);
+                    const bool compactLabels = saturation->getButtonText() == saturation->getCompactName();
+                    for (auto* t : {saturation,compressor,transient,multi,limiter})
+                        if (t)
+                        {
+                            expect (t->isVisible() && t->getWidth() >= 70);
+                            expectEquals (t->getButtonText(),compactLabels ? t->getCompactName() : t->getFullName());
+                            expect (t->getWidth()+2 >= t->requiredCellWidth (compactLabels));
+                        }
+                    if (size.x == 1400) expect (!compactLabels);
+                    expect (p.getChain().getRequestedOrder() == defaults);
+                }
+                e->setSize (880,560);
                 expect (static_cast<bool> (saturation->onDragBegin) && static_cast<bool> (saturation->onDragMove) && static_cast<bool> (saturation->onDragEnd));
                 if (!saturation->onDragBegin || !saturation->onDragMove || !saturation->onDragEnd) continue;
                 saturation->onDragBegin();

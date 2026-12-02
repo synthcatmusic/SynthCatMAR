@@ -77,6 +77,14 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     setupProcessingTab (transientTab, "transient_view", "transient_shaper");
     if (multibandPanel) setupProcessingTab (multibandTab, "multiband_view", "multiband");
     setupProcessingTab (limiterTab, "limiter_view", "limiter");
+    tabsBack.setComponentID ("tabs_scroll_left");
+    tabsForward.setComponentID ("tabs_scroll_right");
+    tabsBack.setTooltip ("Show earlier tabs");
+    tabsForward.setTooltip ("Show later tabs");
+    tabsBack.onClick = [this] { scrollTabs (-1); };
+    tabsForward.onClick = [this] { scrollTabs (1); };
+    addChildComponent (tabsBack);
+    addChildComponent (tabsForward);
 
     analysisModeButton.setComponentID ("analysis_mode");
     processingModeButton.setComponentID ("processing_mode");
@@ -233,30 +241,68 @@ void SynthCatEditor::refreshNavigation()
         if (auto* tab = tabFor (id)) tab->setToggleState (id == selectedProcessing, juce::dontSendNotification);
 }
 
-void SynthCatEditor::layoutTabs()
+void SynthCatEditor::layoutTabs (bool revealSelected)
 {
-    auto area = tabBounds;
+    juce::Array<synthcat::gui::NavigationTab*> tabs;
     if (!processingMode)
     {
-        int count = 3;
-        for (auto* tab : { &loudnessTab, &spectrumTab, &stereoTab })
-        {
-            tab->setBounds (area.removeFromLeft (area.getWidth()/count).reduced (1,0));
-            --count;
-        }
+        tabs.add (&loudnessTab); tabs.add (&spectrumTab); tabs.add (&stereoTab);
     }
     else
-    {
-        int count = 0;
-        for (const auto& id : requestedOrder) if (tabFor (id)) ++count;
         for (const auto& id : requestedOrder)
-            if (auto* tab = tabFor (id))
-            {
-                tab->setBounds (area.removeFromLeft (area.getWidth()/count).reduced (1,0));
-                --count;
-            }
+            if (auto* tab = tabFor (id)) tabs.add (tab);
+
+    int fullWidth = 110, compactWidth = synthcat::gui::TabStripLayout::minCellWidth;
+    int selected = -1;
+    const auto analysis = processor.getAnalysisSettings();
+    for (int i=0; i<tabs.size(); ++i)
+    {
+        auto* tab = tabs[i];
+        fullWidth = std::max (fullWidth, tab->requiredCellWidth (false));
+        compactWidth = std::max (compactWidth, tab->requiredCellWidth (true));
+        if (processingMode ? tab == tabFor (selectedProcessing)
+                           : i == (!analysis.analysisVisible ? 0 : analysis.display.scope ? 2 : 1))
+            selected = i;
+    }
+    auto& first = processingMode ? processingFirst : analysisFirst;
+    const auto plan = synthcat::gui::TabStripLayout::calculate (tabBounds.getWidth(), tabs.size(),
+                                 fullWidth, compactWidth, first, revealSelected ? selected : -1);
+    first = plan.first;
+    auto area = tabBounds;
+    tabsBack.setVisible (plan.overflow);
+    tabsForward.setVisible (plan.overflow);
+    if (plan.overflow)
+    {
+        const int arrow = std::min (synthcat::gui::TabStripLayout::arrowWidth, area.getWidth()/2);
+        tabsBack.setBounds (area.removeFromLeft (arrow).reduced (1,1));
+        tabsForward.setBounds (area.removeFromRight (arrow).reduced (1,1));
+        tabsBack.setEnabled (first > 0);
+        tabsForward.setEnabled (plan.count > 0 && first + plan.count < tabs.size());
+    }
+
+    int remaining = plan.count;
+    for (int i=0; i<tabs.size(); ++i)
+    {
+        auto* tab = tabs[i];
+        tab->setCompact (plan.compact);
+        const bool visible = plan.contains (i);
+        if (visible)
+        {
+            tab->setBounds (area.removeFromLeft (area.getWidth()/remaining).reduced (1,0));
+            --remaining;
+        }
+        else tab->setBounds ({});
+        tab->setVisible (visible);
     }
     repaint (tabBounds);
+}
+
+void SynthCatEditor::scrollTabs (int delta)
+{
+    if (draggedId.isNotEmpty()) return;
+    auto& first = processingMode ? processingFirst : analysisFirst;
+    first = std::max (0, first + delta);
+    layoutTabs (false);
 }
 
 void SynthCatEditor::cancelTabDrag()
@@ -270,7 +316,7 @@ void SynthCatEditor::cancelTabDrag()
 void SynthCatEditor::beginTabDrag (const juce::String& id)
 {
     cancelTabDrag();
-    if (!processingMode || tabFor (id) == nullptr || !tabFor (id)->isMovable()) return;
+    if (!processingMode || tabFor (id) == nullptr || !tabFor (id)->isMovable() || !tabFor (id)->isVisible()) return;
     dragOrder = processor.getChain().getRequestedOrder();
     if (dragOrder != requestedOrder) { refreshNavigation(); return; }
     dragTarget = freeOrder (dragOrder).indexOf (id);
@@ -292,12 +338,14 @@ void SynthCatEditor::updateTabDrag (juce::Point<int> position)
     else
     {
         const auto free = freeOrder (dragOrder);
-        dragTarget = free.size()-1;
+        // In overflow, only whole, visible free tabs are drop destinations.
+        // Scroll first (or use Alt+Left/Right) to reach another part of the strip.
+        dragTarget = -1;
         for (int i=0; i<free.size(); ++i)
-            if (auto* tab = tabFor (free[i]); tab != nullptr && position.x < tab->getRight())
+            if (auto* tab = tabFor (free[i]); tab != nullptr && tab->isVisible())
             {
                 dragTarget = i;
-                break;
+                if (position.x < tab->getRight()) break;
             }
     }
     repaint (tabBounds.expanded (0,2));
@@ -437,6 +485,7 @@ void SynthCatEditor::paintOverChildren (juce::Graphics& g)
 
 void SynthCatEditor::resized()
 {
+    if (draggedId.isNotEmpty()) cancelTabDrag();
     const auto l = computeLayout();
 
     auto header = l.header;

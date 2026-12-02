@@ -12,6 +12,7 @@
 #include "GUI/Modules/TransientShaperPanel.h"
 #include "GUI/Modules/ThreeBandPanel.h"
 #include "GUI/Components/NavigationTab.h"
+#include "GUI/Components/TabStripLayout.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
 
@@ -44,7 +45,8 @@ private:
     void selectAnalysis (int index);
     void updateViews();
     void refreshNavigation();
-    void layoutTabs();
+    void layoutTabs (bool revealSelected = true);
+    void scrollTabs (int delta);
     synthcat::gui::NavigationTab* tabFor (const juce::String& id);
     void beginTabDrag (const juce::String& id);
     void updateTabDrag (juce::Point<int> position);
@@ -72,9 +74,11 @@ private:
     synthcat::gui::TransientShaperPanel transientPanel;
     std::unique_ptr<synthcat::gui::ThreeBandPanel> multibandPanel;
 
-    synthcat::gui::NavigationTab loudnessTab { "LOUDNESS" }, spectrumTab { "SPECTRUM" }, stereoTab { "STEREO" };
-    synthcat::gui::NavigationTab saturationTab { "SATURATION", true }, compressorTab { "COMPRESSOR", true },
-        transientTab { "TRANSIENT", true }, multibandTab { "MULTIBAND", true }, limiterTab { "LIMITER", false, true };
+    synthcat::gui::NavigationTab loudnessTab { "LOUDNESS", "LUFS" }, spectrumTab { "SPECTRUM", "FFT" }, stereoTab { "STEREO", "STEREO" };
+    synthcat::gui::NavigationTab saturationTab { "SATURATION", "SAT", true }, compressorTab { "COMPRESSOR", "COMP", true },
+        transientTab { "TRANSIENT", "TRANS", true }, multibandTab { "MULTIBAND", "MB", true }, limiterTab { "LIMITER", "LIM", false, true };
+    juce::TextButton tabsBack { "<" }, tabsForward { ">" };
+    int processingFirst = 0, analysisFirst = 0;
     juce::TextButton analysisModeButton { "ANALYSIS" }, processingModeButton { "PROCESSING" };
     juce::String selectedProcessing { "saturation" };
     juce::StringArray requestedOrder, dragOrder;
