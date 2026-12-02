@@ -155,7 +155,9 @@ namespace synthcat::gui
             // Ignore the stale click instead of moving a different module.
             if (current == displayed && canMove (current, index, delta))
             {
-                current.swap (index, index + delta);
+                const auto moved = current[index];
+                current.set (index, current[index + delta]);
+                current.set (index + delta, moved);
                 chain.requestOrder (current);
             }
             refreshNow();

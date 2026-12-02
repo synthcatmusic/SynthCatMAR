@@ -56,7 +56,9 @@ namespace
                 expect (!anchored->isVisible() && !reset->isEnabled());
                 down->onClick();
                 auto swapped = defaults;
-                swapped.swap (1, 2);
+                const auto first = defaults[1];
+                swapped.set (1, defaults[2]);
+                swapped.set (2, first);
                 expect (p.getChain().getRequestedOrder() == swapped);
                 expect (p.getChain().getActiveOrder() == defaults);
                 expect (status->getText().startsWith ("PENDING"));

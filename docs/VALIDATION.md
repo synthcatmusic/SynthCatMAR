@@ -152,3 +152,5 @@ Owner approval (2026-12-02): owner reported checks in order and authorized PR #5
 
 ## v0.7.1-RC1 Signal Chain candidate
 New editor tests cover real button callbacks for both disabled/selectable multiband, fixed stages, pending/transition/applied status, unchanged reported latency, actual audio processing completion, state round trip, stale-click guard, reset, navigation and 880x560/1400x800 rendering. Existing DSP tests retained without changed tolerances. Windows CI and owner host tests pending.
+
+Build #65 (46804861124, 0d92cea): compressor core and EBU preparer passed; Windows Release and Debug both stopped during compilation at C2039 (`juce::StringArray` has no `swap` member). No new editor tests executed and no VST3 artifact produced. Corrective candidate uses value-copy and `StringArray::set` for adjacent permutation in the panel and test fixture. No DSP or test assertion changes; fresh Windows validation required.
