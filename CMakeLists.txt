@@ -121,7 +121,7 @@ if(Git_FOUND)
     endif()
 endif()
 target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}"
-    SYNTHCAT_RELEASE_SUFFIX="-RC1")
+    SYNTHCAT_RELEASE_SUFFIX="")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0

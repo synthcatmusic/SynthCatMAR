@@ -13,3 +13,6 @@ Default CMake factory SELECTABLE (74 parameters), multiband bypassed by default,
 
 ## Recorded validation — 2026-12-02
 See [RC1 validation record](PHASE_7_RC1_VALIDATION.md) for Build #63, the owner-run Windows official EBU log provenance, and FL Studio visual smoke evidence. Windows Release and Debug CRT passed; remote EBU staging failed HTTP 403, and the same Release executable passed strict official-file tests locally with no omissions. This is technical evidence, not EBU certification. Prior local Linux RC1 evidence predates the final compiler-policy commit; repeat strict Linux integration regression on the final tree remains open. REAPER, measured host PDC, recall, export, listening and full-plugin sanitization remain open. Draft review only; the candidate suffix and explicit merge gate remain unchanged.
+
+## Integration approval — 2026-12-02
+Owner confirmed checks in order and explicitly approved merging PR #5. See the approval addendum in PHASE_7_RC1_VALIDATION.md. This supersedes the pending owner-approval status above, not the technical limitations or missing independent evidence. v0.7.0 editor suffix removal is metadata only.

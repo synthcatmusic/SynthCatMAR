@@ -1,6 +1,6 @@
 # Development roadmap
 
-Current main: v0.6.0 at 9f70e1a. Phase 7 RC1 development is on feature/phase-7. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
+Phase 7 v0.7.0 integration approved by owner for PR #5 on 2026-12-02; subsequent development starts from the actual merged main revision. Development is incremental; a phase is complete only after implementation, review and appropriate tests. Later scope is planned, not a claim of implementation.
 
 | Phase | Scope | Current status |
 |---|---|---|
@@ -10,7 +10,7 @@ Current main: v0.6.0 at 9f70e1a. Phase 7 RC1 development is on feature/phase-7. 
 | 4 | Spectrum FFT and stereo analysis | Consolidated v0.4.0; Builds #25/#26 passed |
 | 5 | Four saturation models and oversampling | Consolidated v0.5.0; Builds #47/#48/#49 passed |
 | 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
-| 7 | Compressor, transient shaper, three-band dynamics | v0.7.0-RC1: Windows and local official EBU passed; draft review, remaining DAW gates open |
+| 7 | Compressor, transient shaper, three-band dynamics | v0.7.0: owner-approved integration; RC1 Windows and local EBU passed |
 | 8 | Eight-band dynamic parametric EQ | Planned |
 | 9 | Reference playback, A/B, delta | Planned |
 | 10 | Premium Frutiger Aero UI and runtime localization | Planned |
@@ -71,3 +71,6 @@ Phase 6.7d/e: Build #51 (run 46503016290, commit 283934e649f77cf503c16b34003ccd8
 
 ## Phase 7 RC1 closeout (2026-12-02)
 Build #63 at `a6be1d1`: Windows Release/Debug CRT and Linux compressor/reference/sanitizer jobs passed. The official EBU download job failed HTTP 403, not measurement. The owner ran the Build #63 Release executable with the original verified archive on Windows: 166 tests, 28,593 checks, 118/118 official comparisons, no failures or skips. FL Studio visual smoke at the same revision recorded. See [RC1 validation record](PHASE_7_RC1_VALIDATION.md). Remaining: REAPER, host PDC, recall/automation/export/listening and performance review; explicit owner approval before any merge. No public release or tag. Planned later scope in the roadmap table is unchanged.
+
+## Phase 7 integration approval
+Owner reported checks in order and explicitly approved fusion on 2026-12-02. Final editor suffix removed; DSP and parameter identities unchanged. Record the actual merge revision from GitHub PR #5. Phase 8 remains planned; no automatic release or tag. Detailed host evidence and remaining technical limitations are tracked in PHASE_7_RC1_VALIDATION.md and TECHNICAL_DEBT.md.
