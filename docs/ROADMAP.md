@@ -12,7 +12,7 @@ Phase 7 v0.7.0 integration approved by owner for PR #5 on 2026-12-02; subsequent
 | 6 | Lookahead true-peak limiter | 6.7d/e: implemented; Build #51 Release/Debug passed; v0.6.0 candidate under review; remaining DAW checks open |
 | 7 | Compressor, transient shaper, three-band dynamics | v0.7.0: owner-approved integration; RC1 Windows and local EBU passed |
 | 7.1 | Reorderable/adaptive tabs and two-mode navigation | Owner-approved; Build #68 passed |
-| 8 | Eight-band dynamic parametric EQ | Next; planned from merged v0.7.1 |
+| 8 | Eight-band dynamic parametric EQ | Planning on feature/phase-8; see [engineering plan](PHASE_8_PLAN.md) |
 | 9 | Reference playback, A/B, delta | Planned |
 | 10 | Premium Frutiger Aero UI and runtime localization | Planned |
 | 11 | Presets and analysis-only mastering assistant | Planned |
@@ -78,3 +78,6 @@ Owner reported checks in order and explicitly approved fusion on 2026-12-02. Fin
 
 ## v0.7.1 integration approval
 2026-12-02: owner reported all DAW checks passed and explicitly approved consolidation and merge. Build #68 (c5c1317) passed Windows Release/Debug and focused compressor/preparer gates. Phase 8 remains planned until actual merge is verified. No public release/tag.
+
+
+Phase 8 planning base: actual merged v0.7.1 main `4ffc2fe` (PR #6). See PHASE_8_PLAN.md for proposed scope, staged validation and compatibility requirements. Planning only; no DSP, parameter or version changes.
