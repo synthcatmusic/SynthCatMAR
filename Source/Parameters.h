@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <array>
 
 namespace synthcat::params
 {
@@ -34,6 +35,36 @@ namespace synthcat::params
         inline constexpr const char* limiterRelease = "limiter_release";
         inline constexpr const char* limiterStereoLink = "limiter_stereo_link";
         inline constexpr const char* limiterLookahead = "limiter_lookahead";
+
+        // Phase 7: append-only host parameter IDs.
+        inline constexpr const char* compressorBypass = "compressor_bypass";
+        inline constexpr const char* compressorThreshold = "compressor_threshold";
+        inline constexpr const char* compressorRatio = "compressor_ratio";
+        inline constexpr const char* compressorKnee = "compressor_knee";
+        inline constexpr const char* compressorAttack = "compressor_attack";
+        inline constexpr const char* compressorRelease = "compressor_release";
+        inline constexpr const char* compressorMakeup = "compressor_makeup";
+        inline constexpr const char* compressorMix = "compressor_mix";
+        inline constexpr const char* compressorStereoLink = "compressor_stereo_link";
+        inline constexpr const char* compressorDetector = "compressor_detector";
+        inline constexpr const char* transientBypass = "transient_shaper_bypass";
+        inline constexpr const char* transientAttack = "transient_shaper_attack";
+        inline constexpr const char* transientSustain = "transient_shaper_sustain";
+        inline constexpr const char* transientMix = "transient_shaper_mix";
+        // Phase 7.3 experimental IDs. Never reuse these names.
+        inline constexpr const char* multibandLatencyPolicy = "multiband_latency_policy";
+        inline constexpr const char* multibandPhase = "multiband_phase_mode";
+        inline constexpr const char* multibandBypass = "multiband_bypass";
+        inline constexpr const char* multibandMix = "multiband_mix";
+        inline constexpr const char* multibandLowCut = "multiband_low_cutoff";
+        inline constexpr const char* multibandHighCut = "multiband_high_cutoff";
+        enum BandControl { threshold, ratio, knee, attack, release, makeup, mix, stereoLink, detector, solo, mute, bandControlCount };
+        inline constexpr std::array<std::array<const char*,bandControlCount>,3> multibandBand{{
+            {{"multiband_low_threshold", "multiband_low_ratio", "multiband_low_knee", "multiband_low_attack", "multiband_low_release", "multiband_low_makeup", "multiband_low_mix", "multiband_low_stereo_link", "multiband_low_detector", "multiband_low_solo", "multiband_low_mute"}},
+            {{"multiband_mid_threshold", "multiband_mid_ratio", "multiband_mid_knee", "multiband_mid_attack", "multiband_mid_release", "multiband_mid_makeup", "multiband_mid_mix", "multiband_mid_stereo_link", "multiband_mid_detector", "multiband_mid_solo", "multiband_mid_mute"}},
+            {{"multiband_high_threshold", "multiband_high_ratio", "multiband_high_knee", "multiband_high_attack", "multiband_high_release", "multiband_high_makeup", "multiband_high_mix", "multiband_high_stereo_link", "multiband_high_detector", "multiband_high_solo", "multiband_high_mute"}}
+        }};
+
     }
 
     /** Naming scheme for parameters added by later phases (never rename, never reuse):
@@ -45,10 +76,13 @@ namespace synthcat::params
     inline constexpr int   kParameterVersionPhase3 = 2;     // parameters added in 0.3.0
     inline constexpr int kParameterVersionPhase5 = 3;
     inline constexpr int kParameterVersionPhase6 = 4;
+    inline constexpr int kParameterVersionPhase7 = 5;
+    inline constexpr int kParameterVersionPhase72 = 6;
+    inline constexpr int kParameterVersionPhase73 = 7;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
-    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
+    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false)
     {
         using namespace juce;
         AudioProcessorValueTreeState::ParameterLayout layout;
@@ -125,6 +159,87 @@ namespace synthcat::params
             NormalisableRange<float> (0.f, 20.f, .1f), 5.f,
             AudioParameterFloatAttributes().withLabel ("ms")));
 
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::compressorBypass, kParameterVersionPhase7 }, "Compressor Bypass", true));
+        const auto addComp = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, const char* unit)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { paramId, kParameterVersionPhase7 }, name,
+                NormalisableRange<float> (lo, hi, step), def,
+                AudioParameterFloatAttributes().withLabel (unit)));
+        };
+        addComp (id::compressorThreshold, "Compressor Threshold", -80.0f, 0.0f, 0.1f, -18.0f, "dBFS");
+        addComp (id::compressorRatio, "Compressor Ratio", 1.0f, 40.0f, 0.01f, 2.0f, ":1");
+        addComp (id::compressorKnee, "Compressor Knee", 0.0f, 24.0f, 0.1f, 6.0f, "dB");
+        addComp (id::compressorAttack, "Compressor Attack", 0.01f, 1000.0f, 0.01f, 10.0f, "ms");
+        addComp (id::compressorRelease, "Compressor Release", 1.0f, 5000.0f, 1.0f, 100.0f, "ms");
+        addComp (id::compressorMakeup, "Compressor Makeup Gain", -24.0f, 24.0f, 0.1f, 0.0f, "dB");
+        addComp (id::compressorMix, "Compressor Mix", 0.0f, 100.0f, 0.1f, 100.0f, "%");
+        addComp (id::compressorStereoLink, "Compressor Stereo Link", 0.0f, 100.0f, 0.1f, 100.0f, "%");
+        layout.add (std::make_unique<AudioParameterChoice> (
+            ParameterID { id::compressorDetector, kParameterVersionPhase7 }, "Compressor Detector",
+            StringArray { "Peak", "RMS" }, 0));
+
+        layout.add (std::make_unique<AudioParameterBool> (
+            ParameterID { id::transientBypass, kParameterVersionPhase72 }, "Transient Shaper Bypass", true));
+        const auto addTransient = [&](const char* paramId, const char* name, float lo, float hi, float def, const char* unit)
+        {
+            layout.add (std::make_unique<AudioParameterFloat> (
+                ParameterID { paramId, kParameterVersionPhase72 }, name,
+                NormalisableRange<float> (lo, hi, .1f), def,
+                AudioParameterFloatAttributes().withLabel (unit)));
+        };
+        addTransient (id::transientAttack, "Transient Shaper Attack", -12, 12, 0, "dB");
+        addTransient (id::transientSustain, "Transient Shaper Sustain", -12, 12, 0, "dB");
+        addTransient (id::transientMix, "Transient Shaper Mix", 0, 100, 100, "%");
+        // OFF retains the published layout. Both experimental modes share band IDs;
+        // cutoff automation is exposed only for IIR until a FIR producer is integrated.
+        if (multiband)
+        {
+            constexpr int version = kParameterVersionPhase73;
+            const auto add = [&](const char* paramId, String name, float lo, float hi, float step, float def, const char* unit)
+            {
+                layout.add (std::make_unique<AudioParameterFloat> (ParameterID { paramId, version }, name,
+                    NormalisableRange<float> (lo, hi, step), def, AudioParameterFloatAttributes().withLabel (unit)));
+            };
+            const auto flag = [&](const char* paramId, String name, bool def)
+            {
+                layout.add (std::make_unique<AudioParameterBool> (ParameterID { paramId, version }, name, def));
+            };
+            flag(id::multibandBypass, "Multiband Bypass", true);
+            add(id::multibandMix, "Multiband Mix", 0, 100, .1f, 100, "%");
+            const char* names[]{"Low", "Mid", "High"};
+            for (std::size_t k=0; k<id::multibandBand.size(); ++k)
+            {
+                const auto& b=id::multibandBand[k];
+                const String prefix=String("Multiband ")+names[k]+" ";
+                add(b[id::threshold],prefix+"Threshold",-80,0,.1f,-18,"dBFS");
+                add(b[id::ratio],prefix+"Ratio",1,40,.01f,2,":1");
+                add(b[id::knee],prefix+"Knee",0,24,.1f,6,"dB");
+                add(b[id::attack],prefix+"Attack",.01f,1000,.01f,10,"ms");
+                add(b[id::release],prefix+"Release",1,5000,1,100,"ms");
+                add(b[id::makeup],prefix+"Makeup",-24,24,.1f,0,"dB");
+                add(b[id::mix],prefix+"Mix",0,100,.1f,100,"%");
+                add(b[id::stereoLink],prefix+"Stereo Link",0,100,.1f,100,"%");
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{b[id::detector],version},prefix+"Detector",StringArray{"Peak","RMS"},0));
+                flag(b[id::solo],prefix+"Solo",false);
+                flag(b[id::mute],prefix+"Mute",false);
+            }
+            if (adjustableCutoffs || selectablePhase)
+            {
+                add(id::multibandLowCut,"Multiband Low Crossover",150,800,1,180,"Hz");
+                add(id::multibandHighCut,"Multiband High Crossover",1500,8000,1,2500,"Hz");
+            }
+            if (selectablePhase)
+            {
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandPhase,version},
+                    "Multiband Phase Mode",StringArray{"Minimum Phase","Linear Phase"},0,
+                    AudioParameterChoiceAttributes().withAutomatable(false)));
+                layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandLatencyPolicy,version},
+                    "Multiband Latency Policy (on prepare)",StringArray{"Minimum Latency","Live Switch (experimental)"},0,
+                    AudioParameterChoiceAttributes().withAutomatable(false)));
+            }
+        }
         return layout;
     }
 }

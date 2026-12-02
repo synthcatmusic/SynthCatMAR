@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SynthCatMasteringToolkit VERSION 0.6.0 LANGUAGES C CXX)
+project(SynthCatMasteringToolkit VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -17,6 +17,22 @@ option(SYNTHCAT_BUILD_VST3        "Build the VST3 plugin"                 ON)
 option(SYNTHCAT_BUILD_STANDALONE  "Build the standalone application"      OFF)
 option(SYNTHCAT_BUILD_TESTS       "Build the automated DSP test runner"   ON)
 set(SYNTHCAT_JUCE_DIR "" CACHE PATH "Path to a JUCE checkout (default: third_party/JUCE, then FetchContent)")
+
+# Distribution default: selectable multiband, bypassed by default. Fixed/disabled variants remain for tests.
+set(SYNTHCAT_EXPERIMENTAL_MULTIBAND "SELECTABLE" CACHE STRING "Multiband factory mode: OFF, IIR, FIR or SELECTABLE")
+set_property(CACHE SYNTHCAT_EXPERIMENTAL_MULTIBAND PROPERTY STRINGS OFF IIR FIR SELECTABLE)
+if(SYNTHCAT_EXPERIMENTAL_MULTIBAND STREQUAL "OFF")
+    set(multiband_mode 0)
+elseif(SYNTHCAT_EXPERIMENTAL_MULTIBAND STREQUAL "IIR")
+    set(multiband_mode 1)
+elseif(SYNTHCAT_EXPERIMENTAL_MULTIBAND STREQUAL "FIR")
+    set(multiband_mode 2)
+elseif(SYNTHCAT_EXPERIMENTAL_MULTIBAND STREQUAL "SELECTABLE")
+    set(multiband_mode 3)
+else()
+    message(FATAL_ERROR "SYNTHCAT_EXPERIMENTAL_MULTIBAND must be OFF, IIR, FIR or SELECTABLE")
+endif()
+set_property(SOURCE Source/PluginProcessor.cpp APPEND PROPERTY COMPILE_DEFINITIONS SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE=${multiband_mode})
 
 # ------------------------------------------------------------------ JUCE
 if(SYNTHCAT_JUCE_DIR)
@@ -74,6 +90,7 @@ set(SYNTHCAT_SOURCES
     Source/GUI/Meters/AnalysisPanel.cpp
     Source/GUI/Modules/SaturationPanel.cpp
     Source/GUI/Modules/LimiterPanel.cpp
+    Source/GUI/Modules/ThreeBandPanel.cpp
     Source/PluginEditor.cpp
     Source/GUI/Theme/SynthCatLookAndFeel.cpp
     Source/GUI/Meters/PeakMeter.cpp
@@ -81,6 +98,15 @@ set(SYNTHCAT_SOURCES
 
 target_sources(SynthCatMasteringToolkit PRIVATE ${SYNTHCAT_SOURCES})
 target_include_directories(SynthCatMasteringToolkit PUBLIC Source)
+
+# Preserve identical rounding for symmetric DSP lanes and the reference tests.
+# GCC 15 can otherwise contract only one inlined evaluation into an FMA.
+# PUBLIC also applies the policy to SynthCatTests (which includes DSP headers).
+if(MSVC)
+    target_compile_options(SynthCatMasteringToolkit PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/fp:precise>)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    target_compile_options(SynthCatMasteringToolkit PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
+endif()
 
 # Embed the checked-out Git revision, or explicitly mark unversioned source archives.
 find_package(Git QUIET)
@@ -94,7 +120,8 @@ if(Git_FOUND)
         set(SYNTHCAT_BUILD_REVISION "${revision_text}")
     endif()
 endif()
-target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}")
+target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}"
+    SYNTHCAT_RELEASE_SUFFIX="")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0

@@ -5,7 +5,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
 import wave
 from zipfile import ZipFile
 
@@ -36,6 +37,53 @@ class PrepareEbuTestSetTests(unittest.TestCase):
             ebu.find_archive_url(ebu.PUBLICATION, other_host)
         with self.assertRaisesRegex(ValueError, "expected one"):
             ebu.find_archive_url(ebu.PUBLICATION, ambiguous)
+
+    @staticmethod
+    def response(data, url):
+        response = io.BytesIO(data)
+        response.status = 200
+        response.geturl = lambda: url
+        response.headers = Mock()
+        response.headers.get_content_charset.return_value = "utf-8"
+        return response
+
+    def test_direct_official_archive_does_not_require_publication_page(self):
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "test.zip"
+            opener = Mock()
+            opener.open.return_value = self.response(b"zip", ebu.ARCHIVE_URL)
+            with patch.object(ebu, "build_opener", return_value=opener):
+                ebu.download_archive(destination)
+            self.assertEqual(destination.read_bytes(), b"zip")
+            self.assertEqual(opener.open.call_count, 1)
+            self.assertEqual(opener.open.call_args.args[0].full_url, ebu.ARCHIVE_URL)
+
+    def test_direct_archive_404_discovers_replacement_on_official_page(self):
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "test.zip"
+            replacement = "https://tech.ebu.ch/new/loudness-v05.zip"
+            opener = Mock()
+            opener.open.side_effect = [
+                HTTPError(ebu.ARCHIVE_URL, 404, "not found", {}, None),
+                self.response(f'<a href="{replacement}">ZIP</a>'.encode(), ebu.PUBLICATION),
+                self.response(b"zip", replacement),
+            ]
+            with patch.object(ebu, "build_opener", return_value=opener):
+                ebu.download_archive(destination)
+            self.assertEqual(destination.read_bytes(), b"zip")
+            self.assertEqual([call.args[0].full_url for call in opener.open.call_args_list],
+                             [ebu.ARCHIVE_URL, ebu.PUBLICATION, replacement])
+
+    def test_direct_archive_403_stops_without_retry_or_output(self):
+        with tempfile.TemporaryDirectory() as temp:
+            destination = Path(temp) / "test.zip"
+            opener = Mock()
+            opener.open.side_effect = HTTPError(ebu.ARCHIVE_URL, 403, "forbidden", {}, None)
+            with patch.object(ebu, "build_opener", return_value=opener):
+                with self.assertRaises(HTTPError):
+                    ebu.download_archive(destination)
+            self.assertFalse(destination.exists())
+            self.assertEqual(opener.open.call_count, 1)
 
     def run_prepare(self, entries, allow_fixture_digest):
         directory = tempfile.TemporaryDirectory()

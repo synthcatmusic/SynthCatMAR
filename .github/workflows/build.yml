@@ -7,7 +7,7 @@ on:
 # Phase 6 standalone increments use focused Linux CI. Full build runs for
 # pull requests, manual dispatch and main/other branch pushes.
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]')) && '-diagnostics' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -15,6 +15,7 @@ permissions:
 
 jobs:
   windows-vst3:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]'))) }}
     runs-on: windows-2022          # Visual Studio 2022, MSVC x64
     steps:
       - uses: actions/checkout@v4
@@ -39,9 +40,15 @@ jobs:
         with:
           name: SynthCat-VST3-win64
           path: build/SynthCatMasteringToolkit_artefacts/Release/VST3/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SynthCat-tests-win64-Release
+          path: build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe
+          if-no-files-found: error
 
   # MSVC Debug CRT exercises malloc-family allocation tracking.
   windows-tests-debug-crt:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]'))) }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -51,6 +58,58 @@ jobs:
         run: cmake --build build-debug --config Debug --target SynthCatTests --parallel
       - name: Run tests (Debug CRT, full allocation coverage expected)
         run: build-debug/Source/Tests/SynthCatTests_artefacts/Debug/SynthCatTests.exe --fail-on-skip --allow-missing-ebu
+
+  compressor-core-tests:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && contains(github.event.head_commit.message, '[diagnostics-only]')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Independent Python reference
+        run: python tools/reference/compressor_check.py
+        env:
+          CXXFLAGS: -ffp-contract=off
+      - name: Extended scalar tests
+        run: |
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core
+          /tmp/compressor-core
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor
+          /tmp/stereo-compressor
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix
+          /tmp/compressor-mix
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto
+          /tmp/compressor-auto
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. -DSYNTHCAT_WRAP_ALLOC tools/reference/CompressorBlockStandalone.cpp -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc -o /tmp/compressor-block
+          /tmp/compressor-block
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history
+          /tmp/compressor-history
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache
+          /tmp/compressor-history-cache --verify-only
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets
+          /tmp/compressor-presets
+      - name: Address and undefined behavior sanitizers
+        run: |
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
+          /tmp/compressor-core-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor-san
+          /tmp/stereo-compressor-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix-san
+          /tmp/compressor-mix-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto-san
+          /tmp/compressor-auto-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorBlockStandalone.cpp -o /tmp/compressor-block-san
+          /tmp/compressor-block-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history-san
+          /tmp/compressor-history-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache-san
+          /tmp/compressor-history-cache-san --verify-only
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets-san
+          /tmp/compressor-presets-san
+          CXXFLAGS='-ffp-contract=off -fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
 
   ebu-preparer-tests:
     runs-on: ubuntu-latest
@@ -62,11 +121,11 @@ jobs:
       - name: Check EBU archive preparation
         run: python -m unittest discover -s scripts -p test_prepare_ebu_test_set.py
 
-  # External corpus availability is independent of ordinary build correctness.
-  # Explicitly run this job via Run workflow. A failed download or measurement
-  # must fail the manually requested validation, never count as a pass.
+  # Separate external availability from the build result, but never turn a
+  # missing corpus into a passing official validation. Reuse Release tests.
   windows-ebu-official-files:
-    if: github.event_name == 'workflow_dispatch'
+    needs: windows-vst3
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/feature/phase-7'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -78,12 +137,30 @@ jobs:
       - name: Download and stage the official EBU v5 loudness test set
         shell: pwsh
         run: python scripts/prepare_ebu_test_set.py --output "$env:RUNNER_TEMP/ebu-test-set"
-      - name: Configure
-        run: cmake -S . -B build-ebu -G "Visual Studio 17 2022" -A x64
-      - name: Build tests
-        run: cmake --build build-ebu --config Release --target SynthCatTests --parallel
-      - name: Run tests with the official EBU files
+      - uses: actions/download-artifact@v4
+        with:
+          name: SynthCat-tests-win64-Release
+          path: release-tests
+      - name: Run existing Release tests with the official EBU files
         shell: pwsh
         run: |
           $env:SYNTHCAT_EBU_TEST_DIR = "$env:RUNNER_TEMP/ebu-test-set"
-          & build-ebu/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests.exe --fail-on-skip
+          & ./release-tests/SynthCatTests.exe --fail-on-skip
+          exit $LASTEXITCODE
+
+  # A Phase 7 diagnostic push is intentionally isolated from Windows builds.
+  # It does not replace the ordinary compressor-core-tests release gate.
+  stereo-fp-diagnostics:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && contains(github.event.head_commit.message, '[diagnostics-only]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare exact stereo symmetry across compiler configurations
+        shell: bash
+        run: bash scripts/diagnose_stereo_fp.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stereo-fp-diagnostics
+          path: stereo-fp-logs/
+          if-no-files-found: error

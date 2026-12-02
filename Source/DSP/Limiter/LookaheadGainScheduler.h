@@ -39,10 +39,15 @@ namespace synthcat::dsp
         {
             cap=std::isfinite(cap)?std::clamp(cap,0.,1.):0.;
             unsigned node=leaves+pos;
-            tree[node]=cap;
-            while(node>1)
+            // If this unity leaf is unchanged, every ancestor is already
+            // correct. Preserve the original update path for non-unity caps.
+            if(cap!=1. || tree[node]!=1.)
             {
-                node/=2;tree[node]=std::min(tree[2*node],tree[2*node+1]);
+                tree[node]=cap;
+                while(node>1)
+                {
+                    node/=2;tree[node]=std::min(tree[2*node],tree[2*node+1]);
+                }
             }
             const double delta=tree[1]-minima[pos];
             minima[pos]=tree[1];

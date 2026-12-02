@@ -389,7 +389,378 @@ public:
         e->setAnalysisVisible(true);
         expect(!lim->isVisible()&&lim->refreshIntervalMs()==0&&!panel->isVisible());
         e->setAnalysisVisible(false);
+        begin ("Compressor view: real APVTS controls, live wet GR and minimum layout");
+        e->setCompressorVisible(true);
+        auto* comp=dynamic_cast<synthcat::gui::CompressorPanel*>(e->findChildWithID("compressor_panel"));
+        expect(comp!=nullptr&&comp->isVisible()&&comp->refreshIntervalMs()>0);
+        expect(!lim->isVisible()&&!panel->isVisible());
+        if(comp==nullptr)return;
+        const std::array<const char*,8> compIds{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorMakeup,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorStereoLink};
+        const std::array<float,8> compValues{-24,4,0,0,1,100,100,100};
+        for(std::size_t i=0;i<compIds.size();++i)
+        {
+            auto* slider=dynamic_cast<juce::Slider*>(comp->findChildWithID(compIds[i]));
+            expect(slider!=nullptr);
+            if(slider){slider->setValue(compValues[i],juce::sendNotificationSync);expectWithinAbsoluteError(proc.apvts.getRawParameterValue(compIds[i])->load(),compValues[i],.001f);}
+        }
+        auto* det=dynamic_cast<juce::ComboBox*>(comp->findChildWithID(pid::compressorDetector));
+        auto* cb=dynamic_cast<juce::ToggleButton*>(comp->findChildWithID(pid::compressorBypass));
+        expect(det!=nullptr&&cb!=nullptr);
+        if(det){det->setSelectedId(2,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::compressorDetector)->load(),1.f);det->setSelectedId(1,juce::sendNotificationSync);}
+        if(cb){cb->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::compressorBypass)->load(),0.f);}
+        juce::AudioBuffer<float> compAudio(2,8192);
+        for(int pass=0;pass<2;++pass)
+        {
+            for(int ch=0;ch<2;++ch)for(int j=0;j<compAudio.getNumSamples();++j)compAudio.setSample(ch,j,.5f);
+            proc.processBlock(compAudio,midi);e->refreshMetersNow();
+        }
+        expect(comp->hasLiveReduction());
+        synthcat::dynamics::CompressorTelemetry::Snapshot actualGr;
+        expect(proc.readCompressorTelemetry(actualGr));
+        expectEquals(comp->displayedReduction().leftDb,actualGr.leftDb);
+        expect(actualGr.leftDb>0.f);
+        for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)})
+        {
+            e->setSize(size.x,size.y);
+            for(auto* key:compIds)
+            {
+                auto* ctrl=comp->findChildWithID(key);
+                expect(ctrl!=nullptr&&ctrl->isVisible()&&!ctrl->getBounds().isEmpty()&&comp->getLocalBounds().contains(ctrl->getBounds()),juce::String(key));
+            }
+            auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+            if(dir!=nullptr)
+            {
+                const juce::File out{juce::String(dir)};out.createDirectory();
+                auto file=out.getChildFile("editor_compressor_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();
+                if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
+            }
+        }
+        begin ("Compressor history: real signal, view switch and offscreen rendering");
+        auto* historyView=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_view"));
+        expect(historyView!=nullptr);
+        if(historyView&&historyView->onClick)
+        {
+            historyView->onClick();expectEquals(historyView->getButtonText(),juce::String("CURVE"));
+            for(int block=0;block<32;++block)
+            {
+                for(int j=0;j<compAudio.getNumSamples();++j)
+                {
+                    const double time=(block*compAudio.getNumSamples()+j)/48000.;
+                    const float sample=static_cast<float>((.45+.35*std::sin(6.283185307179586*time*.8))*std::sin(6.283185307179586*time*220.));
+                    compAudio.setSample(0,j,sample);compAudio.setSample(1,j,.6f*sample);
+                }
+                proc.processBlock(compAudio,midi);e->refreshMetersNow();
+            }
+            synthcat::dynamics::CompressorHistory::Snapshot h;
+            expect(proc.readCompressorHistory(h)&&h.count==synthcat::dynamics::CompressorHistory::capacity);
+            expect(comp->hasLiveReduction());
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+            {
+                e->setSize(size.x,size.y);
+                expect(comp->getLocalBounds().contains(historyView->getBounds()));
+                auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+                expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                if(dir!=nullptr)
+                {
+                    const juce::File out{juce::String(dir)};out.createDirectory();
+                    auto file=out.getChildFile("editor_compressor_history_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();
+                    if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
+                }
+            }
+            historyView->onClick();expectEquals(historyView->getButtonText(),juce::String("HISTORY"));
+        }
+        begin ("Compressor factory presets: response only, custom reflection and saved state");
+        auto* preset=dynamic_cast<juce::ComboBox*>(comp->findChildWithID("compressor_preset"));
+        expect(preset!=nullptr);
+        if(preset)
+        {
+            constexpr std::array<const char*,7> response{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorDetector};
+            constexpr std::array<const char*,3> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass};
+            std::array<float,3> before{};
+            for(std::size_t j=0;j<before.size();++j)before[j]=proc.apvts.getRawParameterValue(preserved[j])->load();
+            for(int id=1;id<=6;++id)
+            {
+                preset->setSelectedId(id,juce::sendNotificationSync);e->refreshMetersNow();
+                expectEquals(preset->getSelectedId(),id);
+                const auto* presetValues=synthcat::dynamics::compressorPresetForId(id);
+                for(std::size_t j=0;j<response.size();++j)
+                    expectWithinAbsoluteError(proc.apvts.getRawParameterValue(response[j])->load(),presetValues->values[j],.001f);
+                for(std::size_t j=0;j<before.size();++j)
+                    expectEquals(proc.apvts.getRawParameterValue(preserved[j])->load(),before[j]);
+            }
+            juce::MemoryBlock saved;proc.getStateInformation(saved);
+            auto* threshold=proc.apvts.getParameter(pid::compressorThreshold);
+            threshold->setValueNotifyingHost(threshold->convertTo0to1(-31.f));e->refreshMetersNow();
+            expectEquals(preset->getText(),juce::String("Custom"));
+            proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
+            expectEquals(preset->getSelectedId(),6);
+        }
+        begin ("Compressor history freeze and time scale are display-only");
+        auto* freeze=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_freeze"));
+        auto* compScale=dynamic_cast<juce::ComboBox*>(comp->findChildWithID("compressor_history_scale"));
+        expect(freeze!=nullptr&&compScale!=nullptr);
+        if(historyView&&historyView->onClick&&freeze&&freeze->onClick&&compScale)
+        {
+            historyView->onClick();
+            for(int pass=0;pass<2;++pass){compAudio.clear();proc.processBlock(compAudio,midi);e->refreshMetersNow();}
+            expect(freeze->isVisible()&&freeze->isEnabled()&&compScale->isVisible());
+            const auto before=comp->liveHistoryEnd();
+            freeze->onClick();expect(comp->isHistoryFrozen());
+            expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(before));
+            compAudio.clear();proc.processBlock(compAudio,midi);e->refreshMetersNow();
+            expect(comp->liveHistoryEnd()>before);expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(before));
+            for(int seconds:{1,2,5}){compScale->setSelectedId(seconds,juce::sendNotificationSync);expectEquals(comp->historySeconds(),seconds);}
+            freeze->onClick();expect(!comp->isHistoryFrozen());expectEquals(static_cast<juce::uint64>(comp->displayedHistoryEnd()),static_cast<juce::uint64>(comp->liveHistoryEnd()));
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)})
+            {
+                e->setSize(size.x,size.y);
+                for(auto* control:std::array<juce::Component*,3>{freeze,compScale,historyView})
+                    expect(!control->getBounds().isEmpty()&&comp->getLocalBounds().contains(control->getBounds()));
+                expect(!freeze->getBounds().intersects(compScale->getBounds())&&!freeze->getBounds().intersects(historyView->getBounds()));
+            }
+            historyView->onClick();expect(!freeze->isVisible()&&!compScale->isVisible());
+        }
+        e->setLimiterVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0&&lim->isVisible());
+        e->setCompressorVisible(true);expect(comp->isVisible()&&!lim->isVisible());
+        e->setAnalysisVisible(true);expect(!comp->isVisible()&&comp->refreshIntervalMs()==0);
+        e->setAnalysisVisible(false);
+        begin ("Transient shaper panel controls, live signed gain and exclusive navigation");
+        auto* transient=dynamic_cast<synthcat::gui::TransientShaperPanel*>(e->findChildWithID("transient_shaper_panel"));
+        auto* transientNav=dynamic_cast<juce::TextButton*>(e->findChildWithID("transient_view"));
+        expect(transient!=nullptr&&transientNav!=nullptr);
+        if(transient&&transientNav&&transientNav->onClick){
+            transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible()&&!lim->isVisible());
+            expect(transient->refreshIntervalMs()>0);
+            auto* attackBox=transient->findChildWithID(juce::String(pid::transientAttack)+"_knob");
+            auto* attackSlider=attackBox?dynamic_cast<juce::Slider*>(attackBox->findChildWithID(pid::transientAttack)):nullptr;
+            expect(attackSlider!=nullptr);
+            if(attackSlider){attackSlider->setValue(12.,juce::sendNotificationSync);expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::transientAttack)->load(),12.f,1.e-5f);}
+            auto* transientBypass=dynamic_cast<juce::ToggleButton*>(transient->findChildWithID(pid::transientBypass));
+            expect(transientBypass!=nullptr);
+            if(transientBypass){transientBypass->setToggleState(false,juce::sendNotificationSync);expectEquals(proc.apvts.getRawParameterValue(pid::transientBypass)->load(),0.f);}
+            juce::AudioBuffer<float> transientAudio(2,480);
+            for(int i=0;i<30;++i){for(int ch=0;ch<2;++ch)for(int j=0;j<480;++j)transientAudio.setSample(ch,j,i%10<3?.5f:.03125f);proc.processBlock(transientAudio,midi);e->refreshMetersNow();}
+            expect(transient->hasLiveGain());expect(transient->displayedGain().sequence!=0);
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                e->setSize(size.x,size.y);
+                for(auto key:{pid::transientAttack,pid::transientSustain,pid::transientMix}){
+                    auto* knob=transient->findChildWithID(juce::String(key)+"_knob");expect(knob&&!knob->getBounds().isEmpty()&&transient->getLocalBounds().contains(knob->getBounds()));
+                }
+                auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+            }
+            auto* transientHistory=dynamic_cast<juce::TextButton*>(transient->findChildWithID("transient_history_view"));
+            auto* transientScale=dynamic_cast<juce::ComboBox*>(transient->findChildWithID("transient_history_scale"));
+            expect(transientHistory&&transientScale);
+            if(transientHistory&&transientHistory->onClick&&transientScale){
+                transientHistory->onClick();expect(transient->isHistoryVisible()&&transient->historyCount()>0&&transientScale->isVisible());
+                for(int seconds:{1,2,5}){transientScale->setSelectedId(seconds,juce::sendNotificationSync);expectEquals(transientScale->getSelectedId(),seconds);}
+                transientScale->setSelectedId(2,juce::sendNotificationSync);
+                for(int i=0;i<200;++i){for(int ch=0;ch<2;++ch)for(int j=0;j<480;++j)transientAudio.setSample(ch,j,static_cast<float>(std::sin(juce::MathConstants<double>::twoPi*440.*j/48000.)*(i%20<3?.65:.05)));proc.processBlock(transientAudio,midi);if(i%3==0)e->refreshMetersNow();}
+                e->refreshMetersNow();expect(transient->historyCount()>=200);
+                for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                    e->setSize(size.x,size.y);expect(!transientHistory->getBounds().intersects(transientScale->getBounds()));
+                    auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(im.isValid()&&im.getWidth()==size.x&&im.getHeight()==size.y);
+                    if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_history_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+                }
+                transientHistory->onClick();expect(!transient->isHistoryVisible()&&!transientScale->isVisible()&&transient->historyCount()==0);
+            }
+            begin("Transient shaper presets: host values, bypass preservation and state recall");
+            auto* tp=dynamic_cast<juce::ComboBox*>(transient->findChildWithID("transient_preset"));
+            expect(tp!=nullptr);
+            if(tp){
+                constexpr std::array<const char*,3> keys{pid::transientAttack,pid::transientSustain,pid::transientMix};
+                auto* bypassParam=proc.apvts.getParameter(pid::transientBypass);
+                const float compThreshold=proc.apvts.getRawParameterValue(pid::compressorThreshold)->load();
+                for(float bypassValue:{0.f,1.f}){
+                    bypassParam->setValueNotifyingHost(bypassValue);
+                    for(int i=1;i<=6;++i){
+                        tp->setSelectedId(i,juce::sendNotificationSync);e->refreshMetersNow();
+                        expectEquals(tp->getSelectedId(),i);
+                        const auto* transientValues=synthcat::dynamics::transientPresetForId(i);
+                        for(std::size_t j=0;j<keys.size();++j)
+                            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(keys[j])->load(),transientValues->values[j],.001f);
+                        expectEquals(proc.apvts.getRawParameterValue(pid::transientBypass)->load(),bypassValue);
+                        expectEquals(proc.apvts.getRawParameterValue(pid::compressorThreshold)->load(),compThreshold);
+                    }
+                }
+                juce::MemoryBlock saved;proc.getStateInformation(saved);
+                auto* attackParam=proc.apvts.getParameter(pid::transientAttack);
+                attackParam->setValueNotifyingHost(attackParam->convertTo0to1(-7.f));e->refreshMetersNow();
+                expectEquals(tp->getText(),juce::String("Custom"));
+                proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
+                expectEquals(tp->getSelectedId(),6);
+                tp->setSelectedId(2,juce::sendNotificationAsync);e->refreshMetersNow();
+                expectEquals(tp->getSelectedId(),2); // pending choice is not overwritten by refresh
+                tp->onChange();e->refreshMetersNow();expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::transientAttack)->load(),3.f,.001f);
+                for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1400,800)}){
+                    e->setSize(size.x,size.y);expect(!tp->getBounds().isEmpty()&&transient->getLocalBounds().contains(tp->getBounds()));
+                    if(transientHistory)expect(!tp->getBounds().intersects(transientHistory->getBounds()));
+                    if(transientScale)expect(!tp->getBounds().intersects(transientScale->getBounds()));
+                    if(dir!=nullptr){const juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile("editor_transient_presets_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);}
+                }
+            }
+            e->setCompressorVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0&&comp->isVisible());
+            transientNav->onClick();expect(transient->isVisible()&&!comp->isVisible());
+            e->setAnalysisVisible(true);expect(!transient->isVisible()&&transient->refreshIntervalMs()==0);
+            e->setTransientVisible(true);proc.releaseResources();e->refreshMetersNow();expect(!transient->hasLiveGain());expect(transient->historyCount()==0);
+            e->setTransientVisible(false);
+        }
+
     }
 };
 
 static EditorRenderTests editorRenderTests;
+
+namespace {
+class MultibandEditorTests final : public synthcat::test::SynthCatTest {
+    static juce::Component* find(juce::Component& parent,const juce::String& id){
+        if(parent.getComponentID()==id)return &parent;
+        for(auto* c:parent.getChildren())if(auto* f=find(*c,id))return f;
+        return nullptr;
+    }
+public:
+    MultibandEditorTests():SynthCatTest("Phase 7: multiband editor"){}
+    void runTest() override {
+        using Mode=SynthCatProcessor::ExperimentalMultiband;namespace id=synthcat::params::id;
+        begin("Conventional editor does not expose experimental controls");
+        {SynthCatProcessor p;std::unique_ptr<juce::AudioProcessorEditor> e(p.createEditor());expect(!find(*e,"multiband_view"));expect(!find(*e,"multiband_panel"));}
+        begin("Selectable mode: requested vs active, fixed FIR cuts, host state and geometry");
+        {
+            SynthCatProcessor p(Mode::selectable);p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);
+            std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;
+            e->setMultibandVisible(true);auto* panel=dynamic_cast<synthcat::gui::ThreeBandPanel*>(find(*e,"multiband_panel"));
+            auto* mode=dynamic_cast<juce::ComboBox*>(find(*e,id::multibandPhase));auto* status=dynamic_cast<juce::Label*>(find(*e,"multiband_phase_status"));
+            auto* lo=dynamic_cast<juce::Slider*>(find(*e,id::multibandLowCut));auto* hi=dynamic_cast<juce::Slider*>(find(*e,id::multibandHighCut));
+            expect(panel&&mode&&status&&lo&&hi);if(!panel||!mode||!status||!lo||!hi)return;
+            panel->refreshNow();expectEquals(mode->getSelectedId(),1);expect(status->getText()=="Active: IIR");expect(lo->isEnabled()&&hi->isEnabled());
+            const int initial=p.getLatencySamples();mode->setSelectedId(2,juce::sendNotificationSync);panel->refreshNow();
+            expectEquals(p.apvts.getRawParameterValue(id::multibandPhase)->load(),1.f);expect(status->getText().contains("pending"));expect(lo->isEnabled());expectEquals(p.getLatencySamples(),initial);
+            p.releaseResources();panel->refreshNow();expect(status->getText().contains("not prepared"));p.prepareToPlay(48000.,480);panel->refreshNow();
+            expect(status->getText()=="Active: FIR");expect(!lo->isEnabled()&&!hi->isEnabled());expectEquals(p.getLatencySamples(),initial+1216);
+            e->refreshMetersNow();auto* latencyLabel=dynamic_cast<juce::Label*>(find(*e,"processor_latency"));expect(latencyLabel&&latencyLabel->getText().contains("3592 smp")&&latencyLabel->getText().contains("74.83 ms"));
+            auto* param=p.apvts.getParameter(id::multibandPhase);param->setValueNotifyingHost(0.f);panel->refreshNow();expectEquals(mode->getSelectedId(),1);expect(status->getText().contains("pending"));expect(!lo->isEnabled());
+            for(auto size:{juce::Point<int>{880,560},{1400,800}}){e->setSize(size.x,size.y);panel->refreshNow();
+                for(auto* c:{static_cast<juce::Component*>(mode),static_cast<juce::Component*>(status),static_cast<juce::Component*>(lo),static_cast<juce::Component*>(hi)})
+                    expect(c->isVisible()&&!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(panel->getLocalArea(c,c->getLocalBounds())));
+                for(const auto& ids:id::multibandBand){for(auto* key:ids){auto* c=find(*panel,key);expect(c&&!c->getBounds().isEmpty());}}
+                auto* expand=dynamic_cast<juce::TextButton*>(find(*panel,"multiband_history_expand"));expect(expand!=nullptr);if(!expand)return;
+                const auto compact=panel->historyBounds();const auto compactPlot=panel->historyPlotBounds();expect(compact.getHeight()>=95);expect(compactPlot.getHeight()>=50);expect(panel->bandControlsBounds().getHeight()>=113);
+                expect(!compact.intersects(panel->bandControlsBounds()));expect(compact.contains(expand->getBounds()));
+                expand->onClick();expect(panel->isHistoryExpanded());expect(panel->historyBounds().getHeight()>=compact.getHeight()+113);
+                panel->selectBand(2);auto* bandSlider=find(*panel,id::multibandBand[2][id::threshold]);expect(bandSlider&&!bandSlider->getParentComponent()->getParentComponent()->isVisible());
+                logMessage("  history "+juce::String(size.x)+"x"+juce::String(size.y)+" compact="+juce::String(compact.getHeight())+" plot="+juce::String(compactPlot.getHeight())+" expanded="+juce::String(panel->historyBounds().getHeight()));
+                expand->onClick();expect(!panel->isHistoryExpanded());expect(panel->historyBounds()==compact);expect(bandSlider&&bandSlider->getParentComponent()->getParentComponent()->isVisible());panel->selectBand(0);
+
+                if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile(juce::String("multiband_selectable_pending_")+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();auto image=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))expect(juce::PNGImageFormat().writeImageToStream(image,*stream));}
+            }
+            p.releaseResources();p.prepareToPlay(48000.,480);panel->refreshNow();expect(status->getText()=="Active: IIR");expect(lo->isEnabled()&&hi->isEnabled());expectEquals(p.getLatencySamples(),initial);e->refreshMetersNow();expect(latencyLabel&&latencyLabel->getText().contains("2376 smp")&&latencyLabel->getText().contains("49.50 ms"));p.releaseResources();
+        }
+        begin("Live phase policy selector: pending policy, active mode and constant latency");
+        {
+            SynthCatProcessor p(Mode::selectable);p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);
+            std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;
+            e->setMultibandVisible(true);auto* panel=dynamic_cast<synthcat::gui::ThreeBandPanel*>(find(*e,"multiband_panel"));
+            auto* mode=dynamic_cast<juce::ComboBox*>(find(*e,id::multibandPhase));auto* policy=dynamic_cast<juce::ComboBox*>(find(*e,id::multibandLatencyPolicy));auto* status=dynamic_cast<juce::Label*>(find(*e,"multiband_phase_status"));
+            expect(panel&&mode&&policy&&status);if(!panel||!mode||!policy||!status)return;
+            policy->setSelectedId(2,juce::sendNotificationSync);panel->refreshNow();expect(status->getText().contains("policy pending"));expectEquals(p.getLatencySamples(),2376);
+            p.releaseResources();p.prepareToPlay(48000.,480);panel->refreshNow();expect(status->getText().contains("live"));expectEquals(p.getLatencySamples(),3592);
+            mode->setSelectedId(2,juce::sendNotificationSync);juce::AudioBuffer<float> buffer(2,480);buffer.clear();juce::MidiBuffer midi;juce::AudioBuffer<float> view(buffer.getArrayOfWritePointers(),2,17);p.processBlock(view,midi);panel->refreshNow();expect(status->getText().contains("switching"));expectEquals(p.getLatencySamples(),3592);
+            p.processBlock(buffer,midi);panel->refreshNow();expect(status->getText().contains("FIR"));expectEquals(p.getLatencySamples(),3592);
+            for(int block=0;block<520;++block){buffer.clear();p.processBlock(buffer,midi);}
+            panel->refreshNow();expect(panel->hasLiveData()&&panel->historyCount()==512);
+            mode->setSelectedId(1,juce::sendNotificationSync);p.processBlock(view,midi);panel->refreshNow();expect(panel->hasLiveData()&&panel->historyCount()==512);
+            p.releaseResources();p.setRateAndBufferSizeDetails(32000.,480);p.prepareToPlay(32000.,480);panel->refreshNow();
+            expect(status->getText().contains("unavailable"));expect(!panel->hasLiveData());
+            auto* cut=dynamic_cast<juce::Slider*>(find(*e,id::multibandLowCut));expect(cut&&!cut->isEnabled());
+            p.releaseResources();p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);panel->refreshNow();expect(status->getText().contains("IIR")&&cut&&cut->isEnabled());
+            for(auto size:{juce::Point<int>{880,560},{1400,800}}){e->setSize(size.x,size.y);panel->refreshNow();expect(policy->isVisible()&&!policy->getBounds().isEmpty()&&panel->getLocalBounds().contains(panel->getLocalArea(policy,policy->getLocalBounds())));}
+            // Capture selectable UI with populated live history.
+            if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
+                auto set=[&](const char* key,float value){auto* param=p.apvts.getParameter(key);param->setValueNotifyingHost(param->convertTo0to1(value));};
+                set(id::multibandBypass,0.f);for(unsigned k=0;k<3;++k){const auto& ids=id::multibandBand[k];set(ids[id::threshold],-19.f-static_cast<float>(k)*3.f);set(ids[id::ratio],3.f);}
+                for(int block=0;block<550;++block){for(int i=0;i<480;++i){const double t=(block*480+i)/48000.;const auto x=static_cast<float>((.25+.15*std::sin(6.283*t))*std::sin(565.4867*t)+(.18+.1*std::sin(9.42*t))*std::sin(5654.867*t)+(.14+.08*std::sin(4.398*t))*std::sin(31415.9265*t));buffer.setSample(0,i,x);buffer.setSample(1,i,.7f*x);}p.processBlock(buffer,midi);}
+                e->setSize(880,560);e->refreshMetersNow();auto* latencyLabel=dynamic_cast<juce::Label*>(find(*e,"processor_latency"));expect(latencyLabel&&latencyLabel->getText().contains("3592 smp"));expect(panel->hasLiveData());expectEquals(static_cast<int>(panel->historyCount()),512);
+                juce::File out{juce::String(dir)};out.createDirectory();for(bool expanded:{false,true}){panel->setHistoryExpanded(expanded);auto file=out.getChildFile(expanded?"multiband_live_expanded.png":"multiband_live_compact.png");file.deleteFile();auto image=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))expect(juce::PNGImageFormat().writeImageToStream(image,*stream));}panel->setHistoryExpanded(false);
+            }
+            p.releaseResources();
+        }
+        begin("Both modes: attachments, exclusive views, live history, resize, release");
+        for(auto mode:{Mode::minimumPhase,Mode::linearPhase}){
+            SynthCatProcessor p(mode);p.setRateAndBufferSizeDetails(48000.,480);p.prepareToPlay(48000.,480);
+            std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;
+            auto* panel=dynamic_cast<synthcat::gui::ThreeBandPanel*>(find(*e,"multiband_panel"));auto* nav=dynamic_cast<juce::TextButton*>(find(*e,"multiband_view"));expect(panel&&nav);if(!panel||!nav)return;
+            expect(!panel->isVisible());nav->onClick();expect(panel->isVisible());expect(!panel->hasLiveData());
+            auto* bypass=dynamic_cast<juce::ToggleButton*>(find(*panel,id::multibandBypass));auto* mix=dynamic_cast<juce::Slider*>(find(*panel,id::multibandMix));expect(bypass&&mix);if(!bypass||!mix)return;
+            bypass->setToggleState(false,juce::sendNotificationSync);mix->setValue(80.,juce::sendNotificationSync);expectEquals(p.apvts.getRawParameterValue(id::multibandBypass)->load(),0.f);expectEquals(p.apvts.getRawParameterValue(id::multibandMix)->load(),80.f);
+            for(auto* cut:{id::multibandLowCut,id::multibandHighCut}){
+                auto* slider=dynamic_cast<juce::Slider*>(find(*panel,cut));expect((slider!=nullptr)==(mode==Mode::minimumPhase));
+                if(slider){const auto value=slider->getMinimum()+50.;slider->setValue(value,juce::sendNotificationSync);expectWithinAbsoluteError(p.apvts.getRawParameterValue(cut)->load(),static_cast<float>(value),.001f);}
+            }
+            for(auto size:{juce::Point<int>{880,560},{1000,580},{1400,800},{1800,1100}}){e->setSize(size.x,size.y);
+                for(unsigned k=0;k<3;++k){panel->selectBand(k);expect(panel->selectedBand()==k);const auto& ids=id::multibandBand[k];
+                    for(unsigned c=0;c<ids.size();++c){auto* control=find(*panel,ids[c]);expect(control!=nullptr);if(!control)continue;
+                        expect(control->isVisible()&&!control->getBounds().isEmpty()&&panel->getLocalBounds().contains(panel->getLocalArea(control,control->getLocalBounds())));
+                        if(auto* slider=dynamic_cast<juce::Slider*>(control)){const double value=slider->getMinimum()+.25*(slider->getMaximum()-slider->getMinimum());slider->setValue(value,juce::sendNotificationSync);expectWithinAbsoluteError(p.apvts.getRawParameterValue(ids[c])->load(),static_cast<float>(slider->getValue()),.001f);}
+                        if(auto* combo=dynamic_cast<juce::ComboBox*>(control)){combo->setSelectedId(2,juce::sendNotificationSync);expectEquals(p.apvts.getRawParameterValue(ids[c])->load(),1.f);}
+                        if(auto* button=dynamic_cast<juce::ToggleButton*>(control)){button->setToggleState(true,juce::sendNotificationSync);expectEquals(p.apvts.getRawParameterValue(ids[c])->load(),1.f);button->setToggleState(false,juce::sendNotificationSync);}
+                    }
+                }
+                expect(e->getLocalBounds().contains(nav->getBounds()));
+            }
+            // Host -> GUI direction, then choose representative compressor settings for live render.
+            const auto set=[&](const char* paramId,float value){auto* parameter=p.apvts.getParameter(paramId);parameter->setValueNotifyingHost(parameter->convertTo0to1(value));};
+            for(unsigned k=0;k<3;++k){const auto& ids=id::multibandBand[k];
+                const std::array<float,8> values{-19.f-static_cast<float>(k)*3.f,3.f,6.f,8.f,120.f,0.f,100.f,100.f};
+                for(unsigned c=0;c<8;++c){set(ids[c],values[c]);auto* slider=dynamic_cast<juce::Slider*>(find(*panel,ids[c]));expect(slider!=nullptr);if(slider)expectWithinAbsoluteError(static_cast<float>(slider->getValue()),values[c],.001f);}
+                set(ids[id::detector],0.f);set(ids[id::solo],0.f);set(ids[id::mute],0.f);
+                auto* detector=dynamic_cast<juce::ComboBox*>(find(*panel,ids[id::detector]));expect(detector&&detector->getSelectedId()==1);
+            }
+            set(id::multibandMix,100.f);if(mode==Mode::minimumPhase){set(id::multibandLowCut,180.f);set(id::multibandHighCut,2500.f);}
+            // Live, varying tones; input is replenished every callback.
+            juce::AudioBuffer<float> audio(2,480);juce::MidiBuffer midi;
+            for(int block=0;block<550;++block){for(int i=0;i<480;++i){const auto time=static_cast<double>(block*480+i)/48000.;const auto x=static_cast<float>((.25+.15*std::sin(6.283*time))*(std::sin(6.283*90*time)+std::sin(6.283*900*time)+std::sin(6.283*5000*time)));audio.setSample(0,i,x);audio.setSample(1,i,.7f*x);}p.processBlock(audio,midi);}
+            e->refreshMetersNow();expect(panel->hasLiveData());expectEquals(static_cast<int>(panel->historyCount()),512);
+            // A dirty history may be refreshed and resized without building any paths.
+            for(auto size:{juce::Point<int>{880,560},{1400,800}}){
+                e->setSize(size.x,size.y);panel->selectBand(1);
+                const auto bounds=panel->getLocalBounds();
+                const auto titleClip=juce::Rectangle<int>(12,12,bounds.getWidth()/2-12,20);
+                const auto statusClip=panel->statusBounds();
+                const auto graphClip=panel->historyBounds().reduced(1);
+                const auto draw=[&](juce::Rectangle<int> r){juce::Image image(juce::Image::ARGB,bounds.getWidth(),bounds.getHeight(),true);juce::Graphics g(image);g.reduceClipRegion(r);panel->paint(g);return image;};
+                const auto sameRegion=[&](const juce::Image& a,const juce::Image& b,juce::Rectangle<int> r){unsigned different=0;for(int y=r.getY();y<r.getBottom();++y)for(int x=r.getX();x<r.getRight();++x)different+=a.getPixelAt(x,y)!=b.getPixelAt(x,y)?1u:0u;return different;};
+                const auto before=panel->pathBuildCount();
+                audio.clear();p.processBlock(audio,midi);panel->refreshNow();
+                const auto titleImage=draw(titleClip);const auto statusImage=draw(statusClip);
+                expect(panel->pathBuildCount()==before,"Partial paint outside the plot must not rebuild paths");
+                const auto full=draw(bounds);expect(panel->pathBuildCount()==before+1,"First full paint builds exactly once");
+                const auto graphImage=draw(graphClip);expect(panel->pathBuildCount()==before+1,"Unchanged history reuses paths");
+                // Software rasterisation can round edge coverage differently for clipped glyphs.
+                // Bound that difference explicitly instead of ignoring mismatching pixels.
+                unsigned titleDifferences=0;int titleMaxDelta=0;
+                for(int y=titleClip.getY();y<titleClip.getBottom();++y)for(int x=titleClip.getX();x<titleClip.getRight();++x){
+                    const auto a=titleImage.getPixelAt(x,y),b=full.getPixelAt(x,y);if(a==b)continue;++titleDifferences;
+                    const int delta=std::max({std::abs(int(a.getRed())-int(b.getRed())),std::abs(int(a.getGreen())-int(b.getGreen())),std::abs(int(a.getBlue())-int(b.getBlue())),std::abs(int(a.getAlpha())-int(b.getAlpha()))});
+                    titleMaxDelta=std::max(titleMaxDelta,delta);
+                    logMessage("  title clip pixel "+juce::String(x)+","+juce::String(y)+" channel delta "+juce::String(delta));
+                }
+                expect(titleDifferences<=1&&titleMaxDelta<=1,"Title clip: at most one pixel differing by one 8-bit channel level");
+                expectEquals(static_cast<int>(sameRegion(statusImage,full,statusClip)),0,"Status clip equals full paint");
+                expectEquals(static_cast<int>(sameRegion(graphImage,full,graphClip)),0,"History clip equals full paint");
+                set(id::multibandBypass,1.f);panel->refreshNow();const auto bypassImage=draw(statusClip);
+                expect(sameRegion(statusImage,bypassImage,statusClip)>0,"Status updates without new audio");
+                set(id::multibandBypass,0.f);panel->refreshNow();expectEquals(static_cast<int>(sameRegion(statusImage,draw(statusClip),statusClip)),0);
+                panel->selectBand(2);draw(graphClip);expect(panel->pathBuildCount()==before+1,"Selecting another band changes stroke style, not geometry");
+            }
+            for(auto size:{juce::Point<int>{880,560},{1400,800}}){e->setSize(size.x,size.y);panel->selectBand(1);auto image=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expect(image.isValid());expectEquals(image.getWidth(),size.x);expectEquals(image.getHeight(),size.y);
+                if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File out{juce::String(dir)};out.createDirectory();auto file=out.getChildFile(juce::String("multiband_")+(mode==Mode::minimumPhase?"IIR_":"FIR_")+juce::String(size.x)+"x"+juce::String(size.y)+".png");file.deleteFile();if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))expect(juce::PNGImageFormat().writeImageToStream(image,*stream));}
+            }
+            e->setCompressorVisible(true);expect(!panel->isVisible());nav->onClick();expect(panel->isVisible());e->setAnalysisVisible(true);expect(!panel->isVisible());nav->onClick();expect(panel->isVisible());
+            p.releaseResources();e->refreshMetersNow();expect(!panel->hasLiveData());expectEquals(static_cast<int>(panel->historyCount()),0);
+        }
+    }
+};
+static MultibandEditorTests multibandEditorTests;
+}

@@ -1,0 +1,20 @@
+# Plugin and editor offline benchmark — initial baseline
+
+Base 413b838 (production source at 5599057). No production DSP/GUI, parameter, latency, state, version or workflow changes. Opt-in benchmark compiled into SynthCatTests, not a regular unit test. Run on a quiescent machine; no Actions required.
+
+Linux:
+```sh
+xvfb-run -a build-offline/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests --benchmark-plugin > plugin-benchmark.csv
+```
+Windows (after native Release build, not yet tested):
+```powershell
+& .\build\Source\Tests\SynthCatTests_artefacts\Release\SynthCatTests.exe --benchmark-plugin > plugin-benchmark.csv
+```
+
+Ten cases per invocation: default bypassed or enabled saturation/compressor/limiter, editor absent or instantiated, loudness/compressor/limiter/spectrum views, FFT 4096/32768, 880x560/1400x800, alternating resize, one or three instances, 48 kHz/256 and 96 kHz/128. Enabled settings: saturation drive 6 dB, compressor threshold -24 dBFS, limiter drive 3 dB; other defaults. One simulated audio thread processes instances serially at scheduled block periods; deterministic repeating stereo sine block, about 0.5 s warmup, about 1 s measured per case. UI work is explicitly refreshed and software snapshots generated on the message thread at a nominal 30 Hz; no native host window/compositor or full event-dispatch loop. Record mean, nearest-rank p50/p95, max and budget excess counts for processBlock service time (all instances combined), completion since scheduled start (includes scheduling delay and buffer copying), refresh (includes resize where applicable), and refresh plus snapshot. Post-block finite check is outside service/completion timing, can affect next block. Snapshot timing excludes scheduled wake delay. Record dropped analysis samples, finite output, image validity and live spectrum. Timing counts are observational, not pass/fail gates; exit 0 only indicates functional sanity and expected sample counts, not real-time guarantees.
+
+## Local baseline
+
+Debian 13.3, GCC 14.2, JUCE 8.0.8, existing CMake/Ninja Release -O2 build, Xvfb software rendering; shared AMD EPYC 9V74 environment with cgroup CPU quota equivalent to 4 cores. Incremental SynthCatTests build succeeded. Two sequential benchmark datasets, 10 cases each, 2442 measured aggregate audio blocks and 210 measured GUI frame batches per invocation. Both CSVs complete; repeated invocation exit 0. All cases finite, valid snapshots, live spectrum in applicable cases; zero analysis capture drops. Frame batches over 33.333 ms: 0/210 each; worst 20.471 ms and 18.036 ms. Audio service overruns: 5 and 3; scheduled completion overruns: 7 and 4 (includes service overruns, not additive). Repeated invocation p95 service: 0.809 ms closed active 1 instance, 0.980 ms compressor 1, 3.326 ms compressor 3, 0.414 ms spectrum 96k/128. Repeated invocation p95 refresh+snapshot: loudness 6.400 ms, compressor 6.024 ms, limiter 15.395 ms, spectrum 7.953 ms, resize 7.561 ms, three compressors 14.072 ms, spectrum 96k/128 7.790 ms. Three instances means combined serial processing/render time, not per-instance timing. Do not infer native CPU percentages, GPU speed, audio underruns, or statistically significant differences from these short runs. Warm bypass still processes the chain. Some deadlines exceeded even with editor absent. No attribution to a specific cause; need longer controlled repeated tests and host measurements. No memory/RSS growth, allocation, input interaction latency, GPU or Windows benchmark in this increment.
+
+Post-build full strict regression with local original EBU v5 corpus, --fail-on-skip: 136 tests, 24379 passed checks, 0 failures, 0 skipped, exit 0. Earlier interrupted invocation not counted as pass. All three source blobs match local files. No audio fixtures, binary, screenshots or raw CSV committed. Single [skip ci] commit on feature/phase-7. Next: per-case longer duration/repeats, RSS and native event-loop/host measurements, controlled baseline comparison and investigating completion tails; proceed with compressor history and local IN/OUT meters separately.

@@ -209,7 +209,7 @@ namespace synthcat::gui
         static_assert(static_cast<unsigned>(F::Wet)==LimiterHistoryPlot::wetFlag,"History flag contract");
         const auto flags=processor.limiterOutputStatus();
         const double now=juce::Time::getMillisecondCounterHiRes();
-        const bool got=processor.readLimiterHistory(*scratch);
+        const bool got=processor.readLimiterHistory(*scratch,true);
         bool changed=false;
         if((flags&F::Unavailable)!=0)
         {

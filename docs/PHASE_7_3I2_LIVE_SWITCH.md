@@ -1,0 +1,38 @@
+# Phase 7.3i2 — experimental live phase switching
+
+Local research candidate, based on Phase 7.3i1. No GitHub writes or GitHub Actions. Retains the default OFF factory build and existing fixed IIR/FIR variants. Build SELECTABLE to expose the new controls. This is not a v0.7.0 release; binary metadata remains v0.6.0. The archive is a changed-file overlay and patch set, not a complete checkout or a Windows binary.
+
+## Design and compatibility
+
+- `ThreeBandDualPhaseCore` prepares both existing routing cores and the IIR input delay outside processing. Both compressors remain warm, with independent detectors and shared parameter targets, not identical GR histories. FIR has its existing fixed 180/2500 Hz crossovers; IIR cutoffs are adjustable and retained. Changing phase may also change the cutoff response if IIR cuts differ from FIR cuts. The IIR input delay is D+P (D=round(.02 Fs), P=256 in module); FIR latency is the same. Input delay before IIR also aligns the approximate time of its detector input with the FIR band output; the FIR band itself has noncausal-in-aligned-time response. No assertion of identical detector response or parameter-time equivalence with a nondelayed IIR.
+- `request` is processing-owner only. Linear 5 ms sample ramp begins on the next processed sample after request; retargeting starts from the current weight and reaches the target in another 5 ms. Endpoint returns the corresponding output unchanged. Both engines process continuously, including while bypassed. Reset and prepare require quiescent processing. No allocations or host calls are made for a phase request. Reset snaps to requested mode and clears delay/filter state.
+- SELECTABLE has 74 parameters. New nonautomatable APVTS choice `multiband_latency_policy` (version hint 7) is 0 Minimum Latency (legacy default), 1 Live Switch (experimental). Policy only latches on next host prepare; live phase selection is observed at block/chunk boundaries. The previous nonautomatable phase choice remains persisted. Default policy deliberately stays 0, including migration of projects missing the new parameter, because acoustic transparency is not yet demonstrated. Minimum Latency retains the prior deferred mode behavior. Live Switch fixes reported latency at FIR's latency for either mode. No calls to setLatencySamples from processBlock. Both policy and phase remain nonautomatable, although GUI/host parameter edits during streaming are read by the audio owner. Changing policy itself is not instant; stop alone need not cause prepare. No guaranteed DAW-specific behavior.
+- Status -1 not prepared, 0 IIR, 1 FIR, 2 switching. GUI marks pending policy and active mode. The shared meter history is reset when the requested live mode changes, then follows that engine alone (not the crossfaded master); the existing history is published with the same monotonic sequence. No history from the other engine is reused. Separate histories can be collected in the standalone prototype. The chain owns external bypass and retains fixed delay in either mode. IIR bypass phase interference remains a limitation. FIR pre-ringing remains intrinsic. Existing h4 rendering is experimental, not a proven full-editor improvement.
+
+## Validation performed
+
+GCC 14.2 / C++17 -O3 -Wall -Wextra -Werror: 7,015,728 assertions, 24 configurations (six sample rates, mono/stereo, both initial modes), 1.2M dynamic sample frames plus block tests, endpoints exactly equal to existing individual engines with explicit reference delay, maximum float sample discrepancy against independently evaluated ramp 5.96046e-08. Test includes reversals, reset, bypass, automation and two optional histories. Allocation version 7,015,753 assertions, positive control plus zero ordinary new/new[] on monitored path (not a general malloc/aligned-new interceptor). ASan/UBSan 7,015,728 assertions, no diagnostic. The allocation harness initially produced a GCC mismatched-new-delete diagnostic due to inlining malloc-backed replacement new; prevented inlining the replacement and reran successfully. No new standalone TSan run (core is single-owner).
+
+Module benchmark: 6 combinations (48/96/192 kHz, B32/B256), 4 repetitions, alternating order IIR/FIR/dual then dual/FIR/IIR, 700 timed callbacks per run, 16,800 per engine. Both histories enabled for dual; single history for fixed engines. Isolated, unpaced service times, not a DAW or complete plugin. 8/10/22 callbacks exceeded budget for IIR/FIR/dual respectively. Host scheduling noise and other loads may influence results. At B256 median mean budget percentages IIR/FIR/dual: 48k 1.4788/1.9026/3.5934; 96k 3.1317/4.6094/9.5562; 192k 6.4180/11.5137/18.2530. These are not worst-case CPU guarantees.
+
+Independent SciPy SOS study: 96 frozen responses over 20-20kHz, 288 steady complex-tone envelope cases at 1/5/20 ms. Unity-band-gain model, aligned IIR LR4 sums (allpass) vs delayed FIR dry. Default 48k, cuts 180/2500, ~2669.75 Hz: linear midpoint -89.8666 dB, equal-power midpoint -86.8563 dB. 5ms linear RMS envelope -4.7711 dB relative to unity. Deep cancellation is instantaneous frozen/complex-tone envelope, not attenuation sustained through the ramp or a listening-test result. Short ramps limit duration, not depth. Equal-power does not solve opposite phase. Do not market as transparent or guaranteed click-free. Investigate phase-aware bridging or perceptual evaluation before enabling by default.
+
+JUCE 8.0.8/Linux Release SELECTABLE: plugin and test executable built and linked. Initial suite 162 subtests, 28,118 checks passed, two exact sample-comparison failures, no skips. Reference test initialized nominal defaults rather than the actual APVTS raw values. Corrected only test reference to mirror the raw values, keeping exact comparisons. Final suite 162 subtests, 28,120 passed, zero failed/skipped. Official EBU 64/64 WAVs, 118 comparisons, no failures or missing/invalid files. Integration tests exercise all six rates in mono/stereo, fixed latency, reversal, exact chain dry bypass, policy latch, state migration, allocation tracking and exact module output. Editor tests cover both choices, pending/active/switching and geometry. Screenshot is a software-rendered deferred-mode editor snapshot showing new policy selector, not a real host session. Existing compiler warnings remain. No Windows, host PDC, multi-instance dual-engine whole-plugin performance or listening tests in this increment.
+
+## Apply and reproduce
+
+From 7.3i1 apply ONLY `phase-7.3i2-incremental.patch`. From f9d94470ef1054eaa691859b58d8b327da8c0dd0 apply `phase-7.3i1-cumulative.patch` then `phase-7.3i2-incremental.patch`, in that order. Both paths checked locally and files compared byte-for-byte; no remote change. The overlay contains changed files from the cumulative i1 candidate and this increment.
+
+```
+g++ -std=c++17 -O3 -Wall -Wextra -Werror -I. tools/reference/ThreeBandDualPhaseStandalone.cpp -o dual-test
+./dual-test
+./dual-test --bench > benchmark.csv
+g++ -std=c++17 -O3 -Wall -Wextra -Werror -DSYNTHCAT_TRACK_NEW -I. tools/reference/ThreeBandDualPhaseStandalone.cpp -o dual-alloc
+./dual-alloc
+g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/ThreeBandDualPhaseStandalone.cpp -o dual-san
+ASAN_OPTIONS=detect_leaks=1 ./dual-san
+python tools/reference/three_band_dual_phase_analysis.py results
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSYNTHCAT_JUCE_DIR=/path/to/JUCE -DSYNTHCAT_EXPERIMENTAL_MULTIBAND=SELECTABLE
+cmake --build build --target SynthCatTests SynthCatMasteringToolkit_VST3 --parallel 3
+SYNTHCAT_EBU_TEST_DIR=/path/to/ebu-wavs xvfb-run -a build/Source/Tests/SynthCatTests_artefacts/Release/SynthCatTests --fail-on-skip
+```

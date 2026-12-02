@@ -9,6 +9,10 @@
 #include "RunnerPolicy.h"
 #include "SynthCatTest.h"
 
+int runPluginBenchmark(bool transientOnly=false, bool reverse=false, bool multibandOnly=false, bool phaseAudit=false);
+
+int runMultibandRenderBenchmark(bool reverse);
+
 namespace
 {
     struct ConsoleRunner final : juce::UnitTestRunner
@@ -23,6 +27,28 @@ namespace
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-plugin")
+        return runPluginBenchmark();
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-transient")
+        return runPluginBenchmark(true);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-transient-reverse")
+        return runPluginBenchmark(true,true);
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-multiband")
+        return runPluginBenchmark(false,false,true);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-multiband-reverse")
+        return runPluginBenchmark(false,true,true);
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-phase-audit")
+        return runPluginBenchmark(false,false,false,true);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-phase-audit-reverse")
+        return runPluginBenchmark(false,true,false,true);
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-multiband-render")
+        return runMultibandRenderBenchmark(false);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-multiband-render-reverse")
+        return runMultibandRenderBenchmark(true);
 
     juce::String category = "SynthCat";
     bool failOnSkip = false;

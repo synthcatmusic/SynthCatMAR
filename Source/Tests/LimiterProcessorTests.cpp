@@ -27,8 +27,8 @@ public:
         begin("Registered final anchor, default bypass, active after output gain, host latency");
         {
             SynthCatProcessor p;
-            expect(p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
-            expect(!p.getChain().requestOrder({"input_gain","saturation","limiter","output_gain"}));
+            expect(p.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
+            expect(!p.getChain().requestOrder({"input_gain","saturation","compressor","transient_shaper","limiter","output_gain"}));
             expectEquals(p.apvts.getRawParameterValue(id::limiterBypass)->load(),1.f);
             set(p,id::outputGain,6.f);
             p.setRateAndBufferSizeDetails(48000,256);p.prepareToPlay(48000,256);
@@ -119,7 +119,7 @@ public:
             render();
             const auto trim=juce::Decibels::decibelsToGain(-6.f);
             expectWithinAbsoluteError(audio.getSample(0,8191),.5f*trim,1e-6f);
-            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::LocalBypass));
+            expectEquals(static_cast<juce::uint64>(p.limiterOutputStatus()),static_cast<juce::uint64>(Flags::LocalBypass));
             expect(p.readLimiterHistory(*history)&&history->count>0);
             if(history->count)
             {
@@ -128,7 +128,7 @@ public:
                 expectWithinAbsoluteError(b.outputPeak,.5f*trim,1e-6f);
             }
             set(p,id::limiterBypass,0.f);render();
-            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::Wet));
+            expectEquals(static_cast<juce::uint64>(p.limiterOutputStatus()),static_cast<juce::uint64>(Flags::Wet));
             expect(p.readLimiterHistory(*history)&&history->count>0);
             if(history->count)
             {
@@ -147,7 +147,7 @@ public:
             }
             expectEquals(p.getLatencySamples(),d);
             p.releaseResources();
-            expectEquals(p.limiterOutputStatus(),static_cast<unsigned>(Flags::Unavailable));
+            expectEquals(static_cast<juce::uint64>(p.limiterOutputStatus()),static_cast<juce::uint64>(Flags::Unavailable));
             expect(!p.readLimiterHistory(*history)&&history->count==0);
         }
         begin("State round trip and old state defaults");
@@ -177,7 +177,7 @@ public:
             expectEquals(b.apvts.getRawParameterValue(id::limiterRelease)->load(),150.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterStereoLink)->load(),100.f);
             expectEquals(b.apvts.getRawParameterValue(id::limiterLookahead)->load(),5.f);
-            expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","output_gain","limiter"});
+            expect(b.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
         }
         begin("Active limiter processBlock allocation tracking");
         if(!synthcat::test::trackingAvailable()){skip("allocation tracker unavailable");return;}

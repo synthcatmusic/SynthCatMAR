@@ -1,0 +1,25 @@
+# Phase 7.3c — independent three-band stereo dynamics core
+
+Base 5e579f850f7aa9c32fe1dbd1d96d5ed6442bb711. Standalone fixed-configuration candidate, no production signal-path or parameter/state changes. Compose two existing ThreeBandCrossoverFFT instances with three independent StereoCompressorCore instances, one per band. Existing crossover and compressor source hashes unchanged and verified locally against remote. Each band has independently configured threshold, ratio, knee, attack, release, Peak/RMS detector and stereo link. Same bounds and sanitization as existing compressor core, invalid detector falls back to Peak, nonfinite link to 100%, fixed RMS averaging 30 ms. Six detector/envelope lanes per band remain warm (18 total). Default ratio 1:1, no makeup. Multiply band input by its own linear reduction gain in double precision; expose three input/output stereo pairs and per-channel gains. No cast to float before a future final mix; no recombined audio output in this increment. Inputs are float, nonfinite sanitized by crossover. Extreme finite input can yield band amplitudes beyond float range; final rendering policy still pending. FFT arithmetic may exhibit large absolute residuals after extreme impulses, no blanket absolute-error guarantee.
+
+Prepare is quiescent and transactional for invalid settings of crossover configuration; allocation possible there, no new allocation during processing/reset by inspection. One owner. Sample API and arbitrary blocks 0..2048 with distinct nonoverlapping output storage, invalid blocks do not advance state. Mono callers duplicate input. Crossover partition sizes 128/256/512, default 256; supported rates and cutoff ranges unchanged. Latency remains D+P (D=round(.020*Fs)), no added compressor lookahead. Reset clears both crossover histories and all compressor states. Settings fixed at preparation, no runtime automation, per-band makeup/mix, solo/mute, bypass or GUI in this increment. Final PDC, phase-linear ringing tradeoffs and latency policy remain undecided.
+
+## Offline verification
+
+GCC 14.2.0 C++17 -O2 strict warnings/Werror: 3,396,254 checks passed. Same complete matrix with ASan/UBSan -O1 -g no-pie halt_on_error: 3,396,254 checks, no diagnostics. Six sample rates x three partition sizes, 18 configurations at default cutoffs. Tests: exact sample vs randomized block partition outputs, neutral ratio 1 gain and double-precision delayed reconstruction (scaled tolerance 2e-15), independent MID ratio change leaves LOW/HIGH identical, 100% linked gain, duplicated mono, nonfinite and extreme finite/denormal input, invalid prepare/calls and reset. Positive-control instrumented ordinary global new/new[] run: 3,396,273 checks passed, zero tracked allocations in tested processing/reset regions; does not instrument all malloc/aligned/nothrow or library allocations.
+
+Independent Python/SciPy reference uses firwin and fftconvolve for three complementary FIRs, explicit partition delay, lfilter RMS power and separate dB-domain recurrence for each L/R/linked envelope. Six rates, P=256, deterministic burst-modulated stereo tones/noise, mixed Peak/RMS and 100/35/0% stereo link, hard/soft knees, differing thresholds/ratios/time constants. 2,116,476 scalar comparisons across band inputs, compressed outputs and gains. Maximum absolute differences respectively 8.32667268e-16, 1.27120536e-14 and 5.89528426e-14; no failures. This is a fixed-settings oracle, not automated parameter validation or listening assessment. All three new source/test hashes match local tested files. No whole-plugin build, EBU rerun, integrated timing, Windows or native DAW run; unchanged production code still has prior 7.2f2 functional evidence. Full sanitizer matrix of 7.3b remains outstanding as a distinct test (this new composed test covers all six rates and three partitions at default cutoffs).
+
+## Reproduce
+
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/ThreeBandDynamicsStandalone.cpp -o /tmp/three-band-dynamics
+/tmp/three-band-dynamics
+python3 tools/reference/three_band_dynamics_check.py /tmp/three-band-dynamics
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -DSYNTHCAT_TRACK_NEW -I. tools/reference/ThreeBandDynamicsStandalone.cpp -o /tmp/three-band-dynamics-alloc
+/tmp/three-band-dynamics-alloc
+g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/ThreeBandDynamicsStandalone.cpp -o /tmp/three-band-dynamics-san
+ASAN_OPTIONS=halt_on_error=1 UBSAN_OPTIONS=halt_on_error=1 /tmp/three-band-dynamics-san
+```
+
+Next 7.3d: aligned reconstruction and dry/wet, per-band makeup/solo/mute and smooth control transitions, final finite float policy, exact neutral/bypass path, automation and allocation checks; benchmark actual stereo engine and investigate FFT partition bursts before host registration. Cutoff automation and host PDC require separate design. No workflow changes/dispatch, main merge, PR, tag, release or version bump. Single [skip ci] commit on feature/phase-7.
