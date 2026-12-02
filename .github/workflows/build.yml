@@ -7,7 +7,7 @@ on:
 # Phase 6 standalone increments use focused Linux CI. Full build runs for
 # pull requests, manual dispatch and main/other branch pushes.
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && contains(github.event.head_commit.message, '[diagnostics-only]') && '-diagnostics' || '' }}
+  group: build-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]')) && '-diagnostics' || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   windows-vst3:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && contains(github.event.head_commit.message, '[diagnostics-only]')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]'))) }}
     runs-on: windows-2022          # Visual Studio 2022, MSVC x64
     steps:
       - uses: actions/checkout@v4
@@ -48,7 +48,7 @@ jobs:
 
   # MSVC Debug CRT exercises malloc-family allocation tracking.
   windows-tests-debug-crt:
-    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && contains(github.event.head_commit.message, '[diagnostics-only]')) }}
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-7' && (contains(github.event.head_commit.message, '[diagnostics-only]') || contains(github.event.head_commit.message, '[compressor-only]'))) }}
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
@@ -69,43 +69,45 @@ jobs:
           python-version: '3.12'
       - name: Independent Python reference
         run: python tools/reference/compressor_check.py
+        env:
+          CXXFLAGS: -ffp-contract=off
       - name: Extended scalar tests
         run: |
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core
           /tmp/compressor-core
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor
           /tmp/stereo-compressor
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix
           /tmp/compressor-mix
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto
           /tmp/compressor-auto
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. -DSYNTHCAT_WRAP_ALLOC tools/reference/CompressorBlockStandalone.cpp -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc -o /tmp/compressor-block
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. -DSYNTHCAT_WRAP_ALLOC tools/reference/CompressorBlockStandalone.cpp -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=aligned_alloc -o /tmp/compressor-block
           /tmp/compressor-block
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history
           /tmp/compressor-history
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -pthread -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache
           /tmp/compressor-history-cache --verify-only
-          g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets
+          g++ -std=c++17 -ffp-contract=off -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets
           /tmp/compressor-presets
       - name: Address and undefined behavior sanitizers
         run: |
-          g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorCoreStandalone.cpp -o /tmp/compressor-core-san
           /tmp/compressor-core-san
-          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/StereoCompressorStandalone.cpp -o /tmp/stereo-compressor-san
           /tmp/stereo-compressor-san
-          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorMixStandalone.cpp -o /tmp/compressor-mix-san
           /tmp/compressor-mix-san
-          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -I. tools/reference/CompressorAutomationStandalone.cpp -o /tmp/compressor-auto-san
           /tmp/compressor-auto-san
-          g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorBlockStandalone.cpp -o /tmp/compressor-block-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorBlockStandalone.cpp -o /tmp/compressor-block-san
           /tmp/compressor-block-san
-          g++ -std=c++17 -O1 -g -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryStandalone.cpp -o /tmp/compressor-history-san
           /tmp/compressor-history-san
-          g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -Wall -Wextra -Wpedantic -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorHistoryCacheStandalone.cpp -o /tmp/compressor-history-cache-san
           /tmp/compressor-history-cache-san --verify-only
-          g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets-san
+          g++ -std=c++17 -ffp-contract=off -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/CompressorPresetsStandalone.cpp -o /tmp/compressor-presets-san
           /tmp/compressor-presets-san
-          CXXFLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
+          CXXFLAGS='-ffp-contract=off -fsanitize=address,undefined -fno-omit-frame-pointer' python tools/reference/compressor_check.py
         env:
           UBSAN_OPTIONS: halt_on_error=1
 

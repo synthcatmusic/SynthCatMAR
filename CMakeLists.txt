@@ -99,6 +99,15 @@ set(SYNTHCAT_SOURCES
 target_sources(SynthCatMasteringToolkit PRIVATE ${SYNTHCAT_SOURCES})
 target_include_directories(SynthCatMasteringToolkit PUBLIC Source)
 
+# Preserve identical rounding for symmetric DSP lanes and the reference tests.
+# GCC 15 can otherwise contract only one inlined evaluation into an FMA.
+# PUBLIC also applies the policy to SynthCatTests (which includes DSP headers).
+if(MSVC)
+    target_compile_options(SynthCatMasteringToolkit PUBLIC $<$<COMPILE_LANGUAGE:CXX>:/fp:precise>)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    target_compile_options(SynthCatMasteringToolkit PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
+endif()
+
 # Embed the checked-out Git revision, or explicitly mark unversioned source archives.
 find_package(Git QUIET)
 set(SYNTHCAT_BUILD_REVISION "unknown")
