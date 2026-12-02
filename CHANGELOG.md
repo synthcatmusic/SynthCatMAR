@@ -2,6 +2,12 @@
 
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
+## [0.7.1-RC1] — Signal Chain update candidate
+
+- Expose existing routing engine with a dedicated SIGNAL CHAIN view, UP/DOWN controls, fixed-stage labels, reset and pending/transition/applied status.
+- Preserve state v3, parameter IDs, DSP, latency and default order. Ignore stale row callbacks after state restore. Drag and drop deferred.
+- Added GUI regression tests for disabled/selectable multiband, anchors, live mailbox, transition completion, latency, recall, reset and layouts. Validation pending.
+
 ## [0.7.0] — Phase 7 owner-approved integration (2026-12-02)
 
 ### Added

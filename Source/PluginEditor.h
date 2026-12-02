@@ -11,6 +11,7 @@
 #include "GUI/Modules/CompressorPanel.h"
 #include "GUI/Modules/TransientShaperPanel.h"
 #include "GUI/Modules/ThreeBandPanel.h"
+#include "GUI/Modules/SignalChainPanel.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
 
@@ -24,13 +25,14 @@ public:
     void resized() override;
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { refreshLatencyLabel(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
+    void refreshMetersNow() { refreshLatencyLabel(); if (signalChainPanel.isVisible()) signalChainPanel.refreshNow(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
     void setSaturationVisible (bool visible);
     void setLimiterVisible (bool visible);
     void setCompressorVisible (bool visible);
     void setTransientVisible (bool visible);
     void setMultibandVisible (bool visible);
     void setAnalysisVisible (bool visible);
+    void setSignalChainVisible (bool visible);
     void setStereoViewVisible (bool visible) { analysisPanel.setStereoVisible (visible); }
     bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
 
@@ -65,6 +67,8 @@ private:
     bool transientVisible = false;
     std::unique_ptr<synthcat::gui::ThreeBandPanel> multibandPanel;
     juce::TextButton multibandViewButton { "MULTIBAND" };
+    synthcat::gui::SignalChainPanel signalChainPanel;
+    juce::TextButton signalChainViewButton { "SIGNAL CHAIN" };
 
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;

@@ -19,6 +19,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
       limiterPanel (p),
       compressorPanel (p),
       transientPanel (p),
+      signalChainPanel (p.getChain()),
       bypassAttachment (p.apvts, pid::globalBypass, bypassButton)
 {
     setLookAndFeel (&lookAndFeel);
@@ -64,6 +65,11 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     addAndMakeVisible (saturationViewButton);
     saturationViewButton.setTooltip ("Show saturation controls or return to the previous analysis view.");
     saturationViewButton.onClick = [this] { setSaturationVisible (!saturationVisible); };
+    addChildComponent (signalChainPanel);
+    addAndMakeVisible (signalChainViewButton);
+    signalChainViewButton.setComponentID ("signal_chain_view");
+    signalChainViewButton.setTooltip ("Show the actual module routing order and move free modules.");
+    signalChainViewButton.onClick = [this] { setSignalChainVisible (!signalChainPanel.isVisible()); };
     monitorSelector.addItem ("Stereo", 1);
     monitorSelector.addItem ("Mid solo", 2);
     monitorSelector.addItem ("Side solo", 3);
@@ -101,6 +107,7 @@ SynthCatEditor::~SynthCatEditor()
 void SynthCatEditor::setAnalysisVisible (bool visible)
 {
     processor.setAnalysisVisible (visible);
+    setSignalChainVisible (false);
     setSaturationVisible (false);
     setLimiterVisible (false);
     setCompressorVisible (false);
@@ -110,14 +117,15 @@ void SynthCatEditor::setAnalysisVisible (bool visible)
 
 void SynthCatEditor::applyAnalysisVisible (bool visible)
 {
-    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()));
-    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()));
+    loudnessPanel.setVisible (!visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible());
+    analysisPanel.setVisible (visible && !saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible());
     analysisViewButton.setButtonText (visible ? "LOUDNESS" : "SPECTRUM");
     if (analysisPanel.isVisible()) analysisPanel.refreshNow();
 }
 
 void SynthCatEditor::setSaturationVisible (bool visible)
 {
+    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
     saturationVisible = visible;
     if (visible)
     {
@@ -134,6 +142,7 @@ void SynthCatEditor::setSaturationVisible (bool visible)
 
 void SynthCatEditor::setLimiterVisible (bool visible)
 {
+    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
     limiterVisible = visible;
     if (visible)
     {
@@ -150,6 +159,7 @@ void SynthCatEditor::setLimiterVisible (bool visible)
 
 void SynthCatEditor::setCompressorVisible (bool visible)
 {
+    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
     compressorVisible = visible;
     if (visible)
     {
@@ -166,6 +176,7 @@ void SynthCatEditor::setCompressorVisible (bool visible)
 
 void SynthCatEditor::setTransientVisible (bool visible)
 {
+    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
     transientVisible=visible;
     if(visible){
         setMultibandVisible(false);
@@ -182,6 +193,7 @@ void SynthCatEditor::setTransientVisible (bool visible)
 void SynthCatEditor::setMultibandVisible(bool visible)
 {
     if (!multibandPanel) return;
+    if (visible && signalChainPanel.isVisible()) setSignalChainVisible (false);
     if (visible) {
         setSaturationVisible(false);setLimiterVisible(false);setCompressorVisible(false);setTransientVisible(false);
     }
@@ -191,9 +203,26 @@ void SynthCatEditor::setMultibandVisible(bool visible)
     if (visible) multibandPanel->refreshNow();
 }
 
+void SynthCatEditor::setSignalChainVisible (bool visible)
+{
+    if (visible)
+    {
+        setSaturationVisible (false);
+        setLimiterVisible (false);
+        setCompressorVisible (false);
+        setTransientVisible (false);
+        setMultibandVisible (false);
+    }
+    signalChainPanel.setVisible (visible);
+    signalChainViewButton.setButtonText (visible ? "RETURN" : "SIGNAL CHAIN");
+    applyAnalysisVisible (processor.getAnalysisVisible());
+    if (visible) signalChainPanel.refreshNow();
+}
+
 void SynthCatEditor::timerCallback()
 {
-    if (!saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && analysisPanel.isVisible() != processor.getAnalysisVisible())
+    if (signalChainPanel.isVisible()) signalChainPanel.refreshNow();
+    if (!saturationVisible && !limiterVisible && !compressorVisible && !transientVisible && !(multibandPanel && multibandPanel->isVisible()) && !signalChainPanel.isVisible() && analysisPanel.isVisible() != processor.getAnalysisVisible())
         applyAnalysisVisible (processor.getAnalysisVisible());
     const auto mode = processor.getMonitorMode();
     const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
@@ -277,6 +306,8 @@ void SynthCatEditor::resized()
     saturationViewButton.setBounds (nav.removeFromRight (110).reduced (0, 2));
     nav.removeFromRight (8);
     analysisViewButton.setBounds (nav.removeFromRight (120).reduced (0, 2));
+    nav.removeFromRight (8);
+    signalChainViewButton.setBounds (nav.removeFromRight (112).reduced (0, 2));
     footer.removeFromRight (8);
     monitorSelector.setBounds (footer.removeFromRight (122).reduced (0, 1));
     footer.removeFromRight (8);
@@ -299,4 +330,5 @@ void SynthCatEditor::resized()
     compressorPanel.setBounds (l.right);
     transientPanel.setBounds (l.right);
     if(multibandPanel)multibandPanel->setBounds(l.right);
+    signalChainPanel.setBounds (l.right);
 }

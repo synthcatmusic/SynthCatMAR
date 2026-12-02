@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(SynthCatMasteringToolkit VERSION 0.7.0 LANGUAGES C CXX)
+project(SynthCatMasteringToolkit VERSION 0.7.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -121,7 +121,7 @@ if(Git_FOUND)
     endif()
 endif()
 target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}"
-    SYNTHCAT_RELEASE_SUFFIX="")
+    SYNTHCAT_RELEASE_SUFFIX="-RC1")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0

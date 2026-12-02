@@ -19,3 +19,5 @@ Phase 7 RC1: main v0.6.0 at 9f70e1a; development on feature/phase-7 only. Defaul
 Phase 7 RC1 evidence (2026-12-02): Build #63 `a6be1d1` Windows Release/Debug CRT and compressor gates passed; strict owner-run Windows official EBU passed. See docs/PHASE_7_RC1_VALIDATION.md. Remote EBU download remains HTTP 403. Draft PR only until remaining host gates and owner approval. Do not upload official fixtures, owner logs or screenshots to a public repository. Existing repository visibility is not changed by this closeout.
 
 Phase 7 integration approved by owner on 2026-12-02 for PR #5. Remove editor RC1 suffix, preserve all DSP/parameter identities and commit history. After actual merge, main is the Phase 8 base; no Phase 8 implementation or release/tag automatically. Owner-reported host acceptance is not independently measured evidence. Remaining technical debt stays open; repository visibility unchanged.
+
+Signal Chain patch candidate v0.7.1-RC1 on feature/signal-chain from v0.7.0 merge 9a8344d. UI-only access to existing routing engine, no DSP, parameter or state changes. Do not merge before validation and owner approval; no tag or release.

@@ -40,6 +40,7 @@ target_sources(SynthCatTests PRIVATE
     MeteringEngineTests.cpp
     MeteringProcessorTests.cpp
     EditorRenderTests.cpp
+    SignalChainEditorTests.cpp
     EbuOfficialFilesTests.cpp)
 
 target_include_directories(SynthCatTests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
