@@ -1,11 +1,11 @@
 # SynthCat Mastering Toolkit
 
-JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.0 — Phase 7 integration.** Owner approved merging PR #5 on 2026-12-02 after reporting host checks in order. Windows Release/Debug and owner-run official EBU passed for RC1 Build #63. Final metadata build verification remains distinct from RC1 evidence. No GitHub Release or tag.
+JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.1 — adaptive routing navigation, owner-approved integration (2026-12-02).** SynthCat is the artist/brand; SynthCat Mastering Toolkit (SMT) is the product. RC1 Build #68 passed Windows Release/Debug; owner reported all DAW checks passed and approved merging. Final metadata-only build verification remains distinct from RC1 evidence. No GitHub Release or tag.
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
-## Signal Chain update (v0.7.1-RC1 candidate)
-ANALYSIS and PROCESSING footer modes replace RETURN and the separate Signal Chain page. Fixed Loudness/Spectrum/Stereo tabs and horizontal draggable processor tabs share the existing visual style. The visible processing order is the requested DSP order; Input Gain, Pre-limiter Gain and Limiter stay anchored. Alt+Left/Right offers keyboard reordering; RESET ORDER restores registration order. Pending/transitioning/applied status remains visible in Processing. No DSP, latency, parameter IDs or state format changes. Windows validation pending; see [UI design](docs/UI_DESIGN.md).
+## Signal Chain update (v0.7.1)
+ANALYSIS and PROCESSING footer modes replace RETURN and the separate Signal Chain page. Fixed Loudness/Spectrum/Stereo tabs and horizontal draggable processor tabs share the existing visual style. The visible processing order is the requested DSP order; Input Gain, Pre-limiter Gain and Limiter stay anchored. Alt+Left/Right offers keyboard reordering; RESET ORDER restores registration order. Pending/transitioning/applied status remains visible in Processing. No DSP, latency, parameter IDs or state format changes. Build #68 passed and owner accepted DAW checks; see [UI design](docs/UI_DESIGN.md) and [validation](docs/VALIDATION.md).
 
 ## Status
 
@@ -18,6 +18,7 @@ ANALYSIS and PROCESSING footer modes replace RETURN and the separate Signal Chai
 | 5 | Four saturation models, oversampling and integration | Consolidated v0.5.0 (PR #3) |
 | 6 | Lookahead true-peak limiter, controls, history, presets | Consolidated v0.6.0 |
 | 7 | Stereo compressor, transient shaper, three-band dynamics | v0.7.0; owner-approved integration; RC1 Windows and EBU passed |
+| 7.1 | Reorderable processing tabs, fixed analysis tabs, adaptive names | Owner-approved; Build #68 passed |
 | 8–12 | EQ, reference/A-B/delta, UI/localization, presets/assistant, release | Planned |
 
 ### What the plugin does today
