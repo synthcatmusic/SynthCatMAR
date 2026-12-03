@@ -30,8 +30,8 @@ inline Result proposeWheel(const State& source,Selection targets,double delta,bo
             else b[eq::q]=float(std::clamp(double(b[eq::q])*std::exp2(amount/4.),double(eq::hostFields[eq::q].lo),30.));
         }else{
             const unsigned field=action==Action::adjustGain?eq::gain:eq::range;
-            if((field==eq::gain&&!(sh<=2||sh==7||sh==8))||(field==eq::range&&(b[eq::dynamic]==0||sh>2)))return Result::unsupported;
-            b[field]=float(std::clamp(double(b[field])+amount,-30.,30.));
+            if((field==eq::gain&&!(sh<=2||sh==7||sh==8))||(field==eq::range&&((b[eq::dynamic]==0&&source.nodeModes[i]==0.f)||sh>2)))return Result::unsupported;
+            b[field]=float(std::clamp(double(b[field])+amount,-30.,field==eq::range&&source.nodeModes[i]!=0.f?0.:30.));
         }
     }
     eq::FixedEQConfiguration cfg;if(!eq::decodeUnifiedHostControls(next,rate,channels,cfg))return Result::invalid;

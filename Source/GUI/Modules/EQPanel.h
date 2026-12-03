@@ -39,7 +39,9 @@ public:
         band.setComponentID("eq_band_select");band.setTitle("Select EQ band");shape.setComponentID("eq_shape");shape.setTitle("Filter shape");shape.setTooltip("Incompatible notch, band-pass or all-pass order is reset to order 2 when selecting the shape.");
         phase.setComponentID("eq_phase_select");phase.setTitle("Requested phase mode");budget.setTitle("Latency reserve (requires prepare)");budget.setTooltip("Preset-ready reserves 12000 samples at prepare for live factory preset changes. Minimum lowers latency but can reject spectral or linear presets. Changing reserve requires host reinitialisation.");budget.setComponentID("eq_budget");
         enabled.setComponentID("eq_band_enabled");enabled.setTitle("Enable selected band");bypass.setComponentID("eq_local_bypass");bypass.setTitle("Equalizer bypass");
-        for(auto* c:std::array<juce::Component*,10>{&band,&shape,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
+        bandMode.addItemList({"Static","Dynamic","Spectral"},1);bandMode.setComponentID("eq_band_mode");bandMode.setTitle("Band processing mode");bandMode.setTooltip("Spectral: Bell or Shelf, stereo placement, attenuation only. Incompatible settings are preserved and rejected.");
+        bandMode.onChange=[this]{if(bandMode.getSelectedId()>0)setBandMode(selected,static_cast<fineq::Mode>(bandMode.getSelectedId()-1));};
+        for(auto* c:std::array<juce::Component*,11>{&band,&shape,&bandMode,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
         addAndMakeVisible(inspector);
         presetSearch.setComponentID("eq_preset_search");presetSearch.setTextToShowWhenEmpty("Search presets",theme::textDim);presetSearch.setTitle("Search factory EQ presets");
         presetChoice.setComponentID("eq_factory_presets");presetChoice.setTextWhenNothingSelected("Factory presets");presetChoice.setTitle("Factory EQ presets");
@@ -65,10 +67,20 @@ public:
         band.setSelectedId(1,juce::dontSendNotification);
         band.onChange=[this]{select(static_cast<unsigned>(std::max(1,band.getSelectedId())-1));};
         shape.onChange=[this]{if(shape.getSelectedId()>0){const unsigned v=static_cast<unsigned>(shape.getSelectedId()-1);const auto& b=controls.fixed.base.bands[selected];
+            if(controls.fixed.nodeModes[selected]!=0.f&&v>2){refreshNow();return;}
             if((v==5||v==6)&&std::fmod(b[eq::order],2.f)!=0.f)writeComplete(eq::order,2.f);
             if(v==9&&std::floor(b[eq::order])!=b[eq::order])writeComplete(eq::order,2.f);
             writeComplete(eq::shape,static_cast<float>(v));refreshNow();}};
-        enabled.onClick=[this]{writeComplete(eq::enabled,enabled.getToggleState()?1.f:0.f);refreshNow();};
+        enabled.onClick=[this]{
+            if(controls.fixed.nodeModes[selected]!=0.f){
+                endGestures();eq::EQPresetState before;
+                if(!eq::captureEQPreset(processor.apvts,before)){showPresetMessage("Cannot capture EQ state");return;}
+                auto next=before;next.controls.base.bands[selected][eq::enabled]=enabled.getToggleState()?1.f:0.f;
+                const auto applied=processor.applyEQPreset(next,&before);
+                if(applied.failed()){showPresetMessage(applied.getErrorMessage());return;}
+            }else writeComplete(eq::enabled,enabled.getToggleState()?1.f:0.f);
+            refreshNow();
+        };
         setupSlider(frequency,eq::hz,"Frequency"," Hz",10,30000,0,1000);
         setupSlider(gain,eq::gain,"Gain"," dB",-30,30,.1,0);
         setupSlider(quality,eq::q,"Q","",.1,30,0,.70710678);
@@ -125,7 +137,7 @@ public:
         auto presetRow=r.removeFromTop(25);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         auto spectrumRow=r.removeFromTop(25);spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(145,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(146,std::max(0,spectrumRow.getWidth()-157))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(57).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(50).reduced(1,1));
         auto footer=r.removeFromBottom(35);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));auto bottom=r.removeFromBottom(78);auto selectRow=bottom.removeFromTop(28);
-        band.setBounds(selectRow.removeFromLeft(106).reduced(1,0));enabled.setBounds(selectRow.removeFromLeft(86));shape.setBounds(selectRow.reduced(2,0));
+        band.setBounds(selectRow.removeFromLeft(std::min(106,selectRow.getWidth()/4)).reduced(1,0));enabled.setBounds(selectRow.removeFromLeft(std::min(86,selectRow.getWidth()/3)));bandMode.setBounds(selectRow.removeFromLeft(std::min(108,selectRow.getWidth()/2)).reduced(2,0));shape.setBounds(selectRow.reduced(2,0));
         bottom.removeFromTop(12);const int third=bottom.getWidth()/3;frequency.setBounds(bottom.removeFromLeft(third).reduced(2,4));gain.setBounds(bottom.removeFromLeft(third).reduced(2,4));quality.setBounds(bottom.reduced(2,4));
         inspector.setBounds(r.removeFromRight(std::min(285,r.getWidth()/2)));
         graph=r.reduced(32,12).withTrimmedBottom(12).toFloat();
@@ -153,11 +165,14 @@ public:
             drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
             if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
          }
-         for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)&&viewport.contains(scale.x(controls.fixed.base.bands[i][eq::hz]))){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);}
+         for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)&&viewport.contains(scale.x(controls.fixed.base.bands[i][eq::hz]))){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);
+            if(controls.fixed.nodeModes[i]!=0.f){const bool active=hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[i]&&on;g.setColour(juce::Colours::orange.withAlpha(active?1.f:.55f));g.drawEllipse(pt.x-11,pt.y-11,22,22,active?2.f:1.f);}
+            g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);}
          if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String("Requested base response | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
+        if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[selected])legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
         g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(spectrumValid?"Pre grey / Wet post cyan (dBFS) | Cuts orange (dB)":"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
@@ -185,12 +200,22 @@ public:
         const unsigned width=unsigned(processor.getMainBusNumInputChannels());
         fineq::Edit edit;const auto result=fineq::proposeCreate(before.controls,{},mode,(std::isfinite(x)&&x>=0.&&x<=1.)?viewport.toFull(x):x,y,sr,width,edit,defaults);
         if(result!=fineq::Result::ok){
-            showPresetMessage(result==fineq::Result::full?"No free EQ bands":result==fineq::Result::unsupported?"Per-band spectral mode not available yet":"Band incompatible with current EQ mode");
+            showPresetMessage(result==fineq::Result::full?"No free EQ bands or spectral lanes":result==fineq::Result::unsupported?"Spectral mode requires Bell/Shelf, stereo and nonpositive range":"Band incompatible with current EQ mode");
             return false;
         }
         const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
+    }
+    bool setBandMode(unsigned i,fineq::Mode mode){
+        endGestures();eq::EQPresetState before;
+        if(!eq::captureEQPreset(processor.apvts,before)||i>=eq::slotCount||!bandOccupied(before.controls,i)){showPresetMessage("Select a configured band");return false;}
+        fineq::Edit edit;const double sr=processor.getSampleRate()>0?processor.getSampleRate():48000.;
+        const auto result=fineq::proposeMode(before.controls,i,mode,sr,unsigned(processor.getMainBusNumInputChannels()),edit);
+        if(result!=fineq::Result::ok){showPresetMessage(result==fineq::Result::full?"No free spectral lanes":"Mode incompatible with band settings or phase");return false;}
+        const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
+        if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
+        showPresetMessage("Band mode requested");return true;
     }
     fineq::Selection selectedGraphBands() const noexcept {return graphSelection;}
     void selectGraphNode(unsigned hit,fineq::Action action){
@@ -392,7 +417,9 @@ private:
     void select(unsigned i){if(i>=eq::slotCount)return;endGestures();selected=i;selectionAnchor=i;graphSelection.reset();graphSelection.set(i);band.setSelectedId(static_cast<int>(i+1),juce::dontSendNotification);refreshNow();}
     bool gainShape() const noexcept {const auto v=controls.fixed.base.bands[selected][eq::shape];return v<=2||v==7||v==8;}
     void syncControls(){const auto& b=controls.fixed.base.bands[selected];shape.setSelectedId(static_cast<int>(std::clamp(b[eq::shape],0.f,9.f))+1,juce::dontSendNotification);enabled.setToggleState(b[eq::enabled]!=0,juce::dontSendNotification);
-        for(int i=1;i<=10;++i)shape.setItemEnabled(i,!(b[eq::dynamic]!=0&&i>3)&&!(controls.fixed.base.phase==2&&i==10));
+        bandMode.setSelectedId(1+static_cast<int>(fineq::mode(controls.fixed,selected)),juce::dontSendNotification);
+        bandMode.setEnabled(bandOccupied(controls.fixed,selected));
+        for(int i=1;i<=10;++i)shape.setItemEnabled(i,!((b[eq::dynamic]!=0||controls.fixed.nodeModes[selected]!=0.f)&&i>3)&&!(controls.fixed.base.phase==2&&i==10));
         gain.setEnabled(gainShape());frequency.setValue(b[eq::hz],juce::dontSendNotification);gain.setValue(b[eq::gain],juce::dontSendNotification);quality.setValue(b[eq::q],juce::dontSendNotification);}
     void setupSlider(juce::Slider& s,unsigned f,const char* name,const char* suffix,double lo,double hi,double step,double initial){s.setTitle(name);s.setComponentID("eq_edit_"+juce::String(eq::hostFields[f].id));s.setTooltip(name);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,72,22);s.setRange(lo,hi,step);s.setNumDecimalPlacesToDisplay(f==eq::q?2:1);if(f!=eq::gain)s.setSkewFactorFromMidPoint(initial);s.setTextValueSuffix(suffix);s.setDoubleClickReturnValue(true,initial);
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
@@ -424,7 +451,7 @@ private:
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
-    juce::ComboBox band,shape,phase,budget,spectrumChoice;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality;juce::Label status;
+    juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality;juce::Label status;
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};

@@ -68,7 +68,9 @@ private:
         }
         p->setValueNotifyingHost(normalized);
     }if(own)end(r);if(onEdit)onEdit();}
-    void syncRows(){for(auto& row:rows){auto& r=*row;const auto v=value(r.key);if(auto* c=dynamic_cast<juce::ComboBox*>(r.control.get())){c->setSelectedId(static_cast<int>(v)+1,juce::dontSendNotification);if(r.key.scope==Scope::band&&r.key.field==eq::placement)for(int i=1;i<=5;++i)c->setItemEnabled(i,channels==2||i<=2);}else if(auto* t=dynamic_cast<juce::ToggleButton*>(r.control.get())){t->setToggleState(v!=0,juce::dontSendNotification);if(r.key.scope==Scope::band&&r.key.field==eq::dynamic)t->setEnabled(v!=0||(controls.base.phase!=2&&controls.base.bands[bandIndex][eq::shape]<=2));}else if(auto* sl=dynamic_cast<juce::Slider*>(r.control.get()))sl->setValue(v,juce::dontSendNotification);}}
+    void syncRows(){for(auto& row:rows){auto& r=*row;const auto v=value(r.key);const bool spectral=controls.nodeModes[bandIndex]!=0.f;r.control->setEnabled(true);if(auto* c=dynamic_cast<juce::ComboBox*>(r.control.get())){c->setSelectedId(static_cast<int>(v)+1,juce::dontSendNotification);if(r.key.scope==Scope::band&&r.key.field==eq::placement)for(int i=1;i<=5;++i)c->setItemEnabled(i,channels==2||i<=2);}else if(auto* t=dynamic_cast<juce::ToggleButton*>(r.control.get())){t->setToggleState(v!=0,juce::dontSendNotification);if(r.key.scope==Scope::band&&r.key.field==eq::dynamic)t->setEnabled(v!=0||(controls.base.phase!=2&&controls.base.bands[bandIndex][eq::shape]<=2));}else if(auto* sl=dynamic_cast<juce::Slider*>(r.control.get()))sl->setValue(v,juce::dontSendNotification);
+        if(r.key.scope==Scope::band){if(spectral&&!spectralInspectorEditable(r.key.field))r.control->setEnabled(false);if(r.key.field==eq::range){r.label.setText(spectral?"Spectral depth":"Range",juce::dontSendNotification);r.control->setTooltip(spectral?"Attenuation only: -30 to 0 dB":"Dynamic gain range");}}
+    }}
     APVTS& state;std::function<void()> onEdit;juce::ComboBox page,region;juce::Component body;juce::Viewport view;std::vector<std::unique_ptr<Row>> rows;eq::FixedHostControls controls;unsigned bandIndex=0,regionIndex=0,channels=2;
 };
 }

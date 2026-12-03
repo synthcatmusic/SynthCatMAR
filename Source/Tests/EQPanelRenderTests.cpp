@@ -69,7 +69,8 @@ void runTest() override {
  expectEquals(sel->getSelectedId(),3);expectEquals(raw(2,enabled),1.f);expectEquals(raw(2,dynamic),1.f);expectEquals(raw(2,synthcat::eq::shape),2.f);
  for(unsigned i=0;i<slotCount;++i)if(i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
- expect(!panel->createBandAt(.5,.5,Mode::spectral));expect(!panel->createBandAt(-1.,.5,Mode::stationary));
+ expect(!panel->createBandAt(.5,.5,Mode::spectral)); // minimum reserve cannot activate the stage
+ expect(!panel->createBandAt(-1.,.5,Mode::stationary));
  EQPresetState unchanged;expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expect(p->applyEQPreset(before,&before).failed());expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expectEquals(p->getLatencySamples(),latency);
@@ -107,6 +108,27 @@ void runTest() override {
  const unsigned created=unsigned(sel->getSelectedId()-1);expect(created<slotCount);if(created<slotCount)expectWithinAbsoluteError(double(raw(created,hz)),zoomHz,.02);
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
  before=after;panel->resetFrequencyView();expectEquals(panel->frequencyViewport().span(),1.);expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));expectEquals(p->getLatencySamples(),latency);
+ begin("FineQ spectral graph creation, mode selector and range restrictions");
+ p->releaseResources();
+ auto* reserve=p->apvts.getParameter(hostBudgetId);expect(reserve!=nullptr);if(!reserve)return;
+ reserve->setValueNotifyingHost(reserve->convertTo0to1(2.f));p->prepareToPlay(48000.,257);
+ const auto spectralLatency=p->getLatencySamples();expectEquals(p->eqControlStatus(),1);
+ expect(captureEQPreset(p->apvts,before));
+ expect(panel->createBandAt(.65,.5,Mode::spectral));expect(captureEQPreset(p->apvts,after));
+ const unsigned nodeSlot=unsigned(sel->getSelectedId()-1);expect(nodeSlot<slotCount);if(nodeSlot>=slotCount)return;
+ expectEquals(after.controls.nodeModes[nodeSlot],1.f);expectEquals(raw(nodeSlot,dynamic),0.f);expectEquals(raw(nodeSlot,range),-6.f);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ for(unsigned i=0;i<slotCount;++i)if(i!=nodeSlot)expect(after.controls.base.bands[i]==before.controls.base.bands[i]&&after.controls.nodeModes[i]==before.controls.nodeModes[i]);
+ auto* modeChoice=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_mode"));expect(modeChoice&&modeChoice->getSelectedId()==3);if(!modeChoice)return;
+ expect(panel->adjustGraphWheel(nodeSlot,-2.,{false,true,false}));expectWithinAbsoluteError(raw(nodeSlot,range),-8.f,.001f);
+ page->setSelectedId(2,juce::sendNotificationSync);
+ auto* ordinaryThreshold=body->findChildWithID("eq_adv_threshold");auto* spectralDepth=dynamic_cast<juce::Slider*>(body->findChildWithID("eq_adv_range"));
+ expect(ordinaryThreshold&&!ordinaryThreshold->isEnabled());expect(spectralDepth&&spectralDepth->isEnabled());if(spectralDepth)spectralDepth->setValue(10.,juce::sendNotificationSync);
+ expectEquals(raw(nodeSlot,range),0.f);
+ modeChoice->setSelectedId(1,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),0.f);
+ modeChoice->setSelectedId(2,juce::sendNotificationSync);expectEquals(raw(nodeSlot,dynamic),1.f);
+ modeChoice->setSelectedId(3,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),1.f);expectEquals(raw(nodeSlot,dynamic),0.f);
+ expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;

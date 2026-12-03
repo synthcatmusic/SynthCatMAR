@@ -17,7 +17,7 @@ void runTest() override {
  begin("Stable slots, capacity and atomic proposed creation across supported rates");
  for(double rate:{44100.,48000.,88200.,96000.,176400.,192000.})for(unsigned ch:{1u,2u}){
     State s;s.spectral[0][eq::spEnabled]=1;s.global[eq::spectralEnabled]=1;const auto initial=s;Selection reserved;reserved.set(1);Edit edit;
-    expect(proposeCreate(s,reserved,Mode::spectral,.5,.5,rate,ch,edit)==Result::unsupported);expect(sameState(s,initial));
+    expect(proposeCreate(s,reserved,Mode::spectral,.5,.5,rate,ch,edit)==Result::ok);expect(edit.valid&&edit.after.nodeModes[edit.slot]==1.f);expect(sameState(s,initial));
     for(unsigned i=0;i<noSlot-1;++i){const auto slot=i==0?0:i+1;const auto result=proposeCreate(s,reserved,i%2?Mode::dynamic:Mode::stationary,.2+.6*i/(noSlot-1),.6,rate,ch,edit);expect(result==Result::ok);if(result!=Result::ok)break;expectEquals(edit.slot,slot);expect(sameState(s,edit.before));expect(commit(s,edit)==Result::ok);expect(occupied(s,slot));expect(commit(s,edit)==Result::stale);expect(s.spectral==initial.spectral&&s.global==initial.global);}
     expect(proposeCreate(s,reserved,Mode::stationary,.5,.5,rate,ch,edit)==Result::full);expectEquals(freeSlot(s),1u);s.base.bands[1][eq::gain]=3;expect(occupied(s,1));expectEquals(freeSlot(s),noSlot);
  }
