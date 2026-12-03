@@ -142,6 +142,22 @@ void runTest() override {
  const unsigned created=unsigned(sel->getSelectedId()-1);expect(created<slotCount);if(created<slotCount)expectWithinAbsoluteError(double(raw(created,hz)),zoomHz,.02);
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
  before=after;panel->resetFrequencyView();expectEquals(panel->frequencyViewport().span(),1.);expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));expectEquals(p->getLatencySamples(),latency);
+ begin("Selectable vertical range is view-only and uses consistent creation and drag gain");
+ auto* vertical=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_vertical_range"));
+ expect(vertical&&vertical->getSelectedId()==4);if(!vertical)return;
+ expect(captureEQPreset(p->apvts,before));
+ for(int i=1;i<=4;++i){
+    vertical->setSelectedId(i,juce::sendNotificationSync);
+    const double ranges[]{3.,6.,12.,30.};expectEquals(panel->verticalRangeDb(),ranges[i-1]);
+    expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));expectEquals(p->getLatencySamples(),latency);
+ }
+ expect(!panel->setVerticalRange(4.));expectEquals(panel->verticalRangeDb(),30.);
+ expect(panel->setVerticalRange(3.));expect(panel->createBandAt(.55,.25,Mode::stationary));
+ const unsigned precisionSlot=unsigned(sel->getSelectedId()-1);expect(precisionSlot<slotCount);if(precisionSlot>=slotCount)return;
+ expectWithinAbsoluteError(raw(precisionSlot,gain),1.5f,.051f);
+ expect(panel->beginGroupDrag(precisionSlot,{}));expect(panel->updateGroupDrag(0.,-.1,true));panel->finishGroupDrag();
+ expectWithinAbsoluteError(raw(precisionSlot,gain),2.1f,.051f);
+ expect(panel->setVerticalRange(30.));expectWithinAbsoluteError(raw(precisionSlot,gain),2.1f,.051f);expectEquals(p->getLatencySamples(),latency);
  begin("FineQ spectral graph creation, mode selector and range restrictions");
  p->releaseResources();
  auto* reserve=p->apvts.getParameter(hostBudgetId);expect(reserve!=nullptr);if(!reserve)return;

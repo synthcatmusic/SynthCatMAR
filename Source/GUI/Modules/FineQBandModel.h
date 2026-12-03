@@ -1,5 +1,6 @@
 #pragma once
 #include "../../DSP/EQ/SpectralNodeMapping.h"
+#include "FineQVerticalRange.h"
 #include <bitset>
 #include <algorithm>
 #include <cmath>
@@ -96,15 +97,15 @@ inline Result proposeMode(const State& source,unsigned i,Mode m,double rate,unsi
     next.valid=true;out=next;return Result::ok;
 }
 // Legacy regions stay independent; spectral creation uses a free parametric slot.
-inline Result proposeCreate(const State& source,Selection reserved,Mode m,double x,double y,double rate,unsigned channels,Edit& out,const eq::HostControls& defaults=eq::HostControls{}) noexcept {
+inline Result proposeCreate(const State& source,Selection reserved,Mode m,double x,double y,double rate,unsigned channels,Edit& out,const eq::HostControls& defaults=eq::HostControls{},double verticalDb=30.) noexcept {
     out.valid=false; // a rejected proposal cannot accidentally commit an earlier edit
-    if((m!=Mode::stationary&&m!=Mode::dynamic&&m!=Mode::spectral)||!std::isfinite(x)||!std::isfinite(y)||x<0||x>1||y<0||y>1||!std::isfinite(rate)||rate<8000||rate>384000)return Result::invalid;
+    if(!VerticalRange::valid(verticalDb)||(m!=Mode::stationary&&m!=Mode::dynamic&&m!=Mode::spectral)||!std::isfinite(x)||!std::isfinite(y)||x<0||x>1||y<0||y>1||!std::isfinite(rate)||rate<8000||rate>384000)return Result::invalid;
     const unsigned i=freeSlot(source,reserved,defaults);if(i==noSlot)return Result::full;
     Edit next;next.before=source;next.after=source;next.slot=i;
     auto& b=next.after.base.bands[i];const auto sh=suggestShape(x,y,m);
     b[eq::shape]=static_cast<float>(sh);b[eq::enabled]=1.f;b[eq::dynamic]=m==Mode::dynamic?1.f:0.f;
     b[eq::hz]=static_cast<float>(10.*std::exp(x*std::log(std::clamp(rate*.499,20.,30000.)/10.)));
-    b[eq::gain]=(sh==eq::SlotShape::lowCut||sh==eq::SlotShape::highCut||sh==eq::SlotShape::notch)?0.f:static_cast<float>(30.-60.*y);
+    b[eq::gain]=(sh==eq::SlotShape::lowCut||sh==eq::SlotShape::highCut||sh==eq::SlotShape::notch)?0.f:static_cast<float>(VerticalRange::gain(y,verticalDb));
     next.after.nodeModes[i]=m==Mode::spectral?1.f:0.f;
     const auto result=validateEdit(next.after,rate,channels);if(result!=Result::ok)return result;
     next.valid=true;out=next;return Result::ok;
