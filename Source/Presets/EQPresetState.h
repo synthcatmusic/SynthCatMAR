@@ -42,12 +42,12 @@ inline juce::Result decodeEQPreset(const juce::String& text,EQPresetState& out){
 }
 // All allocations, conversions and validation occur before sending gestures.
 struct EQPresetWrite {juce::RangedAudioParameter* parameter;float normalised;};
-inline juce::Result planEQPreset(juce::AudioProcessorValueTreeState& state,const EQPresetState& p,double rate,unsigned channels,unsigned reserve,std::vector<EQPresetWrite>& out){
+inline juce::Result planEQPreset(juce::AudioProcessorValueTreeState& state,const EQPresetState& p,double rate,unsigned channels,unsigned reserve,std::vector<EQPresetWrite>& out,bool changedOnly=false){
     unsigned required=0;if(!validateEQPreset(p,rate,channels,required))return juce::Result::fail("Preset incompatible with current channel layout or EQ mode");
     if(!state.getParameter(hostBudgetId))return juce::Result::fail("Automatic EQ unavailable");
     if(required>reserve)return juce::Result::fail("Preset needs "+juce::String(required)+" samples; increase EQ reserve and prepare again");
     auto converted=p;std::vector<EQPresetWrite> next;next.reserve(presetFieldCount);
-    if(!visitEQPreset(converted,[&](const juce::String& id,float& value){auto* param=state.getParameter(id);if(!param)return false;const auto& range=param->getNormalisableRange();if(value<range.start||value>range.end)return false;const auto normalized=param->convertTo0to1(value);if(!std::isfinite(normalized)||normalized<0||normalized>1)return false;value=param->convertFrom0to1(normalized);if(param->getValue()!=normalized)next.push_back({param,normalized});return true;}))return juce::Result::fail("Preset parameter conversion failed");
+    if(!visitEQPreset(converted,[&](const juce::String& id,float& value){auto* param=state.getParameter(id);if(!param)return false;const auto& range=param->getNormalisableRange();if(value<range.start||value>range.end)return false;const auto* raw=state.getRawParameterValue(id);if(!raw)return false;const bool unchanged=changedOnly&&raw->load()==value;const auto normalized=param->convertTo0to1(value);if(!std::isfinite(normalized)||normalized<0||normalized>1)return false;value=param->convertFrom0to1(normalized);if(!unchanged&&param->getValue()!=normalized)next.push_back({param,normalized});return true;}))return juce::Result::fail("Preset parameter conversion failed");
     if(!validateEQPreset(converted,rate,channels,required)||required>reserve)return juce::Result::fail("Preset incompatible after parameter conversion");
     out=std::move(next);return juce::Result::ok();
 }

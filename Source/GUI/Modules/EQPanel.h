@@ -3,6 +3,7 @@
 #include "../../DSP/EQ/AutomaticEQHostControls.h"
 #include "../../DSP/EQ/EQHostParameters.h"
 #include "EQGraphModel.h"
+#include "FineQBandModel.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
 #include "EQInspector.h"
@@ -142,7 +143,7 @@ public:
             drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
             if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
          }
-         for(unsigned i=0;i<eq::slotCount;++i)if(controls.fixed.base.bands[i][eq::enabled]!=0||i==selected){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(i==selected?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,i==selected?2.f:1.f);g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);}
+         for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphHasSelection&&i==selected?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphHasSelection&&i==selected?2.f:1.f);g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String("Requested base response | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
@@ -150,15 +151,62 @@ public:
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(spectrumValid?"Pre grey / Wet post cyan (dBFS) | Cuts orange (dB)":"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
         g.setColour(theme::textDim);g.drawText("Frequency",frequency.getX(),frequency.getY()-12,frequency.getWidth(),12,juce::Justification::centred);g.drawText("Gain",gain.getX(),gain.getY()-12,gain.getWidth(),12,juce::Justification::centred);g.drawText("Q",quality.getX(),quality.getY()-12,quality.getWidth(),12,juce::Justification::centred);
     }
-    void mouseDown(const juce::MouseEvent& e) override {
-        if(!e.mods.isLeftButtonDown()||!graph.contains(e.position))return;
-        float closest=13.f;unsigned pick=eq::slotCount;
-        // Selected wins exact ties; visible nodes only.
-        for(unsigned j=0;j<eq::slotCount;++j){const unsigned i=(selected+j)%eq::slotCount;if(controls.fixed.base.bands[i][eq::enabled]==0&&i!=selected)continue;const auto d=e.position.getDistanceFrom(node(i));if(d<closest){closest=d;pick=i;}}
-        if(pick==eq::slotCount)return;select(pick);dragging=true;begin(eq::hz);if(gainShape())begin(eq::gain);
+    // Shared message-thread entry point for graph clicks and native integration tests.
+    // No implicit bypass, phase, reservation or independent spectral-region changes.
+    bool createBandAt(double x,double y,fineq::Mode mode){
+        endGestures();
+        eq::EQPresetState before;
+        if(!eq::captureEQPreset(processor.apvts,before)){showPresetMessage("Cannot capture EQ state");return false;}
+        eq::HostControls defaults;
+        for(unsigned i=0;i<eq::slotCount;++i)for(unsigned f=0;f<eq::fieldCount;++f){
+            const auto v=before.controls.base.bands[i][f];
+            auto* p=params[i][f];if(!p){showPresetMessage("EQ parameter unavailable");return false;}
+            defaults.bands[i][f]=isDefaultField(i,f,v)?v:p->convertFrom0to1(p->getDefaultValue());
+        }
+        const double sr=processor.getSampleRate()>0?processor.getSampleRate():48000.;
+        const unsigned width=unsigned(processor.getMainBusNumInputChannels());
+        fineq::Edit edit;const auto result=fineq::proposeCreate(before.controls,{},mode,x,y,sr,width,edit,defaults);
+        if(result!=fineq::Result::ok){
+            showPresetMessage(result==fineq::Result::full?"No free EQ bands":result==fineq::Result::unsupported?"Per-band spectral mode not available yet":"Band incompatible with current EQ mode");
+            return false;
+        }
+        const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
+        if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
+        select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
     }
-    void mouseDrag(const juce::MouseEvent& e) override {if(!dragging||graph.isEmpty())return;const EQGraphScale scale(rate);write(eq::hz,static_cast<float>(scale.frequency((e.position.x-graph.getX())/graph.getWidth())));if(gestures[eq::gain])write(eq::gain,static_cast<float>(scale.gain((e.position.y-graph.getY())/graph.getHeight())));refreshNow();}
-    void mouseUp(const juce::MouseEvent&) override{endGestures();}
+    void mouseDown(const juce::MouseEvent& e) override {
+        endGestures();
+        if(!e.mods.isLeftButtonDown()||!graph.contains(e.position))return;
+        // Avoid creating twice when the first click of a double click created a
+        // cut/notch whose displayed node is vertically offset from the click.
+        if(e.getNumberOfClicks()>1&&lastClickCreated&&e.position.getDistanceFrom(lastCreatePosition)<13.f){lastClickCreated=false;return;}
+        lastClickCreated=false;
+        readControls();std::array<fineq::Node,eq::slotCount> nodes{};
+        for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)){const auto p=node(i);nodes[i]={i,p.x,p.y};}
+        const auto pick=fineq::hitTest(nodes,e.position.x,e.position.y,13.,graphHasSelection?selected:fineq::noSlot);
+        if(pick==fineq::noSlot){
+            pendingClick=true;clickPosition=e.position;clickModifiers={e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()};clickCount=e.getNumberOfClicks();return;
+        }
+        // Modified node gestures belong to the next graph-editing increment.
+        if(e.mods.isCtrlDown()||e.mods.isAltDown()||e.mods.isShiftDown())return;
+        select(pick);dragging=true;begin(eq::hz);if(gainShape())begin(eq::gain);
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {
+        if(pendingClick&&e.mouseWasDraggedSinceMouseDown())pendingClick=false;
+        if(!dragging||graph.isEmpty())return;
+        const EQGraphScale scale(rate);write(eq::hz,static_cast<float>(scale.frequency((e.position.x-graph.getX())/graph.getWidth())));if(gestures[eq::gain])write(eq::gain,static_cast<float>(scale.gain((e.position.y-graph.getY())/graph.getHeight())));refreshNow();
+    }
+    void mouseUp(const juce::MouseEvent& e) override{
+        const bool click=pendingClick&&!e.mouseWasDraggedSinceMouseDown()&&graph.contains(e.position)&&graph.contains(clickPosition);
+        const auto position=clickPosition;const auto modifiers=clickModifiers;const auto count=clickCount;
+        endGestures();if(!click)return;
+        const auto action=fineq::resolve(fineq::Context::background,count>1?fineq::Event::doubleClick:fineq::Event::click,modifiers,graphHasSelection);
+        if(action==fineq::Action::deselect){graphHasSelection=false;repaint();return;}
+        if(action!=fineq::Action::create&&action!=fineq::Action::createDynamic&&action!=fineq::Action::createSpectral)return;
+        const auto mode=action==fineq::Action::createSpectral?fineq::Mode::spectral:action==fineq::Action::createDynamic?fineq::Mode::dynamic:fineq::Mode::stationary;
+        lastClickCreated=createBandAt(double(position.x-graph.getX())/graph.getWidth(),double(position.y-graph.getY())/graph.getHeight(),mode);
+        lastCreatePosition=position;
+    }
 private:
     static const decltype(eq::factory::makeBank())& factoryBank(){static const auto bank=eq::factory::makeBank();return bank;}
     void rebuildPresetList(){
@@ -224,7 +272,16 @@ private:
         for(unsigned i=0;i<eq::slotCount;++i){for(unsigned f=0;f<eq::fieldCount;++f)controls.fixed.base.bands[i][f]=read(raw[i][f],eq::hostFields[f].initial);for(unsigned f=0;f<eq::spFieldCount;++f)controls.fixed.spectral[i][f]=read(spRaw[i][f],eq::spFields[f].initial);}
         for(unsigned f=0;f<eq::fixedFieldCount;++f)controls.fixed.global[f]=read(fixedRaw[f],eq::fixedFields[f].initial);
     }
-    void select(unsigned i){if(i>=eq::slotCount)return;endGestures();selected=i;band.setSelectedId(static_cast<int>(i+1),juce::dontSendNotification);refreshNow();}
+    bool isDefaultField(unsigned i,unsigned f,float v) const noexcept {
+        const auto* p=params[i][f];
+        // APVTS normalisation can slightly change a default raw float.
+        return v==eq::hostFields[f].initial||(p&&v==p->convertFrom0to1(p->getDefaultValue()));
+    }
+    bool bandOccupied(const eq::FixedHostControls& state,unsigned i) const noexcept {
+        for(unsigned f=0;f<eq::fieldCount;++f)if(!isDefaultField(i,f,state.base.bands[i][f]))return true;
+        return false;
+    }
+    void select(unsigned i){if(i>=eq::slotCount)return;endGestures();selected=i;graphHasSelection=true;band.setSelectedId(static_cast<int>(i+1),juce::dontSendNotification);refreshNow();}
     bool gainShape() const noexcept {const auto v=controls.fixed.base.bands[selected][eq::shape];return v<=2||v==7||v==8;}
     void syncControls(){const auto& b=controls.fixed.base.bands[selected];shape.setSelectedId(static_cast<int>(std::clamp(b[eq::shape],0.f,9.f))+1,juce::dontSendNotification);enabled.setToggleState(b[eq::enabled]!=0,juce::dontSendNotification);
         for(int i=1;i<=10;++i)shape.setItemEnabled(i,!(b[eq::dynamic]!=0&&i>3)&&!(controls.fixed.base.phase==2&&i==10));
@@ -233,7 +290,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);dragging=false;}
+    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);dragging=false;pendingClick=false;}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graph.getX()+graph.getWidth()*static_cast<float>(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(scale.y(g?b[eq::gain]:0))};}
@@ -257,6 +314,8 @@ private:
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
     std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false,dragging=false;
+    bool graphHasSelection=false,pendingClick=false,lastClickCreated=false;
+    juce::Point<float> clickPosition,lastCreatePosition;fineq::Modifiers clickModifiers{};int clickCount=0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQPanel)
 };
 }

@@ -326,7 +326,7 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
     setAnalysisVisible (a.analysisVisible);
 }
 
-juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset)
+juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset,const synthcat::eq::EQPresetState* expected)
 {
     using namespace synthcat::eq;
     auto* budget=apvts.getRawParameterValue(hostBudgetId);
@@ -339,9 +339,17 @@ juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState&
     const unsigned reserve=eqStreamActive()?eqPreparedReserve.load(std::memory_order_acquire):choice==0?AutomaticEQBridge::maxBudget:reservedBudgets[unsigned(choice)];
     const double sr=getSampleRate()>0?getSampleRate():48000.;
     std::vector<EQPresetWrite> writes;
-    auto result=planEQPreset(apvts,preset,sr,unsigned(getMainBusNumInputChannels()),reserve,writes);
+    const auto stillCurrent=[&]{
+        if(!expected)return true;
+        EQPresetState current;
+        return captureEQPreset(apvts,current)&&current.bypass==expected->bypass&&
+            current.controls.base==expected->controls.base&&current.controls.global==expected->controls.global&&current.controls.spectral==expected->controls.spectral;
+    };
+    if(!stillCurrent())return juce::Result::fail("EQ changed; retry edit");
+    auto result=planEQPreset(apvts,preset,sr,unsigned(getMainBusNumInputChannels()),reserve,writes,expected!=nullptr);
     if(result.failed())return result;
     synthcat::dsp::EQHostModule::StateRestoreScope restoring(eqModule);
+    if(!stillCurrent())return juce::Result::fail("EQ changed; retry edit");
     for(const auto& w:writes){w.parameter->beginChangeGesture();w.parameter->setValueNotifyingHost(w.normalised);w.parameter->endChangeGesture();}
     return juce::Result::ok();
 }

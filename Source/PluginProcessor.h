@@ -101,7 +101,7 @@ public:
     // 0: Minimum Phase; 1: Linear Phase; 2: transitioning. Policy: -1 inactive, 0 minimum, 1 live.
     // -1 absent; 0 stopped, 1 accepted/ready, 2 rejected, 3 unavailable, 4 needs prepare, 5 busy.
     // Message-thread-only EQ preset loading; the rest of the chain is untouched.
-    juce::Result applyEQPreset(const synthcat::eq::EQPresetState&);
+    juce::Result applyEQPreset(const synthcat::eq::EQPresetState&,const synthcat::eq::EQPresetState* expected=nullptr);
     bool readEQDisplay(synthcat::eq::EQDisplaySnapshot&) noexcept;
     bool readEQProgramme(synthcat::eq::EQProgrammeFrame&) noexcept;
     void setEQProgrammeEnabled(bool enabled) noexcept;

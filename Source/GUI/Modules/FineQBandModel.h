@@ -35,13 +35,17 @@ inline Action resolve(Context c,Event e,Modifiers m,bool hasSelection) noexcept 
     return Action::none;
 }
 inline Mode mode(const eq::HostBandValues& b) noexcept {return b[eq::dynamic]!=0?Mode::dynamic:Mode::stationary;}
+inline bool occupied(const State& s,unsigned i,const eq::HostControls& defaults) noexcept {
+    if(i>=noSlot)return false;
+    return s.base.bands[i]!=defaults.bands[i];
+}
 inline bool occupied(const State& s,unsigned i) noexcept {
     if(i>=noSlot)return false;
     for(unsigned f=0;f<eq::fieldCount;++f)if(s.base.bands[i][f]!=eq::hostFields[f].initial)return true;
     return false;
 }
-inline unsigned freeSlot(const State& s,const Selection& reserved={}) noexcept {
-    for(unsigned i=0;i<noSlot;++i)if(!occupied(s,i)&&!reserved.test(i))return i;
+inline unsigned freeSlot(const State& s,const Selection& reserved={},const eq::HostControls& defaults=eq::HostControls{}) noexcept {
+    for(unsigned i=0;i<noSlot;++i)if(!occupied(s,i,defaults)&&!reserved.test(i))return i;
     return noSlot;
 }
 inline Selection rangeSelection(const State& s,unsigned a,unsigned b) noexcept {
@@ -70,11 +74,11 @@ enum class Result { ok,invalid,full,unsupported,stale };
 struct Edit { State before{},after{};unsigned slot=noSlot;bool valid=false; };
 // The legacy spectral regions remain independent. Spectral intent resolves above
 // but cannot be committed until the per-band spectral schema/DSP is implemented.
-inline Result proposeCreate(const State& source,Selection reserved,Mode m,double x,double y,double rate,unsigned channels,Edit& out) noexcept {
+inline Result proposeCreate(const State& source,Selection reserved,Mode m,double x,double y,double rate,unsigned channels,Edit& out,const eq::HostControls& defaults=eq::HostControls{}) noexcept {
     out.valid=false; // a rejected proposal cannot accidentally commit an earlier edit
     if(m==Mode::spectral)return Result::unsupported;
     if((m!=Mode::stationary&&m!=Mode::dynamic)||!std::isfinite(x)||!std::isfinite(y)||x<0||x>1||y<0||y>1||!std::isfinite(rate)||rate<8000||rate>384000)return Result::invalid;
-    const unsigned i=freeSlot(source,reserved);if(i==noSlot)return Result::full;
+    const unsigned i=freeSlot(source,reserved,defaults);if(i==noSlot)return Result::full;
     Edit next;next.before=source;next.after=source;next.slot=i;
     auto& b=next.after.base.bands[i];const auto sh=suggestShape(x,y,m);
     b[eq::shape]=static_cast<float>(sh);b[eq::enabled]=1.f;b[eq::dynamic]=m==Mode::dynamic?1.f:0.f;

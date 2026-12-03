@@ -56,6 +56,23 @@ void runTest() override {
     page->setSelectedId(1,juce::sendNotificationSync);auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(im,*out);}
  }
+ begin("FineQ contextual creation writes only the selected free slot");
+ using synthcat::gui::fineq::Mode;
+ EQPresetState before,after;expect(captureEQPreset(p->apvts,before));const int latency=p->getLatencySamples();
+ expect(panel->createBandAt(.5,.4,Mode::stationary));expect(captureEQPreset(p->apvts,after));
+ expectEquals(sel->getSelectedId(),1);expectEquals(raw(0,enabled),1.f);expectEquals(raw(0,synthcat::eq::shape),0.f);expectWithinAbsoluteError(raw(0,gain),6.f,.001f);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass&&after.controls.base.phase==before.controls.base.phase);
+ for(unsigned i=1;i<slotCount;++i)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
+ // A disabled, non-default slot is not free.
+ auto* used=p->apvts.getParameter(bandParameterId(1,gain));used->setValueNotifyingHost(used->convertTo0to1(2.f));
+ expect(captureEQPreset(p->apvts,before));expect(panel->createBandAt(.95,.6,Mode::dynamic));expect(captureEQPreset(p->apvts,after));
+ expectEquals(sel->getSelectedId(),3);expectEquals(raw(2,enabled),1.f);expectEquals(raw(2,dynamic),1.f);expectEquals(raw(2,synthcat::eq::shape),2.f);
+ for(unsigned i=0;i<slotCount;++i)if(i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ expect(!panel->createBandAt(.5,.5,Mode::spectral));expect(!panel->createBandAt(-1.,.5,Mode::stationary));
+ EQPresetState unchanged;expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
+ expect(p->applyEQPreset(before,&before).failed());expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
+ expectEquals(p->getLatencySamples(),latency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
