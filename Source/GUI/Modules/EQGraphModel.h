@@ -25,6 +25,23 @@ inline bool sameStationaryGraph(const eq::FixedHostControls& a,const eq::FixedHo
             if(a.base.bands[i][j]!=b.base.bands[i][j])return false;
     return true;
 }
+// Range affects only the displayed dynamic target envelope, not the base response.
+inline bool sameRequestedGraph(const eq::FixedHostControls& a,const eq::FixedHostControls& b) noexcept {
+    if(!sameStationaryGraph(a,b))return false;
+    for(unsigned i=0;i<eq::slotCount;++i)if(a.base.bands[i][eq::enabled]!=0.f&&a.base.bands[i][eq::dynamic]!=0.f&&a.base.bands[i][eq::range]!=b.base.bands[i][eq::range])return false;
+    return true;
+}
+// Frozen minimum-phase response of the dynamic gain filter. Applied gain is
+// total gain, not the detector delta. DynamicGainFilter uses the equivalent SVF.
+template<std::size_t N> bool dynamicResponse(const eq::SlotSettings& s,double fs,double totalDb,std::array<float,N>& out) noexcept {
+    static_assert(N>=2);
+    if(!s.enabled||static_cast<unsigned>(s.shape)>2||!std::isfinite(totalDb))return false;
+    eq::Coeff c;
+    if(!eq::design(fs,{static_cast<eq::Shape>(s.shape),s.hz,std::clamp(totalDb,-30.,30.),s.q,s.shelfSlope},c))return false;
+    const EQGraphScale scale(fs);std::array<float,N> result{};
+    for(std::size_t i=0;i<N;++i)result[i]=float(20.*std::log10(std::max(1.e-10,std::abs(eq::response(c,fs,scale.frequency(double(i)/(N-1)))))));
+    out=result;return true;
+}
 struct EQGraphRequest {
     eq::FixedEQConfiguration config{};
     double rate=48000.;unsigned channels=2;
@@ -36,6 +53,9 @@ struct EQGraphResult {
     std::array<float,points> left{},right{};
     std::array<std::array<float,points>,eq::slotCount> bands{};
     std::array<bool,eq::slotCount> enabled{};
+    std::array<bool,eq::slotCount> dynamic{};
+    std::array<eq::SlotSettings,eq::slotCount> dynamicSettings{};
+    std::array<std::array<float,points>,eq::slotCount> dynamicEndpoint{};
 };
 inline EQGraphResult buildEQGraph(const EQGraphRequest& r) noexcept {
     EQGraphResult out;out.revision=r.revision;out.rate=r.rate;out.channels=r.channels;
@@ -49,6 +69,12 @@ inline EQGraphResult buildEQGraph(const EQGraphRequest& r) noexcept {
         out.left[i]=db(std::hypot(std::abs(m[0]),std::abs(m[1])));
         out.right[i]=r.channels==2?db(std::hypot(std::abs(m[2]),std::abs(m[3]))):out.left[i];
         for(unsigned b=0;b<eq::slotCount;++b){out.enabled[b]=r.config.eq.audio.slots[b].enabled;if(!out.enabled[b])continue;eq::EQResponsePreview::Complex h;if(!preview.bandResponse(b,f,h))return out;out.bands[b][i]=db(std::abs(h));}
+    }
+    for(unsigned b=0;b<eq::slotCount;++b){
+        const auto& slot=r.config.eq.audio.slots[b];const auto& d=r.config.eq.dynamics[b];
+        if(!slot.enabled||!d.enabled)continue;
+        if(!dynamicResponse(slot,r.rate,slot.gainDb+d.detector.rangeDb,out.dynamicEndpoint[b]))return out;
+        out.dynamic[b]=true;out.dynamicSettings[b]=slot;
     }
     out.valid=true;return out;
 }

@@ -108,6 +108,16 @@ void runTest() override {
  EQPresetState unchanged;expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expect(p->applyEQPreset(before,&before).failed());expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expectEquals(p->getLatencySamples(),latency);
+ begin("FineQ dynamic range curve follows configured depth without editing other state");
+ const auto waitDynamic=[&]{const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);while(!panel->dynamicRangeCurve(2)&&std::chrono::steady_clock::now()<until){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}return panel->dynamicRangeCurve(2);};
+ const auto* originalEndpoint=waitDynamic();expect(originalEndpoint!=nullptr);if(!originalEndpoint)return;const auto initialEndpoint=*originalEndpoint;
+ expect(panel->dynamicRangeCurve(0)==nullptr);expect(captureEQPreset(p->apvts,before));
+ auto* rangeParam=p->apvts.getParameter(bandParameterId(2,range));expect(rangeParam!=nullptr);if(!rangeParam)return;
+ rangeParam->setValueNotifyingHost(rangeParam->convertTo0to1(-12.f));panel->refreshNow();
+ const auto* deeperEndpoint=waitDynamic();expect(deeperEndpoint&&*deeperEndpoint!=initialEndpoint);
+ expect(captureEQPreset(p->apvts,after));auto dynamicOnlyRange=after;dynamicOnlyRange.controls.base.bands[2][range]=before.controls.base.bands[2][range];expectEquals(encodeEQPreset(dynamicOnlyRange),encodeEQPreset(before));
+ rangeParam->setValueNotifyingHost(rangeParam->convertTo0to1(before.controls.base.bands[2][range]));panel->refreshNow();
+ const auto* restoredEndpoint=waitDynamic();expect(restoredEndpoint&&*restoredEndpoint==initialEndpoint);expectEquals(p->getLatencySamples(),latency);
  begin("FineQ graph selection and transactional group wheel editing");
  using synthcat::gui::fineq::Action;
  panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::toggleSelection);

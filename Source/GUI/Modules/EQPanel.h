@@ -140,6 +140,9 @@ public:
     void visibilityChanged() override {if(isVisible()){refreshNow();startTimerHz(30);}else{stopTimer();processor.setEQProgrammeEnabled(false);spectrumValid=false;endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
+    const std::array<float,EQGraphResult::points>* dynamicRangeCurve(unsigned i) const noexcept {
+        return i<eq::slotCount&&hasCurrentCurve()&&curve.dynamic[i]?&curve.dynamicEndpoint[i]:nullptr;
+    }
     bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
     void refreshNow(){
         processor.setEQProgrammeEnabled(isVisible()&&spectrumChoice.getSelectedId()!=1);
@@ -156,7 +159,7 @@ public:
         const auto previous=controls;readControls();graphSelection&=visibleBands();
         if(!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels){
             const bool geometryChanged=nextRate!=rate||nextChannels!=channels;
-            const bool responseChanged=!requested||geometryChanged||!sameStationaryGraph(previous.fixed,controls.fixed);
+            const bool responseChanged=!requested||geometryChanged||!sameRequestedGraph(previous.fixed,controls.fixed);
             if(geometryChanged)curve.valid=false;
             rate=nextRate;channels=nextChannels;requested=true;
             eq::FixedEQConfiguration c;
@@ -167,6 +170,19 @@ public:
         }
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
         syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
+        // Frozen response with requested geometry and last applied total gain.
+        // Never present it as a measured output curve or a crossfaded bank.
+        liveDynamicValid=false;
+        if(graphSelection[selected]&&dynamicRangeCurve(selected)&&hasLive&&snapshot.sampleClock!=0&&
+           snapshot.dynamic[selected].active&&snapshot.targetRevision==0&&processor.eqControlStatus()==1&&
+           snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.bankRevision==processor.eqAppliedRevision()&&!bypass.getToggleState()){
+            const double applied=snapshot.dynamic[selected].appliedDb;
+            if(liveDynamicSlot!=selected||liveDynamicRevision!=revision||liveDynamicDb!=applied){
+                if(dynamicResponse(curve.dynamicSettings[selected],rate,applied,liveDynamicCurve)){
+                    liveDynamicSlot=selected;liveDynamicRevision=revision;liveDynamicDb=applied;liveDynamicValid=true;
+                }
+            }else liveDynamicValid=true;
+        }
         const auto control=processor.eqControlStatus();
         const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
         auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
@@ -262,6 +278,13 @@ public:
             for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
                 if(curve.enabled[i]&&controls.fixed.base.bands[i][eq::enabled]!=0.f&&graphSelection[i]==(pass==1))
                     drawBandArea(g,curve.bands[i],colour(i),alpha,pass==1);
+            // The configured endpoint is a potential range, not measured reduction.
+            // Suppress stale envelopes while a new graph request is pending.
+            for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
+                if(const auto* endpoint=dynamicRangeCurve(i);endpoint&&graphSelection[i]==(pass==1))
+                    drawDynamicArea(g,curve.bands[i],*endpoint,colour(i),pass==1);
+            if(liveDynamicValid&&graphSelection[selected]&&hasCurrentCurve())
+                drawCurve(g,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
             drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
             if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
          }
@@ -275,7 +298,7 @@ public:
          if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
-        g.setColour(theme::textDim);auto legend=juce::String(curve.valid&&curve.revision==revision&&validRequest?"Requested base response | L / R power":"Base response updating | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
+        g.setColour(theme::textDim);auto legend=juce::String(curve.valid&&curve.revision==revision&&validRequest?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid)legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[selected])legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
         g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
@@ -589,6 +612,22 @@ private:
     float graphX(double full) const noexcept{return graph.getX()+graph.getWidth()*static_cast<float>(viewport.toView(full));}
     juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graphX(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::nodeY(g?b[eq::gain]:0,verticalDb))};}
     static juce::Colour colour(unsigned i){return juce::Colour::fromHSV(std::fmod(.52f+.618034f*static_cast<float>(i),1.f),.7f,.92f,1.f);}
+    void drawDynamicArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& base,const std::array<float,EQGraphResult::points>& endpoint,juce::Colour c,bool selected){
+        std::array<float,EQGraphResult::points> delta{};
+        for(unsigned i=0;i<delta.size();++i)delta[i]=endpoint[i]-base[i];
+        const auto data=fineq::visibleCurve(delta,viewport);if(!data.valid||!data.nonzero)return;
+        const auto x=[&](std::size_t i){return graph.getX()+graph.getWidth()*static_cast<float>(data.points[i].x);};
+        const auto baseAt=[&](std::size_t i){const double index=viewport.toFull(data.points[i].x)*(base.size()-1);
+            const auto k=std::min(base.size()-2,static_cast<std::size_t>(index));return double(base[k])+(index-k)*(double(base[k+1])-base[k]);};
+        const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
+        // Explicit crossings in delta ensure the upper/lower boundaries meet
+        // without crossing each other, even with sign changes from rounding.
+        juce::Path fill;
+        for(std::size_t i=0;i<data.count;++i){const float px=x(i),py=y(baseAt(i)+std::max(0.,data.points[i].db));if(i==0)fill.startNewSubPath(px,py);else fill.lineTo(px,py);}
+        for(std::size_t i=data.count;i-->0;)fill.lineTo(x(i),y(baseAt(i)+std::min(0.,data.points[i].db)));
+        fill.closeSubPath();g.setColour(c.withAlpha(selected?.20f:.08f));g.fillPath(fill);
+        drawCurve(g,endpoint,c.withAlpha(selected?.72f:.34f),1.f);
+    }
     void drawBandArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& values,juce::Colour c,float alpha,bool selected){
         const auto data=fineq::visibleCurve(values,viewport);if(!data.valid||!data.nonzero)return;
         const float zero=graph.getCentreY();
@@ -634,6 +673,9 @@ private:
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
+    std::array<float,EQGraphResult::points> liveDynamicCurve{};
+    unsigned liveDynamicSlot=eq::slotCount;std::uint64_t liveDynamicRevision=0;
+    double liveDynamicDb=0.;bool liveDynamicValid=false;
     std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false;
     struct GroupDrag {
         eq::EQPresetState base,expected;fineq::Selection targets;fineq::Modifiers modifiers;
