@@ -25,6 +25,10 @@ void runTest() override {
  expectEquals(raw(23,enabled),1.f);expectEquals(raw(23,synthcat::eq::shape),1.f);expectWithinAbsoluteError(raw(23,hz),1200.f,.01f);expectWithinAbsoluteError(raw(23,gain),-12.f,.01f);expectWithinAbsoluteError(raw(23,q),1.5f,.001f);expectEquals(raw(0,enabled),0.f);expectEquals(p->apvts.getRawParameterValue(hostBypassId)->load(),0.f);
  begin("Advanced inspector routes edits to independent band and spectral indices");
  auto* inspector=panel->findChildWithID("eq_inspector");expect(inspector!=nullptr);if(!inspector)return;
+ auto* advanced=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_advanced_toggle"));expect(advanced!=nullptr);if(!advanced)return;
+ expect(!inspector->isVisible());const auto closedGraph=panel->graphBounds();
+ advanced->setToggleState(true,juce::sendNotificationSync);
+ expect(inspector->isVisible()&&advanced->getToggleState());expect(panel->graphBounds().getWidth()<closedGraph.getWidth());
  auto* page=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_inspector_page"));auto* region=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_region_select"));auto* view=dynamic_cast<juce::Viewport*>(inspector->findChildWithID("eq_inspector_view"));expect(page&&region&&view);if(!page||!region||!view)return;
  auto* body=view->getViewedComponent();expect(body!=nullptr);if(!body)return;
  auto editSlider=[&](const char* id,double v){auto* s=dynamic_cast<juce::Slider*>(body->findChildWithID(id));expect(s&&s->isVisible());if(s)s->setValue(v,juce::sendNotificationSync);};
@@ -48,13 +52,24 @@ void runTest() override {
  const auto token=p->eqProgrammeToken();programmeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!panel->hasProgrammeSpectrum());expect((p->eqProgrammeToken()&1u)==0u);programmeChoice->setSelectedId(4,juce::sendNotificationSync);expect((p->eqProgrammeToken()&1u)!=0u);expect(p->eqProgrammeToken()!=token);
  begin("Bounds and offscreen snapshot at supported editor sizes");
  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);while(!panel->hasCurrentCurve()&&std::chrono::steady_clock::now()<deadline){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}expect(panel->hasCurrentCurve(),"asynchronous response curve ready");
+ EQPresetState layoutBefore,layoutAfter;expect(captureEQPreset(p->apvts,layoutBefore));const int layoutLatency=p->getLatencySamples();
  for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
     e->setSize(size.x,size.y);panel->refreshNow();
     for(auto* c:std::array<juce::Component*,7>{sel,shape,on,hzControl,gainControl,qControl,bypass})expect(!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds()));
     expect(!inspector->getBounds().isEmpty()&&panel->getLocalBounds().contains(inspector->getBounds()));
     for(int pg=1;pg<=4;++pg){page->setSelectedId(pg,juce::sendNotificationSync);expect(!view->getBounds().isEmpty()&&inspector->getLocalBounds().contains(view->getBounds()));expect(body->getHeight()>0);}
-    page->setSelectedId(1,juce::sendNotificationSync);auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+    page->setSelectedId(1,juce::sendNotificationSync);
+    const auto openGraph=panel->graphBounds();expect(!openGraph.intersects(inspector->getBounds().toFloat()));
+    panel->setAdvancedInspectorVisible(false);const auto fullGraph=panel->graphBounds();
+    expect(!inspector->isVisible()&&!advanced->getToggleState()&&inspector->getBounds().isEmpty());
+    expect(fullGraph.getWidth()>openGraph.getWidth()&&fullGraph.getHeight()==openGraph.getHeight());
+    expect(panel->getLocalBounds().toFloat().contains(fullGraph));
+    expect(fullGraph.getWidth()>=panel->getWidth()-84);
+    expect(!advanced->getBounds().isEmpty()&&panel->getLocalBounds().contains(advanced->getBounds()));
+    expect(captureEQPreset(p->apvts,layoutAfter));expectEquals(encodeEQPreset(layoutAfter),encodeEQPreset(layoutBefore));expectEquals(p->getLatencySamples(),layoutLatency);
+    auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(im,*out);}
+    panel->setAdvancedInspectorVisible(true);expect(inspector->isVisible()&&advanced->getToggleState());expect(panel->graphBounds()==openGraph);
  }
  begin("FineQ contextual creation writes only the selected free slot");
  using synthcat::gui::fineq::Mode;

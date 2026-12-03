@@ -5,6 +5,7 @@
 #include "EQGraphModel.h"
 #include "FineQGroupDrag.h"
 #include "FineQViewport.h"
+#include "FineQLayout.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
 #include "EQInspector.h"
@@ -42,7 +43,12 @@ public:
         bandMode.addItemList({"Static","Dynamic","Spectral"},1);bandMode.setComponentID("eq_band_mode");bandMode.setTitle("Band processing mode");bandMode.setTooltip("Spectral: Bell or Shelf, stereo placement, attenuation only. Incompatible settings are preserved and rejected.");
         bandMode.onChange=[this]{if(bandMode.getSelectedId()>0)setBandMode(selected,static_cast<fineq::Mode>(bandMode.getSelectedId()-1));};
         for(auto* c:std::array<juce::Component*,11>{&band,&shape,&bandMode,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
-        addAndMakeVisible(inspector);
+        addChildComponent(inspector);
+        advanced.setComponentID("eq_advanced_toggle");advanced.setTitle("Advanced EQ inspector");
+        advanced.setTooltip("Show or hide advanced band, legacy spectral region and engine controls");
+        advanced.setClickingTogglesState(true);advanced.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));
+        advanced.onClick=[this]{setAdvancedInspectorVisible(advanced.getToggleState());};
+        addAndMakeVisible(advanced);
         presetSearch.setComponentID("eq_preset_search");presetSearch.setTextToShowWhenEmpty("Search presets",theme::textDim);presetSearch.setTitle("Search factory EQ presets");
         presetChoice.setComponentID("eq_factory_presets");presetChoice.setTextWhenNothingSelected("Factory presets");presetChoice.setTitle("Factory EQ presets");
         presetSearch.onTextChange=[this]{rebuildPresetList();};favourites.reload();rebuildPresetList();
@@ -117,7 +123,7 @@ public:
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
-        syncControls();inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
+        syncControls();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
         const auto control=processor.eqControlStatus();
         const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
         auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
@@ -131,16 +137,25 @@ public:
         status.setColour(juce::Label::textColourId,control==2||control==4?theme::warning:theme::textDim);status.setText(label,juce::dontSendNotification);status.setTooltip(label);
         repaint();
     }
+    // Editor-session layout only. No parameter writes, bank or latency changes.
+    void setAdvancedInspectorVisible(bool show){
+        advanced.setToggleState(show,juce::dontSendNotification);
+        if(inspector.isVisible()==show)return;
+        endGestures();inspector.setVisible(show);resized();refreshNow();
+    }
+    juce::Rectangle<float> graphBounds() const noexcept {return graph;}
     void resized() override {
         endGestures();
-        auto r=getLocalBounds().reduced(10);auto top=r.removeFromTop(27);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));
-        auto presetRow=r.removeFromTop(25);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
-        auto spectrumRow=r.removeFromTop(25);spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(145,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(146,std::max(0,spectrumRow.getWidth()-157))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(57).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(50).reduced(1,1));
-        auto footer=r.removeFromBottom(35);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));auto bottom=r.removeFromBottom(78);auto selectRow=bottom.removeFromTop(28);
+        const auto l=fineq::graphFirstLayout(getWidth(),getHeight(),inspector.isVisible());
+        const auto rect=[](fineq::LayoutRect v){return juce::Rectangle<int>(v.x,v.y,v.w,v.h);};
+        auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));
+        auto presetRow=rect(l.presets);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
+        advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(145,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(146,std::max(0,spectrumRow.getWidth()-157))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(57).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(50).reduced(1,1));
+        auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));auto selectRow=rect(l.bandSelect);
         band.setBounds(selectRow.removeFromLeft(std::min(106,selectRow.getWidth()/4)).reduced(1,0));enabled.setBounds(selectRow.removeFromLeft(std::min(86,selectRow.getWidth()/3)));bandMode.setBounds(selectRow.removeFromLeft(std::min(108,selectRow.getWidth()/2)).reduced(2,0));shape.setBounds(selectRow.reduced(2,0));
-        bottom.removeFromTop(12);const int third=bottom.getWidth()/3;frequency.setBounds(bottom.removeFromLeft(third).reduced(2,4));gain.setBounds(bottom.removeFromLeft(third).reduced(2,4));quality.setBounds(bottom.reduced(2,4));
-        inspector.setBounds(r.removeFromRight(std::min(285,r.getWidth()/2)));
-        graph=r.reduced(32,12).withTrimmedBottom(12).toFloat();
+        auto bottom=rect(l.bandValues);const int third=bottom.getWidth()/3;frequency.setBounds(bottom.removeFromLeft(third).reduced(2,3));gain.setBounds(bottom.removeFromLeft(third).reduced(2,3));quality.setBounds(bottom.reduced(2,3));
+        inspector.setBounds(rect(l.inspector));
+        graph=rect(l.graph).toFloat();
     }
     void paint(juce::Graphics& g) override {
         g.fillAll(theme::panel);g.setColour(theme::text);g.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));g.drawText("EQUALIZER",10,10,110,24,juce::Justification::centredLeft);
@@ -448,6 +463,7 @@ private:
     std::array<Param*,eq::fieldCount> gestures{};
     juce::Image fineqLogo;juce::Rectangle<int> logoBounds;juce::Label branding;
     eq::EQPresetFavourites favourites{eq::EQPresetFavourites::defaultFile()};int currentFactoryId=0,navigationId=0;std::optional<eq::EQPresetState> factoryReference;std::array<std::optional<CompareSlot>,2> comparison;unsigned activeCompare=0;
+    juce::TextButton advanced{"Advanced"};
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
