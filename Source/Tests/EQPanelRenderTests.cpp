@@ -95,6 +95,18 @@ void runTest() override {
  expectEquals(after.controls.base.bands[0][hz],before.controls.base.bands[0][hz]);expectEquals(after.controls.base.bands[0][gain],before.controls.base.bands[0][gain]);expect(after.controls.base.bands[0][q]>before.controls.base.bands[0][q]);
  expect(panel->beginGroupDrag(0,{}));used->setValueNotifyingHost(used->convertTo0to1(3.f));expect(captureEQPreset(p->apvts,before));expect(!panel->updateGroupDrag(.02,.01,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  expectEquals(p->getLatencySamples(),latency);
+ begin("FineQ frequency viewport is view-only and creation follows the zoomed axis");
+ expect(captureEQPreset(p->apvts,before));
+ const double centre=panel->frequencyAtView(.5);
+ expect(panel->zoomFrequencyView(.5,4.));expectWithinAbsoluteError(panel->frequencyViewport().span(),.25,1.e-12);
+ expectWithinAbsoluteError(panel->frequencyAtView(.5),centre,1.e-8);
+ expect(panel->panFrequencyView(-.1));expect(panel->frequencyAtView(.5)>centre);
+ expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+ const double zoomHz=panel->frequencyAtView(.5);
+ expect(panel->createBandAt(.5,.4,Mode::stationary));expect(captureEQPreset(p->apvts,after));
+ const unsigned created=unsigned(sel->getSelectedId()-1);expect(created<slotCount);if(created<slotCount)expectWithinAbsoluteError(double(raw(created,hz)),zoomHz,.02);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ before=after;panel->resetFrequencyView();expectEquals(panel->frequencyViewport().span(),1.);expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));expectEquals(p->getLatencySamples(),latency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
