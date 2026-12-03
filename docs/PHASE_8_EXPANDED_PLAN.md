@@ -14,7 +14,7 @@ Approved direction: attempt a credible functional alternative to Pro-Q 4, using 
 8.8 Spectral Dynamics, research STFT/WOLA perfect-reconstruction baseline, per-bin gains, bounded CPU.
 8.9 Host integration / append-only APVTS / state migration / routing; staged registration where appropriate.
 8.10 Original interactive graph and 24 editable nodes, EQ tab.
-8.11 Spectrum Grab and EQ Sketch (peak extraction / constrained optimization).
+8.11 FineQ workflow parity, unified spectral bands, preset/PDC usability, Spectrum Grab and EQ Sketch. See [detailed 8.11 plan](PHASE_8_11_FINEQ_WORKFLOW.md).
 8.12 EQ Match / measurable Auto Gain, coordinate Phase 9 reference system.
 8.13 Instance Manager / collision visualization, explicit lifecycle and process-boundary limits, no perceptual certainty claims.
 8.14 Audit and candidate version; choose release scope from evidence, not feature count. Surround/Atmos deferred. Existing UI theme and language plan retained.

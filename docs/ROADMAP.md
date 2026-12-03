@@ -93,3 +93,6 @@ Phase 8.0b candidate: optional sidechain bus and opt-in active-order-aligned his
 
 
 Phase 8.0c2 candidate consolidated: independent multiband detector sources, fixed/dual-phase routing, append-only APVTS and panel controls. Local standalone audit complete; native build, real-host/PDC and performance still pending. No version bump or merge.
+
+
+Phase 8.11 planning: owner approved the 16 FineQ workflow features, unified spectral-band workflow and staged validation. See [FineQ workflow parity](PHASE_8_11_FINEQ_WORKFLOW.md). Preset-ready latency candidate `108db31` is pending validation; dynamic host PDC remains research. Documentation only; no version bump or merge.
