@@ -69,7 +69,20 @@ void runTest() override {
     expect(captureEQPreset(p->apvts,layoutAfter));expectEquals(encodeEQPreset(layoutAfter),encodeEQPreset(layoutBefore));expectEquals(p->getLatencySamples(),layoutLatency);
     auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(im,*out);}
-    panel->setAdvancedInspectorVisible(true);expect(inspector->isVisible()&&advanced->getToggleState());expect(panel->graphBounds()==openGraph);
+    // Floating view reuses the same controls and must not edit the sound.
+    auto* floatButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_float_controls"));auto* island=panel->findChildWithID("eq_band_island");
+    expect(floatButton&&island);if(!floatButton||!island)return;
+    panel->setFloatingControls(true);expect(floatButton->getToggleState()&&panel->floatingControlsActive()&&island->isVisible());
+    expect(panel->graphBounds().getHeight()>fullGraph.getHeight());expect(panel->graphBounds().contains(island->getBounds().toFloat()));
+    expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);
+    expect(panel->moveFloatingControls(-10000,-10000));const auto corner=island->getPosition();
+    expect(panel->moveFloatingControls(10000,10000));expect(island->getPosition()!=corner);expect(panel->graphBounds().contains(island->getBounds().toFloat()));
+    for(auto* c:std::array<juce::Component*,6>{sel,shape,on,hzControl,gainControl,qControl})expect(island->getBounds().contains(c->getBounds()));
+    expect(captureEQPreset(p->apvts,layoutAfter));expectEquals(encodeEQPreset(layoutAfter),encodeEQPreset(layoutBefore));expectEquals(p->getLatencySamples(),layoutLatency);
+    if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){auto floatingImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_floating_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(floatingImage,*out);}
+    panel->setAdvancedInspectorVisible(true);expect(inspector->isVisible()&&advanced->getToggleState());
+    if(panel->floatingControlsActive())expect(!island->getBounds().intersects(inspector->getBounds()));else expect(!island->isVisible());
+    panel->setFloatingControls(false);expect(!floatButton->getToggleState()&&!island->isVisible());expect(panel->graphBounds()==openGraph);expect(hzControl->getSliderStyle()==juce::Slider::LinearHorizontal);
  }
  begin("FineQ contextual creation writes only the selected free slot");
  using synthcat::gui::fineq::Mode;
