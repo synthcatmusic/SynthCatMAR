@@ -73,6 +73,17 @@ void runTest() override {
  EQPresetState unchanged;expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expect(p->applyEQPreset(before,&before).failed());expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  expectEquals(p->getLatencySamples(),latency);
+ begin("FineQ graph selection and transactional group wheel editing");
+ using synthcat::gui::fineq::Action;
+ panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::toggleSelection);
+ expect(panel->selectedGraphBands().count()==2&&panel->selectedGraphBands()[0]&&panel->selectedGraphBands()[2]);
+ expect(captureEQPreset(p->apvts,before));expect(panel->adjustGraphWheel(0,1.,{}));expect(captureEQPreset(p->apvts,after));
+ expect(after.controls.base.bands[0][q]>before.controls.base.bands[0][q]);expect(after.controls.base.bands[2][q]>before.controls.base.bands[2][q]);
+ for(unsigned i=0;i<slotCount;++i)if(i!=0&&i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ expect(!panel->adjustGraphWheel(0,1.,{false,true,false}));expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
+ panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::rangeSelection);expect(panel->selectedGraphBands()[0]&&panel->selectedGraphBands()[2]);
+ expectEquals(p->getLatencySamples(),latency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
