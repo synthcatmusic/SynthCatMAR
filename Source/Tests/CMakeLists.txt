@@ -35,6 +35,18 @@ target_sources(SynthCatTests PRIVATE
     ProcessorSmokeTests.cpp
     ChainTests.cpp
     SidechainIntegrationTests.cpp
+    EQHostIntegrationTests.cpp
+    EQFixedHostIntegrationTests.cpp
+    EQFixedControlsChainTests.cpp
+    EQAutomaticHostIntegrationTests.cpp
+    EQFixedLatencyIntegrationTests.cpp
+    EQLiveFixedLatencyChainTests.cpp
+    EQInteractiveMinimumChainTests.cpp
+    EQInteractiveHybridChainTests.cpp
+    EQAutomaticChainTests.cpp
+    EQPanelRenderTests.cpp
+    EQPresetManagerTests.cpp
+    EQIdentityTests.cpp
     StateTests.cpp
     LoudnessMeterTests.cpp
     IntegratedLoudnessGateTests.cpp
@@ -51,7 +63,8 @@ target_compile_definitions(SynthCatTests PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_UNIT_TESTS=1
-    SYNTHCAT_EXPECTED_FACTORY_MODE=${multiband_mode})
+    SYNTHCAT_EXPECTED_FACTORY_MODE=${multiband_mode}
+    SYNTHCAT_EXPECTED_EQ_COUNT=${synthcat_expected_eq_count})
 
 target_link_libraries(SynthCatTests PRIVATE
     SynthCatMasteringToolkit

@@ -1,0 +1,262 @@
+#pragma once
+#include "../../PluginProcessor.h"
+#include "../../DSP/EQ/AutomaticEQHostControls.h"
+#include "../../DSP/EQ/EQHostParameters.h"
+#include "EQGraphModel.h"
+#include "EQSpectrumModel.h"
+#include <chrono>
+#include "EQInspector.h"
+#include "../../Presets/EQPresetState.h"
+#include "../../Presets/EQFactoryPresets.h"
+#include "../../Presets/EQPresetFavourites.h"
+#include <optional>
+#include "GUI/Theme/Colours.h"
+
+namespace synthcat::gui {
+// Experimental automatic factory only. Single telemetry reader, message thread.
+class EQPanel final : public juce::Component, private juce::Timer {
+    using Param=juce::RangedAudioParameter;
+    using APVTS=juce::AudioProcessorValueTreeState;
+    using Controls=eq::AutomaticHostControls;
+public:
+    explicit EQPanel(SynthCatProcessor& p,juce::Image brandLogo):processor(p),fineqLogo(std::move(brandLogo)),inspector(p.apvts,[this]{refreshNow();}) {
+        setComponentID("eq_panel");setTitle("Equalizer");
+        auto& state=p.apvts;
+        phaseRaw=state.getRawParameterValue(eq::hostPhaseId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);
+        for(unsigned b=0;b<eq::slotCount;++b){
+            band.addItem("Band "+juce::String(b+1),static_cast<int>(b+1));
+            for(unsigned f=0;f<eq::fieldCount;++f){auto id=eq::bandParameterId(b,f);raw[b][f]=state.getRawParameterValue(id);params[b][f]=state.getParameter(id);}
+            for(unsigned f=0;f<eq::spFieldCount;++f)spRaw[b][f]=state.getRawParameterValue(eq::spectralParameterId(b,f));
+        }
+        for(unsigned f=0;f<eq::fixedFieldCount;++f)fixedRaw[f]=state.getRawParameterValue(eq::fixedFields[f].id);
+        const juce::StringArray shapes{"Bell","Low Shelf","High Shelf","Low Cut","High Cut","Notch","Band Pass","Tilt Shelf","Flat Tilt","All Pass"};
+        for(int i=0;i<shapes.size();++i)shape.addItem(shapes[i],i+1);
+        phase.addItemList({"Minimum","Analog (exp.)","Linear"},1);
+        budget.addItemList({"Minimum on prepare","4096 samples","12000 samples","20992 samples"},1);
+        band.setComponentID("eq_band_select");band.setTitle("Select EQ band");shape.setComponentID("eq_shape");shape.setTitle("Filter shape");shape.setTooltip("Incompatible notch, band-pass or all-pass order is reset to order 2 when selecting the shape.");
+        phase.setComponentID("eq_phase_select");phase.setTitle("Requested phase mode");budget.setTitle("Latency reserve (requires prepare)");budget.setComponentID("eq_budget");
+        enabled.setComponentID("eq_band_enabled");enabled.setTitle("Enable selected band");bypass.setComponentID("eq_local_bypass");bypass.setTitle("Equalizer bypass");
+        for(auto* c:std::array<juce::Component*,10>{&band,&shape,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
+        addAndMakeVisible(inspector);
+        presetSearch.setComponentID("eq_preset_search");presetSearch.setTextToShowWhenEmpty("Search presets",theme::textDim);presetSearch.setTitle("Search factory EQ presets");
+        presetChoice.setComponentID("eq_factory_presets");presetChoice.setTextWhenNothingSelected("Factory presets");presetChoice.setTitle("Factory EQ presets");
+        presetSearch.onTextChange=[this]{rebuildPresetList();};favourites.reload();rebuildPresetList();
+        presetChoice.onChange=[this]{const int id=presetChoice.getSelectedId();if(id>0)loadFactory(id);};
+        savePreset.setComponentID("eq_preset_save");openPreset.setComponentID("eq_preset_open");
+        savePreset.onClick=[this]{choosePresetFile(true);};openPreset.onClick=[this]{choosePresetFile(false);};
+        for(auto* c:std::array<juce::Component*,4>{&presetSearch,&presetChoice,&savePreset,&openPreset})addAndMakeVisible(c);
+        branding.setComponentID("eq_fineq_branding");branding.setTitle("powered by FineQ");branding.setText("powered by",juce::dontSendNotification);branding.setFont(juce::Font(juce::FontOptions(10.f)));branding.setColour(juce::Label::textColourId,theme::textDim);branding.setJustificationType(juce::Justification::centredRight);addAndMakeVisible(branding);
+        previousPreset.setComponentID("eq_preset_previous");nextPreset.setComponentID("eq_preset_next");favourite.setComponentID("eq_preset_favourite");onlyFavourites.setComponentID("eq_preset_favourites_only");compareA.setComponentID("eq_compare_a");compareB.setComponentID("eq_compare_b");copyCompare.setComponentID("eq_compare_copy");
+        previousPreset.setTooltip("Previous preset in current search");nextPreset.setTooltip("Next preset in current search");favourite.setTooltip("Toggle favourite for current factory preset");onlyFavourites.setTooltip("Show favourites only");compareA.setTooltip("Recall A (editor session)");compareB.setTooltip("Recall B (editor session)");copyCompare.setTooltip("Copy current EQ into the other comparison slot");
+        previousPreset.onClick=[this]{navigatePreset(-1);};nextPreset.onClick=[this]{navigatePreset(1);};
+        favourite.onClick=[this]{if(currentFactoryId<=0)return;auto result=favourites.toggle(currentFactoryId,int(factoryBank().size()));if(result.failed())showPresetMessage(result.getErrorMessage());rebuildPresetList();refreshNow();};
+        onlyFavourites.setClickingTogglesState(true);onlyFavourites.onClick=[this]{auto result=favourites.reload();if(result.failed())showPresetMessage(result.getErrorMessage());rebuildPresetList();refreshNow();};
+        compareA.onClick=[this]{switchCompare(0);};compareB.onClick=[this]{switchCompare(1);};copyCompare.onClick=[this]{copyComparison();};
+        for(auto* c:std::array<juce::Component*,7>{&previousPreset,&nextPreset,&favourite,&onlyFavourites,&compareA,&compareB,&copyCompare})addAndMakeVisible(c);
+        for(auto* c:{&favourite,&onlyFavourites,&compareA,&compareB}){c->setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));c->setColour(juce::TextButton::textColourOnId,theme::text);}
+        spectrumChoice.addItemList({"Off","Input","Output","Input + Output"},1);spectrumChoice.setSelectedId(4,juce::dontSendNotification);spectrumChoice.setComponentID("eq_spectrum_view");spectrumChoice.setTitle("Programme spectrum (wet, dBFS)");spectrumChoice.onChange=[this]{spectrumValid=false;refreshNow();};addAndMakeVisible(spectrumChoice);
+        cuts.setToggleState(true,juce::dontSendNotification);cuts.setTitle("Active spectral attenuation (dB)");cuts.setComponentID("eq_spectral_overlay");cuts.onClick=[this]{repaint();};addAndMakeVisible(cuts);
+        phaseAttach=std::make_unique<APVTS::ComboBoxAttachment>(state,eq::hostPhaseId,phase);
+        budgetAttach=std::make_unique<APVTS::ComboBoxAttachment>(state,eq::hostBudgetId,budget);
+        bypassAttach=std::make_unique<APVTS::ButtonAttachment>(state,eq::hostBypassId,bypass);
+        band.setSelectedId(1,juce::dontSendNotification);
+        band.onChange=[this]{select(static_cast<unsigned>(std::max(1,band.getSelectedId())-1));};
+        shape.onChange=[this]{if(shape.getSelectedId()>0){const unsigned v=static_cast<unsigned>(shape.getSelectedId()-1);const auto& b=controls.fixed.base.bands[selected];
+            if((v==5||v==6)&&std::fmod(b[eq::order],2.f)!=0.f)writeComplete(eq::order,2.f);
+            if(v==9&&std::floor(b[eq::order])!=b[eq::order])writeComplete(eq::order,2.f);
+            writeComplete(eq::shape,static_cast<float>(v));refreshNow();}};
+        enabled.onClick=[this]{writeComplete(eq::enabled,enabled.getToggleState()?1.f:0.f);refreshNow();};
+        setupSlider(frequency,eq::hz,"Frequency"," Hz",10,30000,0,1000);
+        setupSlider(gain,eq::gain,"Gain"," dB",-30,30,.1,0);
+        setupSlider(quality,eq::q,"Q","",.1,30,0,.70710678);
+        status.setComponentID("eq_status");status.setFont(juce::Font(juce::FontOptions(11.f)));status.setJustificationType(juce::Justification::centredLeft);
+        setWantsKeyboardFocus(true);refreshNow();
+    }
+    ~EQPanel() override {stopTimer();processor.setEQProgrammeEnabled(false);endGestures();}
+    void visibilityChanged() override {if(isVisible()){refreshNow();startTimerHz(30);}else{stopTimer();processor.setEQProgrammeEnabled(false);spectrumValid=false;endGestures();hasLive=false;}}
+    void parentHierarchyChanged() override {visibilityChanged();}
+    bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
+    bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
+    void refreshNow(){
+        processor.setEQProgrammeEnabled(isVisible()&&spectrumChoice.getSelectedId()!=1);
+        const auto now=std::chrono::steady_clock::now();const auto epoch=processor.eqProgrammeEpoch(),token=processor.eqProgrammeToken();
+        if(!processor.eqStreamActive()||spectrum.epoch!=epoch||spectrum.captureToken!=token||spectrumChoice.getSelectedId()==1||now-lastSpectrum>std::chrono::milliseconds(750))spectrumValid=false;
+        if(spectrumChoice.getSelectedId()!=1&&processor.readEQProgramme(programmeFrame))spectrumWorker.request(programmeFrame);
+        EQSpectrumResult result;if(spectrumWorker.read(result)&&processor.eqStreamActive()&&result.epoch==epoch&&result.captureToken==token&&spectrumChoice.getSelectedId()!=1){spectrum=result;spectrumValid=true;lastSpectrum=now;}
+
+        // A failed prepare may leave the stream active but no EQ bank. Never
+        // continue displaying the preceding bank in that case.
+        if(!processor.eqStreamActive()||processor.eqAcceptedRevision()==0)hasLive=false;
+        else if(processor.readEQDisplay(snapshot))hasLive=true;
+        const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
+        const auto previous=controls;readControls();
+        if(!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels){
+            const bool geometryChanged=nextRate!=rate||nextChannels!=channels;
+            const bool responseChanged=!requested||geometryChanged||!sameStationaryGraph(previous.fixed,controls.fixed);
+            if(geometryChanged)curve.valid=false;
+            rate=nextRate;channels=nextChannels;requested=true;
+            eq::FixedEQConfiguration c;
+            if(eq::decodeFixedHostControls(controls.fixed,rate,channels,c)){
+                if(responseChanged||!validRequest){++revision;worker.request({c,rate,channels,revision});}
+                validRequest=true;
+            }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
+        }
+        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
+        syncControls();inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
+        const auto control=processor.eqControlStatus();
+        const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
+        auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
+        if(hasLive){label+="  |  Active "+juce::String(snapshot.mode==eq::HostEQMode::minimum?"Minimum":snapshot.mode==eq::HostEQMode::linear?"Linear":"Analog")+"  /  "+juce::String(snapshot.latency)+" smp";
+            if(snapshot.targetRevision!=0||processor.eqRequestedBankRevision()!=processor.eqAppliedRevision())label+="  |  Pending bank";}
+        else label+="  |  Preview 48 kHz / stereo";
+        if(!validRequest||(curve.revision==revision&&!curve.valid))label+="  |  Invalid curve";else if(curve.revision!=revision)label+="  |  Updating curve";
+        if(bypass.getToggleState())label+="  |  EQ bypassed";
+        if(presetMessage.isNotEmpty()&&now-presetMessageTime<std::chrono::seconds(8))label=presetMessage+" | "+label;
+        else if(currentFactoryId>0)label+="  |  "+factoryDescription(currentFactoryId);
+        status.setColour(juce::Label::textColourId,control==2||control==4?theme::warning:theme::textDim);status.setText(label,juce::dontSendNotification);status.setTooltip(label);
+        repaint();
+    }
+    void resized() override {
+        auto r=getLocalBounds().reduced(10);auto top=r.removeFromTop(27);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));
+        auto presetRow=r.removeFromTop(25);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
+        auto spectrumRow=r.removeFromTop(25);spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(145,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(146,std::max(0,spectrumRow.getWidth()-157))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(57).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(25).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(50).reduced(1,1));
+        auto footer=r.removeFromBottom(35);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));auto bottom=r.removeFromBottom(78);auto selectRow=bottom.removeFromTop(28);
+        band.setBounds(selectRow.removeFromLeft(106).reduced(1,0));enabled.setBounds(selectRow.removeFromLeft(86));shape.setBounds(selectRow.reduced(2,0));
+        bottom.removeFromTop(12);const int third=bottom.getWidth()/3;frequency.setBounds(bottom.removeFromLeft(third).reduced(2,4));gain.setBounds(bottom.removeFromLeft(third).reduced(2,4));quality.setBounds(bottom.reduced(2,4));
+        inspector.setBounds(r.removeFromRight(std::min(285,r.getWidth()/2)));
+        graph=r.reduced(32,12).withTrimmedBottom(12).toFloat();
+    }
+    void paint(juce::Graphics& g) override {
+        g.fillAll(theme::panel);g.setColour(theme::text);g.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));g.drawText("EQUALIZER",10,10,110,24,juce::Justification::centredLeft);
+        if(fineqLogo.isValid())g.drawImageWithin(fineqLogo,logoBounds.getX(),logoBounds.getY(),logoBounds.getWidth(),logoBounds.getHeight(),juce::RectanglePlacement::centred);
+        if(graph.isEmpty())return;
+        g.setColour(theme::background);g.fillRoundedRectangle(graph,4.f);g.setFont(juce::Font(juce::FontOptions(10.f)));
+        const EQGraphScale scale(rate);
+        for(double f:{10.,20.,50.,100.,200.,500.,1000.,2000.,5000.,10000.,20000.,30000.})if(f<=scale.topHz){const auto x=graph.getX()+graph.getWidth()*static_cast<float>(scale.x(f));g.setColour(theme::panelEdge);g.drawVerticalLine(static_cast<int>(x),graph.getY(),graph.getBottom());g.setColour(theme::textDim);g.drawText(f>=1000?juce::String(f/1000.,0)+"k":juce::String(f,0),static_cast<int>(x)-16,static_cast<int>(graph.getBottom())+1,32,14,juce::Justification::centred);}
+        for(int db=-30;db<=30;db+=10){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(scale.y(db));g.setColour(db==0?theme::textDim:theme::panelEdge);g.drawHorizontalLine(static_cast<int>(y),graph.getX(),graph.getRight());g.setColour(theme::textDim);g.drawText(juce::String(db),static_cast<int>(graph.getX())-30,static_cast<int>(y)-7,26,14,juce::Justification::centredRight);}
+        {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
+         if(spectrumValid&&spectrum.rate==rate&&spectrum.channels==channels){const auto choice=spectrumChoice.getSelectedId();if(choice==2||choice==4)drawSpectrum(g,spectrum.input,theme::textDim.withAlpha(.65f));if(choice==3||choice==4)drawSpectrum(g,spectrum.output,theme::cyan.withAlpha(.8f));}
+         if(cuts.getToggleState()&&hasLive&&snapshot.spectral.frames&&snapshot.spectral.bins>1&&snapshot.spectral.bins<=eq::SpectralTelemetrySnapshot::maxBins&&snapshot.spectral.channels>=1&&snapshot.spectral.channels<=2){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
+         if(curve.valid&&validRequest){const auto alpha=curve.revision==revision?1.f:.35f;
+            if(curve.enabled[selected])drawCurve(g,curve.bands[selected],colour(selected).withAlpha(alpha*.65f),1.2f);
+            drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
+            if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
+         }
+         for(unsigned i=0;i<eq::slotCount;++i)if(controls.fixed.base.bands[i][eq::enabled]!=0||i==selected){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(i==selected?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,i==selected?2.f:1.f);g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);}
+        }
+        if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
+        g.setColour(theme::textDim);auto legend=juce::String("Requested base response | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
+        g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
+        if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(spectrumValid?"Pre grey / Wet post cyan (dBFS) | Cuts orange (dB)":"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
+        g.setColour(theme::textDim);g.drawText("Frequency",frequency.getX(),frequency.getY()-12,frequency.getWidth(),12,juce::Justification::centred);g.drawText("Gain",gain.getX(),gain.getY()-12,gain.getWidth(),12,juce::Justification::centred);g.drawText("Q",quality.getX(),quality.getY()-12,quality.getWidth(),12,juce::Justification::centred);
+    }
+    void mouseDown(const juce::MouseEvent& e) override {
+        if(!e.mods.isLeftButtonDown()||!graph.contains(e.position))return;
+        float closest=13.f;unsigned pick=eq::slotCount;
+        // Selected wins exact ties; visible nodes only.
+        for(unsigned j=0;j<eq::slotCount;++j){const unsigned i=(selected+j)%eq::slotCount;if(controls.fixed.base.bands[i][eq::enabled]==0&&i!=selected)continue;const auto d=e.position.getDistanceFrom(node(i));if(d<closest){closest=d;pick=i;}}
+        if(pick==eq::slotCount)return;select(pick);dragging=true;begin(eq::hz);if(gainShape())begin(eq::gain);
+    }
+    void mouseDrag(const juce::MouseEvent& e) override {if(!dragging||graph.isEmpty())return;const EQGraphScale scale(rate);write(eq::hz,static_cast<float>(scale.frequency((e.position.x-graph.getX())/graph.getWidth())));if(gestures[eq::gain])write(eq::gain,static_cast<float>(scale.gain((e.position.y-graph.getY())/graph.getHeight())));refreshNow();}
+    void mouseUp(const juce::MouseEvent&) override{endGestures();}
+private:
+    static const decltype(eq::factory::makeBank())& factoryBank(){static const auto bank=eq::factory::makeBank();return bank;}
+    void rebuildPresetList(){
+        presetChoice.clear(juce::dontSendNotification);const auto search=presetSearch.getText().trim();
+        const auto& bank=factoryBank();juce::StringArray categories;
+        const auto label=[](std::string_view s){return juce::String::fromUTF8(s.data(),int(s.size()));};
+        for(const auto& p:bank)categories.addIfNotAlreadyThere(label(p.category));
+        // Group appended recipes without renumbering existing factory item IDs.
+        for(const auto& cat:categories){bool heading=false;
+            for(size_t i=0;i<bank.size();++i){const auto& p=bank[i];if(label(p.category)!=cat)continue;const auto name=label(p.name);
+                if(search.isNotEmpty()&&!(cat+" "+name).containsIgnoreCase(search))continue;
+                if(onlyFavourites.getToggleState()&&!favourites.contains(int(i+1)))continue;
+                if(!heading){presetChoice.addSectionHeading(cat);heading=true;}presetChoice.addItem(name,int(i+1));}}
+    }
+    void showPresetMessage(const juce::String& text){presetMessage=text;presetMessageTime=std::chrono::steady_clock::now();refreshNow();}
+    static juce::String factoryDescription(int id){
+        const auto& p=factoryBank()[size_t(id-1)];const auto& c=p.controls.fixed;int bands=0,dyn=0,sp=0;
+        for(const auto& b:c.base.bands)if(b[eq::enabled]!=0){++bands;if(b[eq::dynamic]!=0)++dyn;}
+        if(c.global[eq::spectralEnabled]!=0)for(const auto& b:c.spectral)if(b[eq::spEnabled]!=0)++sp;
+        auto text=juce::String::fromUTF8(p.category.data(),int(p.category.size()))+" | "+juce::String(bands)+" bands, "+juce::String(dyn)+" dynamic, "+juce::String(sp)+" spectral | "+(c.base.phase==2?"Linear":c.base.phase==1?"Analog (exp.)":"Minimum");
+        if(p.stereoOnly)text+=" | Stereo only";return text;
+    }
+    static bool samePreset(const eq::EQPresetState& a,const eq::EQPresetState& b){eq::AutomaticHostControls x,y;x.fixed=a.controls;y.fixed=b.controls;return a.bypass==b.bypass&&x==y;}
+    void refreshPresetIndicators(){
+        if(currentFactoryId>0&&(!factoryReference||!samePreset(*factoryReference,{controls.fixed,processor.apvts.getRawParameterValue(eq::hostBypassId)->load()})))currentFactoryId=0;
+        const auto name=currentFactoryId>0?juce::String::fromUTF8(factoryBank()[size_t(currentFactoryId-1)].name.data(),int(factoryBank()[size_t(currentFactoryId-1)].name.size())):juce::String("Custom");
+        if(presetChoice.getTextWhenNothingSelected()!=name)presetChoice.setTextWhenNothingSelected(name);
+        presetChoice.setTooltip(currentFactoryId>0?factoryDescription(currentFactoryId):"Custom EQ settings; choose a factory preset");
+        favourite.setEnabled(currentFactoryId>0);favourite.setToggleState(currentFactoryId>0&&favourites.contains(currentFactoryId),juce::dontSendNotification);
+        compareA.setToggleState(activeCompare==0,juce::dontSendNotification);compareB.setToggleState(activeCompare==1,juce::dontSendNotification);
+        previousPreset.setEnabled(presetChoice.getNumItems()>0);nextPreset.setEnabled(presetChoice.getNumItems()>0);
+    }
+    bool loadPreset(const eq::EQPresetState& state,int factoryId=0){endGestures();const auto result=processor.applyEQPreset(state);
+        if(result.wasOk()){currentFactoryId=factoryId;if(factoryId>0){eq::EQPresetState ref;if(eq::captureEQPreset(processor.apvts,ref))factoryReference=ref;else currentFactoryId=0;}else factoryReference.reset();}
+        presetChoice.setSelectedId(0,juce::dontSendNotification);showPresetMessage(result.wasOk()?juce::String("Preset requested"):result.getErrorMessage());return result.wasOk();}
+    void loadFactory(int id){if(id<=0||id>int(factoryBank().size()))return;const auto& p=factoryBank()[size_t(id-1)];if(loadPreset({p.controls.fixed,0},id))navigationId=id;}
+    void navigatePreset(int direction){const int n=presetChoice.getNumItems();if(n<=0)return;int index=-1;for(int i=0;i<n;++i)if(presetChoice.getItemId(i)==navigationId)index=i;
+        const int next=index<0?(direction>0?0:n-1):(index+direction+n)%n;loadFactory(presetChoice.getItemId(next));}
+    struct CompareSlot{eq::EQPresetState state;int factoryId=0;};
+    bool captureComparison(CompareSlot& out){readControls();refreshPresetIndicators();if(!eq::captureEQPreset(processor.apvts,out.state))return false;out.factoryId=currentFactoryId;return true;}
+    void switchCompare(unsigned target){if(target==activeCompare)return;CompareSlot current;if(!captureComparison(current)){showPresetMessage("Cannot capture EQ state");return;}
+        if(!comparison[target])comparison[target]=current;
+        const auto next=*comparison[target];if(!loadPreset(next.state,next.factoryId))return;comparison[activeCompare]=current;activeCompare=target;if(next.factoryId>0)navigationId=next.factoryId;refreshNow();}
+    void copyComparison(){CompareSlot current;if(!captureComparison(current)){showPresetMessage("Cannot capture EQ state");return;}comparison[1-activeCompare]=current;showPresetMessage(activeCompare==0?"Copied A to B":"Copied B to A");}
+
+    void choosePresetFile(bool saving){
+        if(presetChooser)return;
+        eq::EQPresetState state;juce::String document;
+        if(saving){unsigned required=0;if(!eq::captureEQPreset(processor.apvts,state)||!eq::validateEQPreset(state,rate,channels,required)){showPresetMessage("Cannot save invalid EQ state");return;}document=eq::encodeEQPreset(state);}
+        presetChooser=std::make_unique<juce::FileChooser>(saving?"Save EQ preset":"Open EQ preset",juce::File::getSpecialLocation(juce::File::userDocumentsDirectory),"*.smteq");
+        auto safe=juce::Component::SafePointer<EQPanel>(this);
+        presetChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles|(saving?(juce::FileBrowserComponent::saveMode|juce::FileBrowserComponent::warnAboutOverwriting):juce::FileBrowserComponent::openMode),[safe,saving,document](const juce::FileChooser& chooser){
+            if(!safe)return;auto file=chooser.getResult();if(file!=juce::File{}){
+                if(saving){if(!file.hasFileExtension("smteq"))safe->showPresetMessage("Use the .smteq extension");else safe->showPresetMessage(file.replaceWithText(document)?"EQ preset saved":"Unable to save EQ preset");}
+                else{juce::FileInputStream input(file);if(!input.openedOk()||input.getTotalLength()>256*1024){safe->showPresetMessage("Unable to read EQ preset (256 KiB limit)");}
+                    else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
+            }safe->presetChooser.reset();});
+    }
+    void timerCallback() override {if(isShowing())refreshNow();else{processor.setEQProgrammeEnabled(false);spectrumValid=false;endGestures();hasLive=false;}}
+    static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
+    void readControls() noexcept {
+        controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
+        for(unsigned i=0;i<eq::slotCount;++i){for(unsigned f=0;f<eq::fieldCount;++f)controls.fixed.base.bands[i][f]=read(raw[i][f],eq::hostFields[f].initial);for(unsigned f=0;f<eq::spFieldCount;++f)controls.fixed.spectral[i][f]=read(spRaw[i][f],eq::spFields[f].initial);}
+        for(unsigned f=0;f<eq::fixedFieldCount;++f)controls.fixed.global[f]=read(fixedRaw[f],eq::fixedFields[f].initial);
+    }
+    void select(unsigned i){if(i>=eq::slotCount)return;endGestures();selected=i;band.setSelectedId(static_cast<int>(i+1),juce::dontSendNotification);refreshNow();}
+    bool gainShape() const noexcept {const auto v=controls.fixed.base.bands[selected][eq::shape];return v<=2||v==7||v==8;}
+    void syncControls(){const auto& b=controls.fixed.base.bands[selected];shape.setSelectedId(static_cast<int>(std::clamp(b[eq::shape],0.f,9.f))+1,juce::dontSendNotification);enabled.setToggleState(b[eq::enabled]!=0,juce::dontSendNotification);
+        for(int i=1;i<=10;++i)shape.setItemEnabled(i,!(b[eq::dynamic]!=0&&i>3)&&!(controls.fixed.base.phase==2&&i==10));
+        gain.setEnabled(gainShape());frequency.setValue(b[eq::hz],juce::dontSendNotification);gain.setValue(b[eq::gain],juce::dontSendNotification);quality.setValue(b[eq::q],juce::dontSendNotification);}
+    void setupSlider(juce::Slider& s,unsigned f,const char* name,const char* suffix,double lo,double hi,double step,double initial){s.setTitle(name);s.setComponentID("eq_edit_"+juce::String(eq::hostFields[f].id));s.setTooltip(name);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,72,22);s.setRange(lo,hi,step);s.setNumDecimalPlacesToDisplay(f==eq::q?2:1);if(f!=eq::gain)s.setSkewFactorFromMidPoint(initial);s.setTextValueSuffix(suffix);s.setDoubleClickReturnValue(true,initial);
+        s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
+    void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
+    void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
+    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);dragging=false;}
+    void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
+    void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
+    juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graph.getX()+graph.getWidth()*static_cast<float>(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(scale.y(g?b[eq::gain]:0))};}
+    static juce::Colour colour(unsigned i){return juce::Colour::fromHSV(std::fmod(.52f+.618034f*static_cast<float>(i),1.f),.7f,.92f,1.f);}
+    void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graph.getX()+graph.getWidth()*static_cast<float>(i)/static_cast<float>(v.size()-1),y=graph.getY()+graph.getHeight()*static_cast<float>(EQGraphScale::y(v[i]));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
+    void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c){juce::Path p;for(unsigned i=0;i<data.size();++i){const float x=graph.getX()+graph.getWidth()*static_cast<float>(i)/static_cast<float>(data.size()-1),y=graph.getY()+graph.getHeight()*std::clamp(-data[i]/100.f,0.f,1.f);if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(1.f));}
+    SynthCatProcessor& processor;
+    std::array<std::array<std::atomic<float>*,eq::fieldCount>,eq::slotCount> raw{};
+    std::array<std::array<Param*,eq::fieldCount>,eq::slotCount> params{};
+    std::array<std::array<std::atomic<float>*,eq::spFieldCount>,eq::slotCount> spRaw{};
+    std::array<std::atomic<float>*,eq::fixedFieldCount> fixedRaw{};std::atomic<float>* phaseRaw=nullptr,*budgetRaw=nullptr;
+    std::array<Param*,eq::fieldCount> gestures{};
+    juce::Image fineqLogo;juce::Rectangle<int> logoBounds;juce::Label branding;
+    eq::EQPresetFavourites favourites{eq::EQPresetFavourites::defaultFile()};int currentFactoryId=0,navigationId=0;std::optional<eq::EQPresetState> factoryReference;std::array<std::optional<CompareSlot>,2> comparison;unsigned activeCompare=0;
+    juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
+    juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
+    std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
+    juce::ComboBox band,shape,phase,budget,spectrumChoice;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality;juce::Label status;
+    std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
+    EQInspector inspector;
+    EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
+    std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false,dragging=false;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EQPanel)
+};
+}

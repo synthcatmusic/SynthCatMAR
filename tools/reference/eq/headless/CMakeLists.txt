@@ -1,0 +1,31 @@
+cmake_minimum_required(VERSION 3.22)
+project(SynthCatEQHeadless LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+option(SYNTHCAT_EQ_HEADLESS_FORCE_SCALAR "Exercise portable scalar fallback instead of SSE2" OFF)
+find_package(Threads REQUIRED)
+enable_testing()
+get_filename_component(repo "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+# Each source is an independent executable. No JUCE, graphics, download or plugin wrapper.
+foreach(name IN ITEMS audit_b_test audit_c_restore_test automatic_host_controls_test
+    eq_capture_lifecycle_test eq_display_test eq_graph_invalidation_test eq_graph_test
+    eq_inspector_test eq_programme_allocation eq_programme_test fixed_host_controls_test
+    host_bridge_allocation_test host_hybrid_bridge_test)
+    add_executable(${name} "../${name}.cpp")
+    target_include_directories(${name} PRIVATE "${repo}" "${repo}/Source")
+    target_link_libraries(${name} PRIVATE Threads::Threads)
+    if(SYNTHCAT_EQ_HEADLESS_FORCE_SCALAR)
+        target_compile_definitions(${name} PRIVATE SMT_EQ_FORCE_SCALAR=1)
+    endif()
+    if(MSVC)
+        target_compile_options(${name} PRIVATE /fp:precise)
+        # Test harnesses may hold several large independent DSP objects on stack.
+        # This is not a change to the plugin or host stack size.
+        target_link_options(${name} PRIVATE /STACK:8388608)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+        target_compile_options(${name} PRIVATE -ffp-contract=off)
+    endif()
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES TIMEOUT 180)
+endforeach()

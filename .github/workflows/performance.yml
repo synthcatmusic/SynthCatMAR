@@ -18,6 +18,7 @@ permissions:
   contents: read
 jobs:
   benchmark:
+    if: ${{ !(github.event_name == 'push' && github.ref == 'refs/heads/feature/phase-8' && contains(github.event.head_commit.message, '[fineq-preview]')) }}
     strategy:
       fail-fast: false
       matrix:

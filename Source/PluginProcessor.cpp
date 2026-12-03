@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "DSP/Chain/GainModule.h"
+#include "DSP/EQ/EQHostModule.h"
 #include "DSP/Saturation/SaturationModule.h"
 #include "DSP/Dynamics/CompressorModule.h"
 #include "DSP/Dynamics/TransientShaperModule.h"
@@ -7,8 +8,8 @@
 #include "DSP/Limiter/LimiterModule.h"
 #include "PluginEditor.h"
 #include "State/PluginState.h"
-#include <locale>
-#include <sstream>
+#include "State/ParameterCanonicalisation.h"
+#include "Presets/EQPresetState.h"
 
 SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
 {
@@ -18,9 +19,9 @@ SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband)
+SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool experimentalEQ, bool fixedEQ, bool automaticEQ)
     : juce::AudioProcessor (makeBuses()),
-      apvts (*this, nullptr, "SYNTHCAT_STATE", synthcat::params::createLayout(multiband != ExperimentalMultiband::disabled, multiband == ExperimentalMultiband::minimumPhase, multiband == ExperimentalMultiband::selectable))
+      apvts (*this, nullptr, "SYNTHCAT_STATE", synthcat::params::createLayout(multiband != ExperimentalMultiband::disabled, multiband == ExperimentalMultiband::minimumPhase, multiband == ExperimentalMultiband::selectable, experimentalEQ || fixedEQ || automaticEQ, fixedEQ || automaticEQ, automaticEQ))
 {
     namespace pid = synthcat::params::id;
     using synthcat::dsp::Anchor;
@@ -58,6 +59,16 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband)
         chain.addModule ({ "multiband", "Multiband", Anchor::None, true }, std::move(module));
         chain.setBypassSource ("multiband", apvts.getRawParameterValue (pid::multibandBypass));
     }
+    if (experimentalEQ || fixedEQ || automaticEQ)
+    {
+        auto module = std::make_unique<synthcat::dsp::EQHostModule>(apvts, fixedEQ, automaticEQ);
+        auto* candidate = module.get();
+        if (chain.addModule ({ "eq", "Equalizer (experimental)", Anchor::None, true }, std::move(module)) >= 0)
+        {
+            eqModule = candidate;
+            chain.setBypassSource ("eq", apvts.getRawParameterValue (synthcat::eq::hostBypassId));
+        }
+    }
     chain.addModule ({ "output_gain", "Output Gain", Anchor::Last,  false }, std::make_unique<GainModule> (outputGainDb));
     // Final anchor follows output gain, so no gain stage can defeat the guard.
     // The aligned dry path preserves timing while the limiter is bypassed.
@@ -73,6 +84,32 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband)
     chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
 }
+
+bool SynthCatProcessor::readEQDisplay(synthcat::eq::EQDisplaySnapshot& out) noexcept
+{ return processingStreamActive.load(std::memory_order_acquire) && eqModule && eqModule->tryReadDisplay(out) && processingStreamActive.load(std::memory_order_acquire); }
+
+bool SynthCatProcessor::readEQProgramme(synthcat::eq::EQProgrammeFrame& out) noexcept
+{ return eqStreamActive() && eqModule && eqModule->tryReadProgramme(out) && eqStreamActive(); }
+
+void SynthCatProcessor::setEQProgrammeEnabled(bool enabled) noexcept
+{ if(eqModule) eqModule->setProgrammeEnabled(enabled); }
+
+std::uint64_t SynthCatProcessor::eqProgrammeToken() const noexcept
+{ return eqModule ? eqModule->programmeToken() : 0; }
+
+std::uint64_t SynthCatProcessor::eqProgrammeEpoch() const noexcept
+{ return eqModule ? eqModule->programmeEpoch() : 0; }
+
+int SynthCatProcessor::eqControlStatus() const noexcept
+{ return eqModule ? static_cast<int>(eqModule->getStatus()) : -1; }
+
+unsigned SynthCatProcessor::eqAppliedRevision() const noexcept
+{ return eqModule ? eqModule->appliedRevision() : 0u; }
+
+unsigned SynthCatProcessor::eqAcceptedRevision() const noexcept
+{ return eqModule ? eqModule->acceptedRevision() : 0u; }
+unsigned SynthCatProcessor::eqRequestedBankRevision() const noexcept
+{ return eqModule ? eqModule->requestedBankRevision() : 0u; }
 
 bool SynthCatProcessor::readLimiterHistory (synthcat::dsp::LimiterHistory::Snapshot& out, bool reusePrevious) const noexcept
 {
@@ -168,7 +205,9 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
     monitorActive.store (false, std::memory_order_release);
+    if(auto* b=apvts.getRawParameterValue(synthcat::eq::hostBudgetId)){const auto value=b->load();eqPreparedBudgetChoice.store(std::isfinite(value)&&value>=0&&value<=3?static_cast<unsigned>(value):4u,std::memory_order_release);}
     chain.prepare (sampleRate, channels);
+    eqPreparedReserve.store(eqModule ? unsigned(eqModule->getLatencySamples()) : 0u,std::memory_order_release);
     metering.prepare (sampleRate, channels);
     analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
     const int latency=chain.getLatencySamples();
@@ -189,6 +228,7 @@ void SynthCatProcessor::releaseResources()
     monitor.reset();
     monitorActive.store (false, std::memory_order_release);
     analysis->stop();
+    if (eqModule) eqModule->stopControl();
 }
 
 void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -286,6 +326,26 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
     setAnalysisVisible (a.analysisVisible);
 }
 
+juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset)
+{
+    using namespace synthcat::eq;
+    auto* budget=apvts.getRawParameterValue(hostBudgetId);
+    if(!budget||!eqModule)return juce::Result::fail("Automatic EQ unavailable");
+    const auto choice=budget->load();
+    if(!std::isfinite(choice)||choice<0||choice>=float(reservedBudgets.size())||std::floor(choice)!=choice)return juce::Result::fail("Invalid EQ reserve");
+    // While prepared, the actual reserved latency is authoritative. When stopped,
+    // minimum policy may allocate the required delay on the next prepare.
+    if(eqStreamActive()&&(eqAcceptedRevision()==0||eqPreparedBudgetChoice.load(std::memory_order_acquire)!=unsigned(choice)))return juce::Result::fail("EQ reserve or motor needs prepare");
+    const unsigned reserve=eqStreamActive()?eqPreparedReserve.load(std::memory_order_acquire):choice==0?AutomaticEQBridge::maxBudget:reservedBudgets[unsigned(choice)];
+    const double sr=getSampleRate()>0?getSampleRate():48000.;
+    std::vector<EQPresetWrite> writes;
+    auto result=planEQPreset(apvts,preset,sr,unsigned(getMainBusNumInputChannels()),reserve,writes);
+    if(result.failed())return result;
+    synthcat::dsp::EQHostModule::StateRestoreScope restoring(eqModule);
+    for(const auto& w:writes){w.parameter->beginChangeGesture();w.parameter->setValueNotifyingHost(w.normalised);w.parameter->endChangeGesture();}
+    return juce::Result::ok();
+}
+
 void SynthCatProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     if (auto xml = synthcat::state::serialise (apvts.copyState(), chain.getRequestedOrder(), getAnalysisSettings()))
@@ -305,57 +365,21 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
     resetAnalysisPeaks();
-    // Canonicalise known parameters before APVTS connects its adapters to the tree.
-    // JUCE accepts duplicate IDs (last wins), even on non-PARAM children during
-    // replaceState, and its var conversion accepts malformed strings/NaN.
-    // Keep the first PARAM, default invalid/missing values, clamp finite values.
-    // Preserve unknown IDs for best-effort loading of newer state versions.
-    // State callbacks are not part of the real-time processing path.
+    // Build the known schema once; keep unknown IDs for newer state versions.
+    std::vector<synthcat::state::ParameterSpec> specs;
+    specs.reserve(static_cast<size_t>(getParameters().size()));
     for (auto* p : getParameters())
         if (auto* withId = dynamic_cast<juce::RangedAudioParameter*> (p))
         {
-            juce::ValueTree value;
-            for (int i = 0; i < parsed->parameters.getNumChildren();)
-            {
-                auto child = parsed->parameters.getChild (i);
-                if (child.getProperty ("id").toString() != withId->paramID)
-                {
-                    ++i;
-                    continue;
-                }
-                if (value.isValid() || ! child.hasType ("PARAM"))
-                    parsed->parameters.removeChild (i, nullptr);
-                else
-                {
-                    value = child;
-                    ++i;
-                }
-            }
-            if (! value.isValid())
-            {
-                value = juce::ValueTree ("PARAM");
-                value.setProperty ("id", withId->paramID, nullptr);
-                parsed->parameters.appendChild (value, nullptr);
-            }
             const auto& range = withId->getNormalisableRange();
-            const auto text = value.getProperty ("value").toString().trim();
-            double number = 0.;
-            bool valid = false;
-            // Bound parsing work for corrupted numeric fields, and use a locale-
-            // independent parser with full consumption (including exponent notation).
-            if (text.isNotEmpty() && text.length() <= 128)
-            {
-                std::istringstream input (text.toStdString());
-                input.imbue (std::locale::classic());
-                input >> number;
-                valid = ! input.fail() && input.eof() && std::isfinite (number);
-            }
-            if (! valid)
-                value.setProperty ("value", withId->convertFrom0to1 (withId->getDefaultValue()), nullptr);
-            else if (number < range.start || number > range.end)
-                value.setProperty ("value", std::clamp (number, double (range.start), double (range.end)), nullptr);
+            specs.push_back({withId->paramID, range.start, range.end,
+                             withId->convertFrom0to1(withId->getDefaultValue())});
         }
-    apvts.replaceState (parsed->parameters);
+    synthcat::state::canonicaliseParameters(parsed->parameters,specs);
+    {
+        synthcat::dsp::EQHostModule::StateRestoreScope restoring(eqModule);
+        apvts.replaceState (parsed->parameters);
+    }
 
     // A missing CHAIN node (state from 0.1.0) restores the default order. Unknown, duplicate or
     // missing ids and anchor violations are repaired inside restoreOrder().
@@ -364,13 +388,28 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-#if SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 1
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::minimumPhase);
-#elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 2
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::linearPhase);
-#elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 3
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::selectable);
+#if defined(SYNTHCAT_EXPERIMENTAL_EQ) && SYNTHCAT_EXPERIMENTAL_EQ
+    constexpr bool useEQ = true;
 #else
-    return new SynthCatProcessor();
+    constexpr bool useEQ = false;
+#endif
+#if defined(SYNTHCAT_EXPERIMENTAL_EQ_FIXED) && SYNTHCAT_EXPERIMENTAL_EQ_FIXED
+    constexpr bool fixedEQ = true;
+#else
+    constexpr bool fixedEQ = false;
+#endif
+#if defined(SYNTHCAT_EXPERIMENTAL_EQ_AUTO) && SYNTHCAT_EXPERIMENTAL_EQ_AUTO
+    constexpr bool autoEQ = true;
+#else
+    constexpr bool autoEQ = false;
+#endif
+#if SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 1
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::minimumPhase, useEQ, fixedEQ, autoEQ);
+#elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 2
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::linearPhase, useEQ, fixedEQ, autoEQ);
+#elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 3
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::selectable, useEQ, fixedEQ, autoEQ);
+#else
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::disabled, useEQ, fixedEQ, autoEQ);
 #endif
 }

@@ -14,9 +14,10 @@
 #include "DSP/Dynamics/TransientShaperHistory.h"
 #include "DSP/Dynamics/ThreeBandHistory.h"
 
-namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; class ThreeBandModule; }
+namespace synthcat::dsp { class LimiterModule; class CompressorModule; class TransientShaperModule; class ThreeBandModule; class EQHostModule; }
 #include "DSP/Metering/MeteringEngine.h"
 #include "Parameters.h"
+namespace synthcat::eq { struct EQDisplaySnapshot; struct EQProgrammeFrame; struct EQPresetState; }
 #include "State/AnalysisPreferences.h"
 
 class SynthCatProcessor final : public juce::AudioProcessor
@@ -25,7 +26,7 @@ public:
     static constexpr int kMaxChannels = synthcat::dsp::ModuleChain::kMaxChannels;
 
     enum class ExperimentalMultiband { disabled, minimumPhase, linearPhase, selectable };
-    explicit SynthCatProcessor(ExperimentalMultiband multiband = ExperimentalMultiband::disabled);
+    explicit SynthCatProcessor(ExperimentalMultiband multiband = ExperimentalMultiband::disabled, bool experimentalEQ = false, bool fixedEQ = false, bool automaticEQ = false);
     ~SynthCatProcessor() override = default;
 
     // AudioProcessor ------------------------------------------------------------
@@ -98,6 +99,19 @@ public:
 
     // Phase: -2: module unavailable after preparation; -1: not prepared/absent;
     // 0: Minimum Phase; 1: Linear Phase; 2: transitioning. Policy: -1 inactive, 0 minimum, 1 live.
+    // -1 absent; 0 stopped, 1 accepted/ready, 2 rejected, 3 unavailable, 4 needs prepare, 5 busy.
+    // Message-thread-only EQ preset loading; the rest of the chain is untouched.
+    juce::Result applyEQPreset(const synthcat::eq::EQPresetState&);
+    bool readEQDisplay(synthcat::eq::EQDisplaySnapshot&) noexcept;
+    bool readEQProgramme(synthcat::eq::EQProgrammeFrame&) noexcept;
+    void setEQProgrammeEnabled(bool enabled) noexcept;
+    std::uint64_t eqProgrammeToken() const noexcept;
+    std::uint64_t eqProgrammeEpoch() const noexcept;
+    bool eqStreamActive() const noexcept { return processingStreamActive.load(std::memory_order_acquire); }
+    int eqControlStatus() const noexcept;
+    unsigned eqAppliedRevision() const noexcept; // automatic: active structural bank only
+    unsigned eqAcceptedRevision() const noexcept;
+    unsigned eqRequestedBankRevision() const noexcept;
     int activeMultibandPhase() const noexcept;
     int activeMultibandLatencyPolicy() const noexcept;
     struct LatencyDisplay { int samples; double milliseconds; };
@@ -134,6 +148,8 @@ private:
     std::atomic<unsigned> activeSaturationFactor { 0 };
     static_assert (std::atomic<unsigned>::is_always_lock_free, "Factor mailbox must be lock-free");
     synthcat::dsp::ModuleChain chain;
+    std::atomic<unsigned> eqPreparedReserve{0}, eqPreparedBudgetChoice{0};
+    synthcat::dsp::EQHostModule* eqModule = nullptr; // owned by chain
     synthcat::dsp::LimiterModule* limiterModule = nullptr; // owned by chain
     synthcat::dsp::CompressorModule* compressorModule = nullptr; // owned by chain
     synthcat::dsp::TransientShaperModule* transientModule = nullptr; // owned by chain

@@ -1,0 +1,6797 @@
+{
+  "schema": 1,
+  "note": "Original SMT recipes, not conversions of FFP parameters. EQ only.",
+  "presets": [
+    {
+      "category": "Utility",
+      "name": "Neutral",
+      "bands": [],
+      "spectral": [],
+      "phase": 0,
+      "description": "Flat starting point; no filters enabled."
+    },
+    {
+      "category": "Utility",
+      "name": "Subsonic cleanup",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 22,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Remove subsonic energy."
+    },
+    {
+      "category": "Utility",
+      "name": "Gentle low pass",
+      "bands": [
+        {
+          "shape": "highCut",
+          "hz": 15000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Band-limited monitor",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 320,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 3400,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Narrow band audition",
+      "bands": [
+        {
+          "shape": "bandPass",
+          "hz": 1000,
+          "gain": 0,
+          "q": 2.5,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Mains hum 50 Hz",
+      "bands": [
+        {
+          "shape": "notch",
+          "hz": 50,
+          "gain": 0,
+          "q": 12,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "notch",
+          "hz": 100,
+          "gain": 0,
+          "q": 15,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "notch",
+          "hz": 150,
+          "gain": 0,
+          "q": 18,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Mains hum 60 Hz",
+      "bands": [
+        {
+          "shape": "notch",
+          "hz": 60,
+          "gain": 0,
+          "q": 12,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "notch",
+          "hz": 120,
+          "gain": 0,
+          "q": 15,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "notch",
+          "hz": 180,
+          "gain": 0,
+          "q": 18,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Warm tilt",
+      "bands": [
+        {
+          "shape": "tiltShelf",
+          "hz": 1000,
+          "gain": -2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Bright tilt",
+      "bands": [
+        {
+          "shape": "tiltShelf",
+          "hz": 1000,
+          "gain": 2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Steep rumble filter",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 28,
+          "gain": 0,
+          "q": 0.707,
+          "order": 8,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Templates",
+      "name": "Five neutral nodes",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 75,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 250,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 12000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Templates",
+      "name": "Seven neutral nodes",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 45,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 125,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 350,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 2500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 6500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 15000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Air and depth",
+      "bands": [
+        {
+          "shape": "lowShelf",
+          "hz": 65,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 310,
+          "gain": -0.7,
+          "q": 0.85,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 11500,
+          "gain": 1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Low mid clearance",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 220,
+          "gain": -1.2,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 470,
+          "gain": -0.5,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Balanced smile",
+      "bands": [
+        {
+          "shape": "lowShelf",
+          "hz": 80,
+          "gain": 0.9,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 900,
+          "gain": -0.6,
+          "q": 0.6,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 10000,
+          "gain": 0.9,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Soft top end",
+      "bands": [
+        {
+          "shape": "highShelf",
+          "hz": 6500,
+          "gain": -1.2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 2800,
+          "gain": -0.6,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Presence without glare",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 1500,
+          "gain": 0.6,
+          "q": 0.7,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3500,
+          "gain": 0,
+          "q": 1.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -1.8,
+          "threshold": -20,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Controlled low end",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 25,
+          "gain": 0,
+          "q": 0.707,
+          "order": 1,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 80,
+          "gain": 0,
+          "q": 0.7,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -2,
+          "threshold": -18,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Stereo bass focus",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 110,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Side air",
+      "bands": [
+        {
+          "shape": "highShelf",
+          "hz": 10500,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Midrange breathing room",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 420,
+          "gain": -1.2,
+          "q": 0.9,
+          "order": 2,
+          "placement": "mid",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 8000,
+          "gain": 0.6,
+          "q": 0.707,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Linear gentle polish",
+      "bands": [
+        {
+          "shape": "lowShelf",
+          "hz": 120,
+          "gain": -0.6,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 9500,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 2,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Spectral restraint",
+      "bands": [
+        {
+          "shape": "highShelf",
+          "hz": 10000,
+          "gain": 0.4,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [
+        {
+          "low": 2200,
+          "high": 6500,
+          "cut": 1.5,
+          "prominence": 8
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mastering",
+      "name": "Analog broad balance",
+      "bands": [
+        {
+          "shape": "lowShelf",
+          "hz": 100,
+          "gain": 0.6,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 550,
+          "gain": -0.6,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 8500,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 1,
+      "description": ""
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Subgroup definition",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 300,
+          "gain": -1.8,
+          "q": 0.85,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 0.9,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Bus edge control",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 3200,
+          "gain": 0,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -3,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Low mid adaptive control",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 190,
+          "gain": 0,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -3,
+          "threshold": -23,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Wide upper ambience",
+      "bands": [
+        {
+          "shape": "highShelf",
+          "hz": 7500,
+          "gain": 1.2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 300,
+          "gain": -0.7,
+          "q": 1,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Smooth spectral bus",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1800,
+          "high": 8000,
+          "cut": 2.5,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Kick weight",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 55,
+          "gain": 2.5,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 280,
+          "gain": -3,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3200,
+          "gain": 1.5,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Kick transient",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 80,
+          "gain": 1.5,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 420,
+          "gain": -2,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 4200,
+          "gain": 2.5,
+          "q": 1.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Kick resonant boom",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 95,
+          "gain": 0,
+          "q": 2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -5,
+          "threshold": -20,
+          "ratio": 3,
+          "attack": 8,
+          "release": 140
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Snare body",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 180,
+          "gain": 2,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 650,
+          "gain": -2,
+          "q": 1.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 4500,
+          "gain": 1.5,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Snare ring control",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 850,
+          "gain": 0,
+          "q": 5,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -6,
+          "threshold": -26,
+          "ratio": 3,
+          "attack": 5,
+          "release": 130
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Snare wire detail",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 180,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 7000,
+          "gain": 2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Floor tom weight",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 32,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 80,
+          "gain": 2.5,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 420,
+          "gain": -3,
+          "q": 1.3,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Rack tom definition",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 55,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 140,
+          "gain": 2,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 520,
+          "gain": -2.5,
+          "q": 1.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Overhead clearance",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 160,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 500,
+          "gain": -1.6,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Cymbal softener",
+      "bands": [
+        {
+          "shape": "highShelf",
+          "hz": 8000,
+          "gain": -1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [
+        {
+          "low": 5500,
+          "high": 14000,
+          "cut": 4,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Hi hat clarity",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 380,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 10000,
+          "gain": 1.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Room control",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 250,
+          "gain": 0,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -4,
+          "threshold": -22,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 7000,
+          "gain": -1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Electronic clap focus",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 180,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 2,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 9500,
+          "gain": -1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Drums",
+      "name": "Drum bus punch",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 80,
+          "gain": 1.5,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 320,
+          "gain": -1.5,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 4500,
+          "gain": 1.2,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Bass",
+      "name": "Bass DI clarity",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 32,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 250,
+          "gain": -2,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1100,
+          "gain": 2,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Bass",
+      "name": "Bass note balance",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 110,
+          "gain": 0,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -4,
+          "threshold": -22,
+          "ratio": 3,
+          "attack": 20,
+          "release": 180
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Bass",
+      "name": "Synth bass sub focus",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 28,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "lowShelf",
+          "hz": 75,
+          "gain": 1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 900,
+          "gain": -1,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Bass",
+      "name": "Bass upper detail",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 600,
+          "gain": 1.2,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 2,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Bass",
+      "name": "Bass mid layer",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 110,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 2,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 6500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Guitar",
+      "name": "Acoustic body cleanup",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 75,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 230,
+          "gain": -2.5,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 8000,
+          "gain": 1.5,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Guitar",
+      "name": "Acoustic string control",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 3400,
+          "gain": 0,
+          "q": 1.5,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -4,
+          "threshold": -25,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Guitar",
+      "name": "Electric mix fit",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 85,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 1.7,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 8500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Guitar",
+      "name": "Distortion edge smoothing",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 2300,
+          "high": 8000,
+          "cut": 4,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Guitar",
+      "name": "Nylon warmth",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 110,
+          "gain": 0,
+          "q": 0.707,
+          "order": 1,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 250,
+          "gain": 1,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 5600,
+          "gain": -1.5,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Lead foundation",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 75,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 240,
+          "gain": -2,
+          "q": 1.1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3500,
+          "gain": 1.5,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 11500,
+          "gain": 1,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Sibilance restraint",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 6500,
+          "gain": 0,
+          "q": 2.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -5,
+          "threshold": -28,
+          "ratio": 3,
+          "attack": 2,
+          "release": 80
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Spectral sibilance",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 4800,
+          "high": 11500,
+          "cut": 5,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Nasal correction",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 1050,
+          "gain": -2.5,
+          "q": 2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3000,
+          "gain": 0,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -2.5,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Choir space",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 90,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 350,
+          "gain": -1.4,
+          "q": 0.85,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 10500,
+          "gain": 1.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Vocals",
+      "name": "Radio voice",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 350,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 3000,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1400,
+          "gain": 2,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Keys",
+      "name": "Piano mix space",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 70,
+          "gain": 0,
+          "q": 0.707,
+          "order": 1,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 280,
+          "gain": -1.5,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3000,
+          "gain": 1.2,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Keys",
+      "name": "Felt piano softness",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 210,
+          "gain": -1,
+          "q": 0.9,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 5000,
+          "gain": -2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Keys",
+      "name": "Electric piano bite",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 450,
+          "gain": -1,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1800,
+          "gain": 2,
+          "q": 1.2,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Keys",
+      "name": "Organ leveling",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 750,
+          "gain": 0,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -3,
+          "threshold": -20,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 3000,
+          "gain": -1,
+          "q": 0.8,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Synth",
+      "name": "Pad background",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 180,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 3200,
+          "gain": -2,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Synth",
+      "name": "Pluck separation",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 400,
+          "gain": -1.2,
+          "q": 1,
+          "order": 2,
+          "placement": "mid",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 4500,
+          "gain": 1.5,
+          "q": 0.707,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Synth",
+      "name": "Wide warm texture",
+      "bands": [
+        {
+          "shape": "lowShelf",
+          "hz": 150,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 2500,
+          "gain": -1,
+          "q": 0.9,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Synth",
+      "name": "Lead spectral smoothing",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1500,
+          "high": 6500,
+          "cut": 3.5,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Brass",
+      "name": "Sax resonance",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 2700,
+          "gain": 0,
+          "q": 2.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": -4,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Brass",
+      "name": "Trumpet detail",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 170,
+          "gain": 0,
+          "q": 0.707,
+          "order": 1,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 6500,
+          "gain": 1.4,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Strings",
+      "name": "Section warmth",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 120,
+          "gain": 0,
+          "q": 0.707,
+          "order": 1,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 2400,
+          "gain": -1.5,
+          "q": 1,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highShelf",
+          "hz": 10000,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Strings",
+      "name": "Bowed edge restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 2200,
+          "high": 5500,
+          "cut": 3,
+          "prominence": 7
+        }
+      ],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Sends",
+      "name": "Reverb cleanup",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 210,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 7500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Sends",
+      "name": "Delay mid focus",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 350,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 4500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 650,
+          "gain": -1.5,
+          "q": 1.1,
+          "order": 2,
+          "placement": "side",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Creative",
+      "name": "Small loudspeaker",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 450,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 3500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 4,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 1600,
+          "gain": 3,
+          "q": 1.4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Creative",
+      "name": "Dark ambience",
+      "bands": [
+        {
+          "shape": "lowCut",
+          "hz": 120,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "highCut",
+          "hz": 2500,
+          "gain": 0,
+          "q": 0.707,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Creative",
+      "name": "Resonant color",
+      "bands": [
+        {
+          "shape": "bell",
+          "hz": 1100,
+          "gain": 5,
+          "q": 4,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        },
+        {
+          "shape": "bell",
+          "hz": 2800,
+          "gain": -4,
+          "q": 3,
+          "order": 2,
+          "placement": "stereo",
+          "dyn": 0,
+          "threshold": -24,
+          "ratio": 3,
+          "attack": 12,
+          "release": 120
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": ""
+    },
+    {
+      "category": "Utility",
+      "name": "Speech band check",
+      "bands": [
+        {
+          "hz": 180.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 4500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Audition speech intelligibility without sub or extreme treble."
+    },
+    {
+      "category": "Utility",
+      "name": "DC and infrasonic guard",
+      "bands": [
+        {
+          "hz": 12.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Gentle protection from very low frequency energy."
+    },
+    {
+      "category": "Templates",
+      "name": "Four dynamic starters",
+      "bands": [
+        {
+          "hz": 85.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -18.0,
+          "ratio": 2.0,
+          "attack": 35.0,
+          "release": 180.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 350.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -24.0,
+          "ratio": 2.0,
+          "attack": 20.0,
+          "release": 160.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2700.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -24.0,
+          "ratio": 2.0,
+          "attack": 8.0,
+          "release": 90.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 8000.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -26.0,
+          "ratio": 2.0,
+          "attack": 4.0,
+          "release": 80.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Four independent dynamic areas; adjust thresholds to the signal."
+    },
+    {
+      "category": "Mastering",
+      "name": "Subtle bass foundation",
+      "bands": [
+        {
+          "hz": 52.0,
+          "gain": 0.6,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 170.0,
+          "gain": -0.4,
+          "q": 0.85,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Small low-end support without excessive upper bass."
+    },
+    {
+      "category": "Mastering",
+      "name": "Dense mix relief",
+      "bands": [
+        {
+          "hz": 290.0,
+          "gain": -0.9,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1200.0,
+          "gain": -0.4,
+          "q": 0.7,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 10500.0,
+          "gain": 0.5,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Open a crowded mix with conservative moves."
+    },
+    {
+      "category": "Mastering",
+      "name": "Bright mix tempering",
+      "bands": [
+        {
+          "hz": 7200.0,
+          "gain": -0.9,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3200.0,
+          "gain": -0.5,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Soften an already bright master."
+    },
+    {
+      "category": "Mastering",
+      "name": "Vocal presence polish",
+      "bands": [
+        {
+          "hz": 210.0,
+          "gain": -0.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1800.0,
+          "gain": 0.5,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 12500.0,
+          "gain": 0.4,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Bring forward a buried central melody."
+    },
+    {
+      "category": "Mastering",
+      "name": "Low-end translation",
+      "bands": [
+        {
+          "hz": 18.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 130.0,
+          "gain": 0.5,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 55.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -1.5,
+          "threshold": -18.0,
+          "ratio": 2.0,
+          "attack": 40.0,
+          "release": 220.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Protect subsonics and tame large bass peaks."
+    },
+    {
+      "category": "Mastering",
+      "name": "Upper mid peak restraint",
+      "bands": [
+        {
+          "hz": 3100.0,
+          "gain": 0.0,
+          "q": 1.5,
+          "order": 2.0,
+          "dyn": -1.6,
+          "threshold": -22.0,
+          "ratio": 2.5,
+          "attack": 8.0,
+          "release": 100.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 4800.0,
+          "gain": 0.0,
+          "q": 1.8,
+          "order": 2.0,
+          "dyn": -1.0,
+          "threshold": -25.0,
+          "ratio": 2.0,
+          "attack": 5.0,
+          "release": 80.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Two gentle dynamic upper-mid controls."
+    },
+    {
+      "category": "Mastering",
+      "name": "Broad dark balance",
+      "bands": [
+        {
+          "hz": 130.0,
+          "gain": 0.4,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 5300.0,
+          "gain": -0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 1,
+      "description": "Experimental analog shelves for a warmer balance."
+    },
+    {
+      "category": "Mastering",
+      "name": "Analog air lift",
+      "bands": [
+        {
+          "hz": 420.0,
+          "gain": -0.4,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 13500.0,
+          "gain": 0.9,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 1,
+      "description": "Experimental analog broad bell and air shelf."
+    },
+    {
+      "category": "Mastering",
+      "name": "Linear bass correction",
+      "bands": [
+        {
+          "hz": 95.0,
+          "gain": -0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 210.0,
+          "gain": -0.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 2,
+      "description": "Phase-linear low-frequency balance; requires reserved latency."
+    },
+    {
+      "category": "Mastering",
+      "name": "Linear high-end balance",
+      "bands": [
+        {
+          "hz": 3700.0,
+          "gain": -0.7,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 12000.0,
+          "gain": 0.5,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 2,
+      "description": "Phase-linear upper range correction; requires reserved latency."
+    },
+    {
+      "category": "Mastering",
+      "name": "Spectral bass definition",
+      "bands": [
+        {
+          "hz": 24.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [
+        {
+          "low": 80.0,
+          "high": 280.0,
+          "cut": 1.4,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Subtle peak restraint in upper bass; requires reserved latency."
+    },
+    {
+      "category": "Mastering",
+      "name": "Spectral upper-mid polish",
+      "bands": [
+        {
+          "hz": 10000.0,
+          "gain": 0.5,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [
+        {
+          "low": 1800.0,
+          "high": 4100.0,
+          "cut": 1.3,
+          "prominence": 8.0
+        },
+        {
+          "low": 4200.0,
+          "high": 9000.0,
+          "cut": 1.1,
+          "prominence": 9.0
+        }
+      ],
+      "phase": 0,
+      "description": "Restrict narrow peaks across two upper regions."
+    },
+    {
+      "category": "Mastering",
+      "name": "Transient treble guard",
+      "bands": [
+        {
+          "hz": 9000.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -1.8,
+          "threshold": -22.0,
+          "ratio": 2.5,
+          "attack": 2.0,
+          "release": 65.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Protect bright transient events without permanent darkening."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Warm group balance",
+      "bands": [
+        {
+          "hz": 130.0,
+          "gain": 0.9,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 8500.0,
+          "gain": -0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Warmth for a thin instrumental subgroup."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Center articulation",
+      "bands": [
+        {
+          "hz": 1500.0,
+          "gain": 1.0,
+          "q": 0.85,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        },
+        {
+          "hz": 270.0,
+          "gain": -0.8,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Focus center-channel articulation."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Peripheral glare control",
+      "bands": [
+        {
+          "hz": 3900.0,
+          "gain": 0.0,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": -2.5,
+          "threshold": -23.0,
+          "ratio": 3.0,
+          "attack": 7.0,
+          "release": 130.0,
+          "shape": "bell",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control side-channel harshness dynamically."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Parallel return focus",
+      "bands": [
+        {
+          "hz": 90.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 11500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1800.0,
+          "gain": 1.2,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Band-limit a parallel processing return."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Low-end peak containment",
+      "bands": [
+        {
+          "hz": 120.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.4,
+          "threshold": -18.0,
+          "ratio": 3.0,
+          "attack": 25.0,
+          "release": 210.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Dynamic low shelf on a busy subgroup."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Bright percussion restraint",
+      "bands": [
+        {
+          "hz": 7500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.7,
+          "threshold": -23.0,
+          "ratio": 3.0,
+          "attack": 3.0,
+          "release": 80.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Tame subgroup treble bursts."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Stereo low-mid relief",
+      "bands": [
+        {
+          "hz": 320.0,
+          "gain": -1.4,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        },
+        {
+          "hz": 180.0,
+          "gain": -0.6,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce excess peripheral low-mid energy."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Linear broad contour",
+      "bands": [
+        {
+          "hz": 110.0,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 520.0,
+          "gain": -0.7,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 9500.0,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 2,
+      "description": "Broad phase-linear subgroup contour."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Piano and vocal space",
+      "bands": [
+        {
+          "hz": 230.0,
+          "gain": -1.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2200.0,
+          "gain": -1.5,
+          "q": 1.4,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Create a pocket for a lead vocal."
+    },
+    {
+      "category": "Mix Bus",
+      "name": "Cohesive spectral top",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 4200.0,
+          "high": 13000.0,
+          "cut": 2.2,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Attenuate prominent top-end peaks across a group."
+    },
+    {
+      "category": "Vocals",
+      "name": "Baritone chest restraint",
+      "bands": [
+        {
+          "hz": 65.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 155.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -23.0,
+          "ratio": 3.0,
+          "attack": 20.0,
+          "release": 150.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control intermittent chest resonance."
+    },
+    {
+      "category": "Vocals",
+      "name": "Tenor definition",
+      "bands": [
+        {
+          "hz": 82.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 330.0,
+          "gain": -2.0,
+          "q": 1.2,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2400.0,
+          "gain": 1.3,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clarify a dense tenor performance."
+    },
+    {
+      "category": "Vocals",
+      "name": "Alto warmth",
+      "bands": [
+        {
+          "hz": 95.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 230.0,
+          "gain": 1.4,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3400.0,
+          "gain": -1.4,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Support warmth while reducing edge."
+    },
+    {
+      "category": "Vocals",
+      "name": "Soprano edge control",
+      "bands": [
+        {
+          "hz": 110.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3300.0,
+          "gain": 0.0,
+          "q": 1.6,
+          "order": 2.0,
+          "dyn": -3.5,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 5.0,
+          "release": 100.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control loud upper-mid notes."
+    },
+    {
+      "category": "Vocals",
+      "name": "Spoken word clarity",
+      "bands": [
+        {
+          "hz": 85.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 240.0,
+          "gain": -2.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2100.0,
+          "gain": 1.8,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Improve narration intelligibility."
+    },
+    {
+      "category": "Vocals",
+      "name": "Close mic proximity",
+      "bands": [
+        {
+          "hz": 180.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -22.0,
+          "ratio": 3.0,
+          "attack": 35.0,
+          "release": 220.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 55.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce variable proximity effect."
+    },
+    {
+      "category": "Vocals",
+      "name": "Breath peak reduction",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 7800.0,
+          "high": 15000.0,
+          "cut": 3.8,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Selective high-frequency peak restraint, not a breath remover."
+    },
+    {
+      "category": "Vocals",
+      "name": "Mouth resonance control",
+      "bands": [
+        {
+          "hz": 950.0,
+          "gain": 0.0,
+          "q": 3.0,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -28.0,
+          "ratio": 3.0,
+          "attack": 4.0,
+          "release": 80.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Target intermittent narrow midrange resonance."
+    },
+    {
+      "category": "Vocals",
+      "name": "Double-track softness",
+      "bands": [
+        {
+          "hz": 130.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2200.0,
+          "gain": -1.8,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 9000.0,
+          "gain": -1.5,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Keep backing doubles behind the lead."
+    },
+    {
+      "category": "Vocals",
+      "name": "Backing harmony width",
+      "bands": [
+        {
+          "hz": 150.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 8000.0,
+          "gain": 1.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "side"
+        },
+        {
+          "hz": 1800.0,
+          "gain": -1.2,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Shape stereo backing harmonies."
+    },
+    {
+      "category": "Vocals",
+      "name": "Rap articulation",
+      "bands": [
+        {
+          "hz": 75.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 450.0,
+          "gain": -1.8,
+          "q": 1.2,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2900.0,
+          "gain": 2.0,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Enhance consonant definition in dense beats."
+    },
+    {
+      "category": "Vocals",
+      "name": "Soft lead air",
+      "bands": [
+        {
+          "hz": 270.0,
+          "gain": -1.0,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 12500.0,
+          "gain": 1.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "A gentle lift for a darker lead."
+    },
+    {
+      "category": "Vocals",
+      "name": "Telephone double",
+      "bands": [
+        {
+          "hz": 420.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2900.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1300.0,
+          "gain": 2.0,
+          "q": 1.2,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Narrow effect for vocal layering."
+    },
+    {
+      "category": "Vocals",
+      "name": "Vocal resonance sweep starter",
+      "bands": [
+        {
+          "hz": 650.0,
+          "gain": 0.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1700.0,
+          "gain": 0.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3900.0,
+          "gain": 0.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Neutral narrow nodes for locating resonances manually."
+    },
+    {
+      "category": "Drums",
+      "name": "Kick click restraint",
+      "bands": [
+        {
+          "hz": 4200.0,
+          "gain": 0.0,
+          "q": 1.7,
+          "order": 2.0,
+          "dyn": -3.5,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 70.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce click on loud kick hits."
+    },
+    {
+      "category": "Drums",
+      "name": "Snare boxiness",
+      "bands": [
+        {
+          "hz": 520.0,
+          "gain": -3.0,
+          "q": 1.5,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 210.0,
+          "gain": 1.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce boxy tone while restoring body."
+    },
+    {
+      "category": "Drums",
+      "name": "Tom ring adaptive",
+      "bands": [
+        {
+          "hz": 390.0,
+          "gain": 0.0,
+          "q": 3.5,
+          "order": 2.0,
+          "dyn": -5.0,
+          "threshold": -22.0,
+          "ratio": 4.0,
+          "attack": 6.0,
+          "release": 180.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Tame sustained tom ringing."
+    },
+    {
+      "category": "Drums",
+      "name": "Ride bell smoothing",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 2400.0,
+          "high": 7500.0,
+          "cut": 3.5,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Reduce strong narrow ride peaks."
+    },
+    {
+      "category": "Drums",
+      "name": "Shaker separation",
+      "bands": [
+        {
+          "hz": 700.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 10000.0,
+          "gain": -1.4,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Remove low leakage and soften fizz."
+    },
+    {
+      "category": "Drums",
+      "name": "Room mic low-end control",
+      "bands": [
+        {
+          "hz": 150.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -18.0,
+          "ratio": 3.0,
+          "attack": 20.0,
+          "release": 250.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 340.0,
+          "gain": -1.4,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control room boom dynamically."
+    },
+    {
+      "category": "Bass",
+      "name": "Fingerstyle note clarity",
+      "bands": [
+        {
+          "hz": 190.0,
+          "gain": -1.8,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 800.0,
+          "gain": 1.5,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Improve fingerstyle note definition."
+    },
+    {
+      "category": "Bass",
+      "name": "Pick attack restraint",
+      "bands": [
+        {
+          "hz": 2500.0,
+          "gain": 0.0,
+          "q": 1.6,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 70.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Tame loud pick attacks."
+    },
+    {
+      "category": "Bass",
+      "name": "Slap top-end control",
+      "bands": [
+        {
+          "hz": 1100.0,
+          "gain": 1.0,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 6500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 90.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control slap brightness without suppressing quieter notes."
+    },
+    {
+      "category": "Bass",
+      "name": "Fretless mid voice",
+      "bands": [
+        {
+          "hz": 650.0,
+          "gain": 1.5,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 210.0,
+          "gain": -1.2,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Bring out the singing midrange."
+    },
+    {
+      "category": "Bass",
+      "name": "Sub octave stability",
+      "bands": [
+        {
+          "hz": 20.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 45.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -15.0,
+          "ratio": 2.5,
+          "attack": 40.0,
+          "release": 240.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Restrict extreme sub-bass note peaks."
+    },
+    {
+      "category": "Bass",
+      "name": "Distorted bass fizz",
+      "bands": [
+        {
+          "hz": 9500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [
+        {
+          "low": 2300.0,
+          "high": 6800.0,
+          "cut": 4.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Control distortion peaks and extreme fizz."
+    },
+    {
+      "category": "Bass",
+      "name": "Kick pocket external",
+      "bands": [
+        {
+          "hz": 65.0,
+          "gain": 0.0,
+          "q": 1.1,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -25.0,
+          "ratio": 4.0,
+          "attack": 8.0,
+          "release": 130.0,
+          "shape": "bell",
+          "placement": "stereo",
+          "source": 2
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Use a kick routed to external sidechain; adjust frequency and threshold."
+    },
+    {
+      "category": "Guitar",
+      "name": "Steel string sparkle",
+      "bands": [
+        {
+          "hz": 95.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 210.0,
+          "gain": -1.7,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 10500.0,
+          "gain": 1.3,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clarify a dark steel-string acoustic."
+    },
+    {
+      "category": "Guitar",
+      "name": "Fingerpicked body",
+      "bands": [
+        {
+          "hz": 75.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 150.0,
+          "gain": 1.1,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2600.0,
+          "gain": -1.0,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Preserve body and soften finger noise."
+    },
+    {
+      "category": "Guitar",
+      "name": "Clean electric glass",
+      "bands": [
+        {
+          "hz": 90.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 550.0,
+          "gain": -1.2,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3200.0,
+          "gain": 1.7,
+          "q": 0.85,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Open clean electric guitar tone."
+    },
+    {
+      "category": "Guitar",
+      "name": "Palm mute resonance",
+      "bands": [
+        {
+          "hz": 140.0,
+          "gain": 0.0,
+          "q": 1.8,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -20.0,
+          "ratio": 3.0,
+          "attack": 8.0,
+          "release": 130.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce excessive palm-muted thumps."
+    },
+    {
+      "category": "Guitar",
+      "name": "Lead sustain contour",
+      "bands": [
+        {
+          "hz": 950.0,
+          "gain": 1.8,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3500.0,
+          "gain": -1.1,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 11000.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Shape sustained lead tones."
+    },
+    {
+      "category": "Guitar",
+      "name": "Cabinet narrow whistle",
+      "bands": [
+        {
+          "hz": 3600.0,
+          "gain": 0.0,
+          "q": 5.0,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -27.0,
+          "ratio": 4.0,
+          "attack": 3.0,
+          "release": 90.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control a narrow cabinet peak; tune to the recording."
+    },
+    {
+      "category": "Guitar",
+      "name": "Stereo double low mids",
+      "bands": [
+        {
+          "hz": 280.0,
+          "gain": -1.7,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        },
+        {
+          "hz": 140.0,
+          "gain": -0.9,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clear double-tracked guitars in stereo."
+    },
+    {
+      "category": "Keys",
+      "name": "Grand piano bass restraint",
+      "bands": [
+        {
+          "hz": 105.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.8,
+          "threshold": -21.0,
+          "ratio": 3.0,
+          "attack": 25.0,
+          "release": 210.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control strong left-hand piano notes."
+    },
+    {
+      "category": "Keys",
+      "name": "Grand piano hammer control",
+      "bands": [
+        {
+          "hz": 2900.0,
+          "gain": 0.0,
+          "q": 1.4,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 3.0,
+          "release": 110.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Tame strong hammer transients."
+    },
+    {
+      "category": "Keys",
+      "name": "Upright boxiness",
+      "bands": [
+        {
+          "hz": 410.0,
+          "gain": -2.3,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 8500.0,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce enclosed upright tone."
+    },
+    {
+      "category": "Keys",
+      "name": "Electric piano bell peaks",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1700.0,
+          "high": 5700.0,
+          "cut": 3.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Soften prominent electric piano overtones."
+    },
+    {
+      "category": "Keys",
+      "name": "Clavinet rhythmic edge",
+      "bands": [
+        {
+          "hz": 110.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1800.0,
+          "gain": 1.5,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 7000.0,
+          "gain": -1.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Focus rhythmic attack while reducing fizz."
+    },
+    {
+      "category": "Keys",
+      "name": "Stereo piano center space",
+      "bands": [
+        {
+          "hz": 1900.0,
+          "gain": -1.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        },
+        {
+          "hz": 9500.0,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Leave center space for a vocalist."
+    },
+    {
+      "category": "Synth",
+      "name": "Arp sparkle control",
+      "bands": [
+        {
+          "hz": 8500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.5,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 3.0,
+          "release": 85.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control bright arpeggiator peaks."
+    },
+    {
+      "category": "Synth",
+      "name": "Supersaw low-mid clearance",
+      "bands": [
+        {
+          "hz": 280.0,
+          "gain": -2.1,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 150.0,
+          "gain": -1.1,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clean up thick stereo saw layers."
+    },
+    {
+      "category": "Synth",
+      "name": "FM metallic restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 2200.0,
+          "high": 11500.0,
+          "cut": 4.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Reduce prominent metallic partials."
+    },
+    {
+      "category": "Synth",
+      "name": "Mono lead projection",
+      "bands": [
+        {
+          "hz": 900.0,
+          "gain": 1.2,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2400.0,
+          "gain": 1.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 100.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Help a lead stand forward."
+    },
+    {
+      "category": "Synth",
+      "name": "Ambient pad spectral space",
+      "bands": [
+        {
+          "hz": 150.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [
+        {
+          "low": 450.0,
+          "high": 1600.0,
+          "cut": 2.1,
+          "prominence": 8.0
+        },
+        {
+          "low": 2200.0,
+          "high": 5500.0,
+          "cut": 2.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Reduce narrow competing peaks in pads."
+    },
+    {
+      "category": "Synth",
+      "name": "Chiptune softening",
+      "bands": [
+        {
+          "hz": 4500.0,
+          "gain": -2.2,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2800.0,
+          "gain": 0.0,
+          "q": 1.5,
+          "order": 2.0,
+          "dyn": -2.5,
+          "threshold": -23.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 60.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce sharp digital overtones."
+    },
+    {
+      "category": "Brass",
+      "name": "Trombone low-mid definition",
+      "bands": [
+        {
+          "hz": 65.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 360.0,
+          "gain": -1.6,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1600.0,
+          "gain": 1.0,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clarify low brass."
+    },
+    {
+      "category": "Brass",
+      "name": "Horn edge restraint",
+      "bands": [
+        {
+          "hz": 2100.0,
+          "gain": 0.0,
+          "q": 1.6,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -22.0,
+          "ratio": 3.0,
+          "attack": 10.0,
+          "release": 150.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Tame loud horn edge."
+    },
+    {
+      "category": "Brass",
+      "name": "Brass section brilliance",
+      "bands": [
+        {
+          "hz": 480.0,
+          "gain": -1.3,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 8500.0,
+          "gain": 1.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Lift a dark brass section."
+    },
+    {
+      "category": "Strings",
+      "name": "Violin bow brightness",
+      "bands": [
+        {
+          "hz": 3400.0,
+          "gain": 0.0,
+          "q": 1.6,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 5.0,
+          "release": 110.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control strong bow noise peaks."
+    },
+    {
+      "category": "Strings",
+      "name": "Cello body articulation",
+      "bands": [
+        {
+          "hz": 48.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 1.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 180.0,
+          "gain": -1.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1100.0,
+          "gain": 1.1,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Clarify cello body and articulation."
+    },
+    {
+      "category": "Strings",
+      "name": "Stereo section air",
+      "bands": [
+        {
+          "hz": 10500.0,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "side"
+        },
+        {
+          "hz": 300.0,
+          "gain": -1.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Open stereo string ambience."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Low shelf adaptive cut",
+      "bands": [
+        {
+          "hz": 140.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -22.0,
+          "ratio": 3.0,
+          "attack": 25.0,
+          "release": 220.0,
+          "shape": "lowShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Level-dependent low shelf attenuation."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "High shelf adaptive cut",
+      "bands": [
+        {
+          "hz": 7000.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 4.0,
+          "release": 100.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Level-dependent high shelf attenuation."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Dynamic bass emphasis",
+      "bands": [
+        {
+          "hz": 90.0,
+          "gain": 0.0,
+          "q": 0.9,
+          "order": 2.0,
+          "dyn": 2.0,
+          "threshold": -25.0,
+          "ratio": 2.0,
+          "attack": 35.0,
+          "release": 180.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Positive dynamic range adds bass above threshold."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Dynamic presence emphasis",
+      "bands": [
+        {
+          "hz": 2200.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 2.0,
+          "threshold": -28.0,
+          "ratio": 2.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Positive range enhances louder presence events."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Fast transient tame",
+      "bands": [
+        {
+          "hz": 3800.0,
+          "gain": 0.0,
+          "q": 1.8,
+          "order": 2.0,
+          "dyn": -5.0,
+          "threshold": -23.0,
+          "ratio": 4.0,
+          "attack": 1.0,
+          "release": 60.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Fast upper-mid peak reduction."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Slow tonal leveling",
+      "bands": [
+        {
+          "hz": 310.0,
+          "gain": 0.0,
+          "q": 0.8,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 2.0,
+          "attack": 100.0,
+          "release": 550.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Slow correction of sustained low-mid excess."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Tight resonance guard",
+      "bands": [
+        {
+          "hz": 780.0,
+          "gain": 0.0,
+          "q": 7.0,
+          "order": 2.0,
+          "dyn": -6.0,
+          "threshold": -30.0,
+          "ratio": 4.0,
+          "attack": 7.0,
+          "release": 140.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Narrow dynamic cut; tune center frequency by ear."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Dual de-esser",
+      "bands": [
+        {
+          "hz": 5200.0,
+          "gain": 0.0,
+          "q": 2.0,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 80.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 9500.0,
+          "gain": 0.0,
+          "q": 2.0,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -27.0,
+          "ratio": 3.0,
+          "attack": 2.0,
+          "release": 75.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Two independent sibilance regions."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Low mid RMS balance",
+      "bands": [
+        {
+          "hz": 260.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -26.0,
+          "ratio": 2.5,
+          "attack": 35.0,
+          "release": 220.0,
+          "shape": "bell",
+          "placement": "stereo",
+          "detector": 1
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "RMS detector for sustained low-mid energy."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Adaptive brightness",
+      "bands": [
+        {
+          "hz": 9500.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 5.0,
+          "release": 150.0,
+          "shape": "highShelf",
+          "placement": "stereo",
+          "autoThreshold": 1
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Learn detector threshold from incoming audio."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Automatic envelope starter",
+      "bands": [
+        {
+          "hz": 1700.0,
+          "gain": 0.0,
+          "q": 1.2,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -26.0,
+          "ratio": 3.0,
+          "attack": 10.0,
+          "release": 130.0,
+          "shape": "bell",
+          "placement": "stereo",
+          "autoTiming": 1
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Enable automatic detector timing."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "External vocal pocket",
+      "bands": [
+        {
+          "hz": 2400.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -4.0,
+          "threshold": -27.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 160.0,
+          "shape": "bell",
+          "placement": "stereo",
+          "source": 2
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Route vocal to auxiliary input to make space in a competing track."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Pre-chain bass detector",
+      "bands": [
+        {
+          "hz": 115.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -18.0,
+          "ratio": 3.0,
+          "attack": 30.0,
+          "release": 200.0,
+          "shape": "lowShelf",
+          "placement": "stereo",
+          "source": 1
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Use the original chain input to control a low shelf."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Stereo side peak restraint",
+      "bands": [
+        {
+          "hz": 5200.0,
+          "gain": 0.0,
+          "q": 1.8,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 4.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Dynamic attenuation of peripheral brightness."
+    },
+    {
+      "category": "Dynamic EQ",
+      "name": "Four-zone adaptive contour",
+      "bands": [
+        {
+          "hz": 85.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -20.0,
+          "ratio": 2.0,
+          "attack": 25.0,
+          "release": 200.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 320.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -24.0,
+          "ratio": 2.0,
+          "attack": 25.0,
+          "release": 180.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2400.0,
+          "gain": 0.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -25.0,
+          "ratio": 2.0,
+          "attack": 8.0,
+          "release": 110.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 9000.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.0,
+          "threshold": -27.0,
+          "ratio": 2.0,
+          "attack": 4.0,
+          "release": 90.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Independent gentle dynamic controls across the spectrum."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Sub resonance focus",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 35.0,
+          "high": 100.0,
+          "cut": 3.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Restrict prominent sub resonances; resolution depends on FFT."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Bass note smoothing",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 100.0,
+          "high": 260.0,
+          "cut": 3.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Restrain upper-bass peaks."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Low-mid room resonance",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 220.0,
+          "high": 620.0,
+          "cut": 4.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Control room coloration peaks."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Boxy midrange restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 480.0,
+          "high": 1000.0,
+          "cut": 3.5,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Reduce prominent boxy partials."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Nasal overtone control",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 850.0,
+          "high": 1900.0,
+          "cut": 4.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Attenuate nasal resonances."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Presence peak control",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1600.0,
+          "high": 3300.0,
+          "cut": 3.5,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Tame narrow presence peaks."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Upper mid bite restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 3200.0,
+          "high": 5500.0,
+          "cut": 4.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Tame narrow aggressive upper-mid peaks."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Sibilance narrow focus",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 5600.0,
+          "high": 8200.0,
+          "cut": 5.0,
+          "prominence": 7.0
+        }
+      ],
+      "phase": 0,
+      "description": "Focus selective attenuation on sibilant partials."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Air band smoothing",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 9800.0,
+          "high": 16000.0,
+          "cut": 3.0,
+          "prominence": 9.0
+        }
+      ],
+      "phase": 0,
+      "description": "Reduce isolated extreme treble peaks."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Broad resonance scan",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 150.0,
+          "high": 14000.0,
+          "cut": 2.5,
+          "prominence": 9.0
+        }
+      ],
+      "phase": 0,
+      "description": "Broad, shallow spectral attenuation."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Dual range precision",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 250.0,
+          "high": 750.0,
+          "cut": 3.0,
+          "prominence": 8.0
+        },
+        {
+          "low": 2500.0,
+          "high": 6000.0,
+          "cut": 3.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Separate low-mid and upper-mid peak controls."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Three-zone refinement",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 100.0,
+          "high": 350.0,
+          "cut": 2.0,
+          "prominence": 8.0
+        },
+        {
+          "low": 700.0,
+          "high": 2600.0,
+          "cut": 2.0,
+          "prominence": 8.0
+        },
+        {
+          "low": 3800.0,
+          "high": 12000.0,
+          "cut": 2.0,
+          "prominence": 9.0
+        }
+      ],
+      "phase": 0,
+      "description": "Three restrained processing regions."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Linear polish plus peaks",
+      "bands": [
+        {
+          "hz": 10500.0,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [
+        {
+          "low": 2200.0,
+          "high": 7500.0,
+          "cut": 2.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 2,
+      "description": "Combine a linear shelf with time-varying spectral attenuation."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Unlinked stereo detail",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1800.0,
+          "high": 9500.0,
+          "cut": 3.0,
+          "prominence": 8.0,
+          "spLink": 0
+        }
+      ],
+      "phase": 0,
+      "description": "Independent stereo spectral gains."
+    },
+    {
+      "category": "Spectral Dynamics",
+      "name": "Pre-chain overtone restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 1200.0,
+          "high": 6500.0,
+          "cut": 3.0,
+          "prominence": 8.0,
+          "spSource": 1
+        }
+      ],
+      "phase": 0,
+      "description": "Detect prominence using the original chain input."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Center low-end clarity",
+      "bands": [
+        {
+          "hz": 125.0,
+          "gain": -1.4,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Remove excess center bass."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Side sub removal",
+      "bands": [
+        {
+          "hz": 75.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce very low-frequency side information."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Center vocal lift",
+      "bands": [
+        {
+          "hz": 1900.0,
+          "gain": 1.2,
+          "q": 0.85,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Lift central presence."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Side low-mid declutter",
+      "bands": [
+        {
+          "hz": 330.0,
+          "gain": -2.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Reduce peripheral low-mid buildup."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Center sibilance control",
+      "bands": [
+        {
+          "hz": 6900.0,
+          "gain": 0.0,
+          "q": 1.5,
+          "order": 2.0,
+          "dyn": -3.0,
+          "threshold": -25.0,
+          "ratio": 3.0,
+          "attack": 3.0,
+          "release": 90.0,
+          "shape": "bell",
+          "placement": "mid"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Dynamic de-essing of center content."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Side transient softener",
+      "bands": [
+        {
+          "hz": 7800.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": -2.5,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 3.0,
+          "release": 80.0,
+          "shape": "highShelf",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Control bright side transients."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Left tonal correction",
+      "bands": [
+        {
+          "hz": 600.0,
+          "gain": -1.5,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "left"
+        },
+        {
+          "hz": 10000.0,
+          "gain": 0.7,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "left"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Correct a darker or boxier left channel independently."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Right tonal correction",
+      "bands": [
+        {
+          "hz": 130.0,
+          "gain": -1.2,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "right"
+        },
+        {
+          "hz": 2900.0,
+          "gain": 0.8,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "right"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Correct right-channel tonal balance independently."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Linear side ambience",
+      "bands": [
+        {
+          "hz": 8800.0,
+          "gain": 1.1,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "side"
+        },
+        {
+          "hz": 380.0,
+          "gain": -0.8,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 2,
+      "description": "Phase-linear side shaping; requires latency."
+    },
+    {
+      "category": "Mid/Side",
+      "name": "Center weight side openness",
+      "bands": [
+        {
+          "hz": 85.0,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowShelf",
+          "placement": "mid"
+        },
+        {
+          "hz": 220.0,
+          "gain": -1.1,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "side"
+        },
+        {
+          "hz": 10000.0,
+          "gain": 0.8,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "side"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Subtle center weight and peripheral clarity."
+    },
+    {
+      "category": "Sends",
+      "name": "Dark plate return",
+      "bands": [
+        {
+          "hz": 240.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 6200.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Keep a plate reverb behind the dry signal."
+    },
+    {
+      "category": "Sends",
+      "name": "Bright short room",
+      "bands": [
+        {
+          "hz": 320.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 7800.0,
+          "gain": 1.4,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highShelf",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "A lighter short room return."
+    },
+    {
+      "category": "Sends",
+      "name": "Dub delay tone",
+      "bands": [
+        {
+          "hz": 180.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3200.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 700.0,
+          "gain": 2.0,
+          "q": 1.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Band-limited dub delay shaping."
+    },
+    {
+      "category": "Sends",
+      "name": "Reverb resonance restraint",
+      "bands": [],
+      "spectral": [
+        {
+          "low": 900.0,
+          "high": 5200.0,
+          "cut": 3.0,
+          "prominence": 8.0
+        }
+      ],
+      "phase": 0,
+      "description": "Restrict strong reverb partials."
+    },
+    {
+      "category": "Creative",
+      "name": "AM radio narrow",
+      "bands": [
+        {
+          "hz": 360.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 6.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2600.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 6.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1150.0,
+          "gain": 3.0,
+          "q": 1.4,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Narrow-band radio coloration."
+    },
+    {
+      "category": "Creative",
+      "name": "Underwater contour",
+      "bands": [
+        {
+          "hz": 850.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 260.0,
+          "gain": 3.0,
+          "q": 1.2,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Dark, rounded effect contour."
+    },
+    {
+      "category": "Creative",
+      "name": "Thin cassette speaker",
+      "bands": [
+        {
+          "hz": 260.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "lowCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 5400.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 4.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "highCut",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1700.0,
+          "gain": 2.5,
+          "q": 1.3,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Band-limited small-speaker coloration, without saturation."
+    },
+    {
+      "category": "Creative",
+      "name": "Comb-like notches",
+      "bands": [
+        {
+          "hz": 420.0,
+          "gain": 0.0,
+          "q": 7.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "notch",
+          "placement": "stereo"
+        },
+        {
+          "hz": 840.0,
+          "gain": 0.0,
+          "q": 8.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "notch",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1680.0,
+          "gain": 0.0,
+          "q": 9.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "notch",
+          "placement": "stereo"
+        },
+        {
+          "hz": 3360.0,
+          "gain": 0.0,
+          "q": 10.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "notch",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Four fixed notches for a hollow tonal effect."
+    },
+    {
+      "category": "Creative",
+      "name": "Bright metallic accent",
+      "bands": [
+        {
+          "hz": 1600.0,
+          "gain": 3.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 2900.0,
+          "gain": -3.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        },
+        {
+          "hz": 5200.0,
+          "gain": 3.0,
+          "q": 4.0,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "bell",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "Alternate narrow boosts and cuts for stylized coloration."
+    },
+    {
+      "category": "Creative",
+      "name": "Phase rotation audition",
+      "bands": [
+        {
+          "hz": 180.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "allPass",
+          "placement": "stereo"
+        },
+        {
+          "hz": 1800.0,
+          "gain": 0.0,
+          "q": 0.707,
+          "order": 2.0,
+          "dyn": 0.0,
+          "threshold": -24.0,
+          "ratio": 3.0,
+          "attack": 12.0,
+          "release": 120.0,
+          "shape": "allPass",
+          "placement": "stereo"
+        }
+      ],
+      "spectral": [],
+      "phase": 0,
+      "description": "All-pass phase rotation; magnitude nominally unchanged."
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+# SMT Phase 8.9c — fixed-topology host parameters and native chain tests
+
+Cumulative increment based on 8.9b native recovery. Original owner-supplied branch archive, JUCE 8.0.8. No remote writes or CI. The archive is not a git checkout. Applied the installer edit function to a disposable extraction; actual installers retain branch/base safety checks. Both installers must be run sequentially before compilation because EQHostModule now includes the fixed adapter and requires the additional-prefix context helper.
+
+## Host policy
+
+Keep the original default (EQ absent). `SYNTHCAT_EXPERIMENTAL_EQ=ON` retains the 8.9a live Minimum/Analog bridge. `SYNTHCAT_EXPERIMENTAL_EQ_FIXED=ON` selects the new fixed variant (takes precedence if both ON). The third processor constructor argument is explicit opt-in for tests. Fixed mode snapshots raw APVTS values at quiescent prepare, no worker or audio-thread allocations for preparation. All controls except chain bypass are non-automatable and apply at next prepare, not necessarily when transport stops; the host must actually reprepare. Do not promise live preview, pending UI state, or sample-accurate automation. The active revision increments at successful fixed prepare. Rejected/failed prepare passes through with zero EQ latency and reports rejected/unavailable; no previous latent state is reused. ModuleChain owns dry delay and total latency. Legacy and live variants retain their previous parameter IDs and choices. In fixed variant eq_phase appends Linear index 2; normalized choice coordinates differ from the live variant (not automatable, raw state indices retained). No claim that normalized host parameter mappings between experimental variants are identical. Factory OFF tests remain the historical compatibility target; fixed factory mode requires dedicated host acceptance.
+
+Adds 5 global controls and 24*14=336 region parameters, total 341 extra parameters, suffix version hint 10, 823 EQ parameters including 8.9a. Independent conventional and spectral slots, not a single combined graph yet. All spectral parameters validated, including disabled bands; guard must be smaller than radius, low<=high. Regions above Nyquist disabled, partially overlapping regions clipped to Nyquist. Linear rejects enabled All Pass and dynamic bands. Preserve source choice order Internal/Pre/External. No GUI yet. Existing PluginProcessor PDC publication remains unchanged and is expected to sum fixed module latency on prepare; actual full plugin PDC not yet executed.
+
+## Evidence in this session
+
+- GCC 14.2, standalone mapping: 42,775 checks, zero failures, both optimized and ASan/UBSan. 3,888 combinations across six rates, mono/stereo, modes, FIR resolutions/partitions, FFTs and overlaps; malformed configuration cases; mapping only, not processing all combinations.
+- Real JUCE 8.0.8 core and audio_basics + real repository ModuleChain: 248 checks, 248 passed, zero failures (42 new, 206 previous fixed latency regression). Six active Bell/bypass cases across three base modes, error within 0.25 dB of expected; actual external spectral detector from decoded configuration, 1875 Hz output amplitude 0.05081879 from 0.2; 281.25 Hz output 0.05000044 from 0.05. Native test uses decoded configuration with FixedLatencyEQModule, not APVTS runtime. No new allocation/performance audit.
+- `-fsyntax-only` passed for patched PluginProcessor.cpp, EQHostParameters.cpp, EQHostIntegrationTests.cpp and new EQFixedHostIntegrationTests.cpp against actual JUCE headers, experimental fixed factory mode and selectable multiband. New full processor tests cover append-only IDs, state round trip, total latency, stopped reprepare, legacy state; authored, NOT executed. No VST3 binary, full link, actual APVTS/PDC, Windows or DAW validation. System pkg-config lacks several Linux development packages (freetype2/fontconfig/xrandr/xinerama/xcursor/alsa/gl/xext). No attempt to emulate dependencies.
+
+## Reproduction
+
+Use both cumulative `apply_8_9a.py` then `apply_8_9b_probe.py` (dry run then --apply for each) on the exact clean base `bb4b17bee6a0d6c3ebdec88f5e53636f9cac8b11`. Review diff before commit; no push. The installer filenames retain prior names but the first now includes 8.9c. The second is required for the fixed adapter. The local archive test applied equivalent anchors; not a full tree hash or actual installer branch-validation test.
+
+```sh
+g++ -std=c++17 -O3 -Wall -Wextra -Werror -I. tools/reference/eq/fixed_host_controls_test.cpp -o /tmp/fixed_host_test && /tmp/fixed_host_test
+g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-omit-frame-pointer -no-pie -I. tools/reference/eq/fixed_host_controls_test.cpp -o /tmp/fixed_host_test_san && /tmp/fixed_host_test_san
+```
+
+From patched repo, use command from native recovery doc with runner, real core/audio_basics and ModuleChain.cpp; include `Source/Tests/EQFixedControlsChainTests.cpp` and `Source/Tests/EQFixedLatencyIntegrationTests.cpp` (no malloc wrapping needed for these two). For syntax command add `-DSYNTHCAT_EXPERIMENTAL_EQ_FIXED=1` and `Source/Tests/EQFixedHostIntegrationTests.cpp`. Full build when dependencies available, first factory OFF regressions then opt-in test configuration. Check actual APVTS state, PDC, and full-chain CPU. Live changes and telemetry integration remain next goals.

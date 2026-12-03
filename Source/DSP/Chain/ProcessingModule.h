@@ -31,6 +31,14 @@ namespace synthcat::dsp
         int precedingLatencySamples() const noexcept { return preceding; }
         SidechainHistory::Sample read (SidechainHistory::Source source, int offset) const noexcept
         { return history.read (source, preceding, offset); }
+        // Serial internal stages may need their fixed prefix too.
+        SidechainHistory::Sample readWithAdditionalLatency (SidechainHistory::Source source, int offset,
+                                                            unsigned extra) const noexcept
+        {
+            if (preceding < 0 || preceding > SidechainHistory::maxDelay
+                || extra > static_cast<unsigned>(SidechainHistory::maxDelay - preceding)) return {};
+            return history.read (source, preceding + static_cast<int>(extra), offset);
+        }
     private:
         const SidechainHistory& history;
         const int preceding;

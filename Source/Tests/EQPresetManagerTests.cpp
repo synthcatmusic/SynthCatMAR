@@ -1,0 +1,75 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include "Presets/EQPresetState.h"
+#include "Presets/EQFactoryPresets.h"
+#include "Presets/EQPresetFavourites.h"
+#include "SynthCatTest.h"
+#include <thread>
+namespace {
+class EQPresetManagerTests final:public synthcat::test::SynthCatTest {
+public: EQPresetManagerTests():SynthCatTest("EQ preset manager"){}
+void runTest() override {
+ using namespace synthcat::eq;
+ using P=SynthCatProcessor;using M=P::ExperimentalMultiband;
+ auto p=std::make_unique<P>(M::disabled,false,false,true);
+ static const auto bank=factory::makeBank();
+ begin("Factory library round trips with real APVTS, other parameters unchanged");
+ auto other=p->apvts.getParameter(synthcat::params::id::inputGain); // verified below
+ if(!other){expect(false,"input gain present");return;}
+ other->setValueNotifyingHost(.73f);const auto original=other->getValue();
+ std::vector<std::pair<juce::RangedAudioParameter*,float>> others;for(auto* base:p->getParameters())if(auto* param=dynamic_cast<juce::RangedAudioParameter*>(base))if(!param->paramID.startsWith("eq_"))others.push_back({param,param->getValue()});
+ auto* budget=p->apvts.getParameter(hostBudgetId);expect(budget!=nullptr);if(!budget)return;
+ for(const auto& item:bank){
+    EQPresetState state{item.controls.fixed,0},parsed,actual;
+    auto result=decodeEQPreset(encodeEQPreset(state),parsed);expect(result.wasOk(),result.getErrorMessage());
+    result=p->applyEQPreset(parsed);expect(result.wasOk(),juce::String::fromUTF8(item.name.data(),int(item.name.size()))+": "+result.getErrorMessage());
+    expect(captureEQPreset(p->apvts,actual));
+    unsigned required=0;expect(validateEQPreset(actual,48000.,2,required));
+    for(const auto& itemValue:others)expectEquals(itemValue.first->getValue(),itemValue.second);expectEquals(budget->getValue(),0.f);
+    visitEQPreset(parsed,[&](const juce::String& id,float value){auto* param=p->apvts.getParameter(id);expect(param!=nullptr);if(param)expectWithinAbsoluteError(param->getValue(),param->convertTo0to1(value),1.e-6f);return true;});
+ }
+ begin("Malformed and incompatible presets do not change existing EQ or other modules");
+ EQPresetState previous,check,invalid;expect(captureEQPreset(p->apvts,previous));const auto before=encodeEQPreset(previous);
+ expect(decodeEQPreset("{}",invalid).failed());expect(decodeEQPreset("{\"format\":\"SMT-EQ\",\"version\":2,\"parameters\":{}}",invalid).failed());
+ invalid.controls.base.bands[0][hz]=std::numeric_limits<float>::quiet_NaN();expect(p->applyEQPreset(invalid).failed());
+ expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),before);
+ budget->setValueNotifyingHost(budget->convertTo0to1(1.f));EQPresetState tooLarge;tooLarge.controls.base.phase=2;tooLarge.controls.global[linearResolution]=2;
+ expect(p->applyEQPreset(tooLarge).failed());expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),before);
+ begin("Factory selection from editor and live reserve protection");
+ budget->setValueNotifyingHost(0.f);expect(p->applyEQPreset(EQPresetState{}).wasOk());p->setRateAndBufferSizeDetails(48000.,256);p->prepareToPlay(48000.,256);
+ expect(p->applyEQPreset(tooLarge).failed());
+ budget->setValueNotifyingHost(budget->convertTo0to1(1.f));expect(p->applyEQPreset(EQPresetState{}).failed());budget->setValueNotifyingHost(0.f);
+ const auto initialRevision=p->eqAcceptedRevision();
+ auto editor=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;e->setEQVisible(true);
+ auto* panel=e->findChildWithID("eq_panel");expect(panel!=nullptr);if(!panel)return;
+ auto* search=dynamic_cast<juce::TextEditor*>(panel->findChildWithID("eq_preset_search"));auto* select=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_factory_presets"));expect(search&&select);if(!search||!select)return;
+ expectEquals(select->getNumItems(),int(factory::factoryPresetCount));search->setText("Air and depth",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),1);select->setSelectedId(13,juce::sendNotificationSync);
+ expectWithinAbsoluteError(p->apvts.getRawParameterValue(bandParameterId(0,gain))->load(),.8f,.001f);expectEquals(other->getValue(),original);
+ const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(p->eqAcceptedRevision()==initialRevision&&std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(std::chrono::milliseconds(2));expect(p->eqAcceptedRevision()>initialRevision);expectEquals(p->eqControlStatus(),1);
+ juce::AudioBuffer<float> audio(2,256);juce::MidiBuffer midi;for(int block=0;block<40;++block){audio.clear();p->processBlock(audio,midi);}expectEquals(int(p->eqAppliedRevision()),int(p->eqRequestedBankRevision()));
+ begin("Expanded factory categories and appended recipe selection");
+ expectEquals(int(bank.size()),204);
+ search->setText("Spectral Dynamics",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),15);
+ search->setText("Subtle bass foundation",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),1);select->setSelectedId(80,juce::sendNotificationSync);
+ expectWithinAbsoluteError(p->apvts.getRawParameterValue(bandParameterId(0,gain))->load(),.6f,.001f);expectEquals(other->getValue(),original);
+ search->setText("",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),204);
+ for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){e->setSize(size.x,size.y);for(const char* id:{"eq_preset_search","eq_factory_presets","eq_preset_save","eq_preset_open"}){auto* c=panel->findChildWithID(id);expect(c&&!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds()));}}
+ begin("FineQ branding and session A/B navigation");
+ auto* eqPanel=dynamic_cast<synthcat::gui::EQPanel*>(panel);expect(eqPanel!=nullptr);if(!eqPanel)return;
+ auto button=[&](const char* id){return dynamic_cast<juce::TextButton*>(panel->findChildWithID(id));};
+ auto* prev=button("eq_preset_previous");auto* next=button("eq_preset_next");auto* a=button("eq_compare_a");auto* b=button("eq_compare_b");auto* copy=button("eq_compare_copy");auto* fav=button("eq_preset_favourite");auto* filter=button("eq_preset_favourites_only");expect(prev&&next&&a&&b&&copy&&fav&&filter);if(!prev||!next||!a||!b||!copy||!fav||!filter)return;
+ search->setText("Mastering",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),25);
+ select->setSelectedId(13,juce::sendNotificationSync);expectEquals(select->getTextWhenNothingSelected(),juce::String("Air and depth"));expect(fav->isEnabled());
+ EQPresetState slotA,slotB,actual;expect(captureEQPreset(p->apvts,slotA));
+ next->onClick();expect(select->getTextWhenNothingSelected()!=juce::String("Air and depth"));prev->onClick();expectEquals(select->getTextWhenNothingSelected(),juce::String("Air and depth"));
+ b->onClick();expect(b->getToggleState());auto* g=p->apvts.getParameter(bandParameterId(0,gain));g->setValueNotifyingHost(g->convertTo0to1(-3.f));eqPanel->refreshNow();expectEquals(select->getTextWhenNothingSelected(),juce::String("Custom"));expect(!fav->isEnabled());expect(captureEQPreset(p->apvts,slotB));
+ a->onClick();expect(a->getToggleState());expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(slotA));expectEquals(select->getTextWhenNothingSelected(),juce::String("Air and depth"));
+ b->onClick();expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(slotB));copy->onClick();a->onClick();expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(slotB));
+ for(const auto& itemValue:others)expectEquals(itemValue.first->getValue(),itemValue.second);expectEquals(budget->getValue(),0.f);
+ for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){e->setSize(size.x,size.y);auto* brand=panel->findChildWithID("eq_fineq_branding");expect(brand&&!brand->getBounds().isEmpty()&&panel->getLocalBounds().contains(brand->getBounds()));for(auto* c:{prev,next,a,b,copy,fav,filter})expect(!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds())&&(!brand||!c->getBounds().intersects(brand->getBounds())));}
+ begin("Persistent favourites merge, removal and malformed file protection");
+ {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,204).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(205,204).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,204).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
+ editor.reset();p->releaseResources();
+}
+};static EQPresetManagerTests instance;
+}

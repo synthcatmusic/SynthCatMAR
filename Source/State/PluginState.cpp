@@ -87,7 +87,8 @@ namespace synthcat::state
         {
             p.hasChainOrder = chain.hasProperty (kOrderProp);
             p.chainOrder    = splitOrder (chain.getProperty (kOrderProp).toString());
-            tree.removeChild (chain, nullptr);
+            do { tree.removeChild (chain, nullptr); chain = tree.getChildWithName (kChainNode); }
+            while (chain.isValid());
         }
 
         if (auto node = tree.getChildWithName (kAnalysisNode); node.isValid())

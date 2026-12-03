@@ -1,0 +1,58 @@
+#include "PluginEditor.h"
+#include "SynthCatTest.h"
+#include <chrono>
+#include <thread>
+#include <cstdlib>
+namespace {
+class EQPanelRenderTests final:public synthcat::test::SynthCatTest {
+public:EQPanelRenderTests():SynthCatTest("Phase 8.10a: automatic EQ panel offscreen"){}
+void runTest() override {
+ using namespace synthcat::eq;using M=SynthCatProcessor::ExperimentalMultiband;
+ begin("Factory default does not expose experimental tab");
+ {auto p=std::make_unique<SynthCatProcessor>();auto e=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());expect(e&&e->findChildWithID("eq_panel")==nullptr);}
+ begin("Automatic EQ controls edit the selected APVTS band");
+ auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);p->setRateAndBufferSizeDetails(48000.,257);p->prepareToPlay(48000.,257);
+ auto editor=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;e->setEQVisible(true);
+ auto* panel=dynamic_cast<synthcat::gui::EQPanel*>(e->findChildWithID("eq_panel"));expect(panel&&panel->isVisible());if(!panel)return;expect((p->eqProgrammeToken()&1u)!=0u);
+ auto* sel=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_select"));auto* shape=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_shape"));auto* on=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_band_enabled"));auto* hzControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_frequency"));auto* gainControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_gain"));auto* qControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_q"));auto* bypass=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_local_bypass"));
+ expect(sel&&shape&&on&&hzControl&&gainControl&&qControl&&bypass);if(!sel||!shape||!on||!hzControl||!gainControl||!qControl||!bypass)return;
+ sel->setSelectedId(24,juce::sendNotificationSync);shape->setSelectedId(2,juce::sendNotificationSync);on->setToggleState(true,juce::sendNotificationSync);hzControl->setValue(1200.,juce::sendNotificationSync);gainControl->setValue(-12.,juce::sendNotificationSync);qControl->setValue(1.5,juce::sendNotificationSync);bypass->setToggleState(false,juce::sendNotificationSync);
+ auto raw=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(bandParameterId(i,f))->load();};
+ expectEquals(raw(23,enabled),1.f);expectEquals(raw(23,synthcat::eq::shape),1.f);expectWithinAbsoluteError(raw(23,hz),1200.f,.01f);expectWithinAbsoluteError(raw(23,gain),-12.f,.01f);expectWithinAbsoluteError(raw(23,q),1.5f,.001f);expectEquals(raw(0,enabled),0.f);expectEquals(p->apvts.getRawParameterValue(hostBypassId)->load(),0.f);
+ begin("Advanced inspector routes edits to independent band and spectral indices");
+ auto* inspector=panel->findChildWithID("eq_inspector");expect(inspector!=nullptr);if(!inspector)return;
+ auto* page=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_inspector_page"));auto* region=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_region_select"));auto* view=dynamic_cast<juce::Viewport*>(inspector->findChildWithID("eq_inspector_view"));expect(page&&region&&view);if(!page||!region||!view)return;
+ auto* body=view->getViewedComponent();expect(body!=nullptr);if(!body)return;
+ auto editSlider=[&](const char* id,double v){auto* s=dynamic_cast<juce::Slider*>(body->findChildWithID(id));expect(s&&s->isVisible());if(s)s->setValue(v,juce::sendNotificationSync);};
+ auto editChoice=[&](const char* id,int v){auto* c=dynamic_cast<juce::ComboBox*>(body->findChildWithID(id));expect(c&&c->isVisible());if(c)c->setSelectedId(v,juce::sendNotificationSync);};
+ auto editToggle=[&](const char* id,bool v){auto* t=dynamic_cast<juce::ToggleButton*>(body->findChildWithID(id));expect(t&&t->isVisible());if(t)t->setToggleState(v,juce::sendNotificationSync);};
+ page->setSelectedId(1,juce::sendNotificationSync);editChoice("eq_adv_placement",2);editSlider("eq_adv_shelf_slope",.5);editSlider("eq_adv_order",3.5);
+ expectEquals(raw(23,placement),1.f);expectWithinAbsoluteError(raw(23,shelf),.5f,.001f);expectEquals(raw(23,order),3.5f);expectEquals(raw(0,placement),0.f);
+ page->setSelectedId(2,juce::sendNotificationSync);editToggle("eq_adv_dynamic",true);editChoice("eq_adv_source",3);editChoice("eq_adv_detector",2);editSlider("eq_adv_threshold",-35);editSlider("eq_adv_ratio",5);editSlider("eq_adv_range",-12);editToggle("eq_adv_auto_threshold",true);
+ expectEquals(raw(23,dynamic),1.f);expectEquals(raw(23,source),2.f);expectEquals(raw(23,detector),1.f);expectWithinAbsoluteError(raw(23,threshold),-35.f,.001f);expectWithinAbsoluteError(raw(23,ratio),5.f,.001f);expectWithinAbsoluteError(raw(23,range),-12.f,.001f);expectEquals(raw(23,autoThreshold),1.f);expectEquals(raw(0,dynamic),0.f);
+ page->setSelectedId(3,juce::sendNotificationSync);region->setSelectedId(12,juce::sendNotificationSync);editToggle("eq_region_enabled",true);editSlider("eq_region_high",1000);editSlider("eq_region_low",2000);editSlider("eq_region_radius",5);editSlider("eq_region_guard",20);
+ auto sp=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(spectralParameterId(i,f))->load();};
+ expectEquals(sp(11,spEnabled),1.f);expectWithinAbsoluteError(sp(11,spHigh),1000.f,.01f);expectWithinAbsoluteError(sp(11,spLow),1000.f,.01f);expect(sp(11,spLow)<=sp(11,spHigh),"APVTS round-trip preserves endpoint order");editSlider("eq_region_high",500);expect(sp(11,spLow)<=sp(11,spHigh),"reverse endpoint edit preserves order");expectEquals(sp(11,spRadius),5.f);expectEquals(sp(11,spGuard),4.f);expectEquals(sp(23,spEnabled),0.f);expectEquals(sel->getSelectedId(),24);
+ page->setSelectedId(4,juce::sendNotificationSync);editChoice("eq_engine_eq_linear_resolution",3);editChoice("eq_engine_eq_spectral_fft",3);editToggle("eq_engine_eq_spectral_enabled",true);
+ expectEquals(p->apvts.getRawParameterValue(fixedFields[linearResolution].id)->load(),2.f);expectEquals(p->apvts.getRawParameterValue(fixedFields[spectralFFT].id)->load(),2.f);expectEquals(p->apvts.getRawParameterValue(fixedFields[spectralEnabled].id)->load(),1.f);
+ // Revert costly/unsupported live request before checking the graph/screenshot.
+ editToggle("eq_engine_eq_spectral_enabled",false);page->setSelectedId(2,juce::sendNotificationSync);editToggle("eq_adv_dynamic",false);page->setSelectedId(1,juce::sendNotificationSync);
+ begin("Programme analyser receives real processed audio and view controls");
+ auto* programmeChoice=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_spectrum_view"));auto* cutsToggle=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_spectral_overlay"));expect(programmeChoice&&cutsToggle);if(!programmeChoice||!cutsToggle)return;
+ juce::AudioBuffer<float> programme(2,257);juce::MidiBuffer midi;for(int b=0;b<80;++b){for(int c=0;c<2;++c)for(int i=0;i<257;++i)programme.setSample(c,i,.1f*std::sin(float(2.*3.141592653589793*1000.*(b*257+i)/48000.)));p->processBlock(programme,midi);}
+ const auto spectrumDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(!panel->hasProgrammeSpectrum()&&std::chrono::steady_clock::now()<spectrumDeadline){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}expect(panel->hasProgrammeSpectrum());
+ const auto token=p->eqProgrammeToken();programmeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!panel->hasProgrammeSpectrum());expect((p->eqProgrammeToken()&1u)==0u);programmeChoice->setSelectedId(4,juce::sendNotificationSync);expect((p->eqProgrammeToken()&1u)!=0u);expect(p->eqProgrammeToken()!=token);
+ begin("Bounds and offscreen snapshot at supported editor sizes");
+ const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);while(!panel->hasCurrentCurve()&&std::chrono::steady_clock::now()<deadline){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}expect(panel->hasCurrentCurve(),"asynchronous response curve ready");
+ for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+    e->setSize(size.x,size.y);panel->refreshNow();
+    for(auto* c:std::array<juce::Component*,7>{sel,shape,on,hzControl,gainControl,qControl,bypass})expect(!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds()));
+    expect(!inspector->getBounds().isEmpty()&&panel->getLocalBounds().contains(inspector->getBounds()));
+    for(int pg=1;pg<=4;++pg){page->setSelectedId(pg,juce::sendNotificationSync);expect(!view->getBounds().isEmpty()&&inspector->getLocalBounds().contains(view->getBounds()));expect(body->getHeight()>0);}
+    page->setSelectedId(1,juce::sendNotificationSync);auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+    if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(im,*out);}
+ }
+ e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
+}
+};static EQPanelRenderTests instance;
+}

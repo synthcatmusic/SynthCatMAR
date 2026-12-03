@@ -403,6 +403,9 @@ public:
             expect(slider!=nullptr);
             if(slider){slider->setValue(compValues[i],juce::sendNotificationSync);expectWithinAbsoluteError(proc.apvts.getRawParameterValue(compIds[i])->load(),compValues[i],.001f);}
         }
+        if (auto* ratio=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorRatio)))
+        { expect(ratio->getTextFromValue(4.0)=="4:1"); expectWithinAbsoluteError(ratio->getValueFromText("4.25:1"),4.25,.001); }
+        else expect(false,"Compressor ratio slider missing");
         auto* det=dynamic_cast<juce::ComboBox*>(comp->findChildWithID(pid::compressorDetector));
         auto* cb=dynamic_cast<juce::ToggleButton*>(comp->findChildWithID(pid::compressorBypass));
         expect(det!=nullptr&&cb!=nullptr);
@@ -634,6 +637,8 @@ public:
             auto* mode=dynamic_cast<juce::ComboBox*>(find(*e,id::multibandPhase));auto* status=dynamic_cast<juce::Label*>(find(*e,"multiband_phase_status"));
             auto* lo=dynamic_cast<juce::Slider*>(find(*e,id::multibandLowCut));auto* hi=dynamic_cast<juce::Slider*>(find(*e,id::multibandHighCut));
             expect(panel&&mode&&status&&lo&&hi);if(!panel||!mode||!status||!lo||!hi)return;
+            for(const auto& ids:id::multibandBand)
+            { auto* ratio=dynamic_cast<juce::Slider*>(find(*panel,ids[id::ratio]));expect(ratio!=nullptr);if(ratio){expect(ratio->getTextFromValue(2.0)=="2:1");expectWithinAbsoluteError(ratio->getValueFromText("4.25:1"),4.25,.001);} }
             panel->refreshNow();expectEquals(mode->getSelectedId(),1);expect(status->getText()=="Active: IIR");expect(lo->isEnabled()&&hi->isEnabled());
             const int initial=p.getLatencySamples();mode->setSelectedId(2,juce::sendNotificationSync);panel->refreshNow();
             expectEquals(p.apvts.getRawParameterValue(id::multibandPhase)->load(),1.f);expect(status->getText().contains("pending"));expect(lo->isEnabled());expectEquals(p.getLatencySamples(),initial);

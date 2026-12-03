@@ -49,6 +49,12 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
         addChildComponent (*multibandPanel);
     }
 
+    if (p.apvts.getParameter (synthcat::eq::hostBudgetId))
+    {
+        eqPanel = std::make_unique<synthcat::gui::EQPanel> (p, juce::ImageCache::getFromMemory (BinaryData::fineq_logo_png, BinaryData::fineq_logo_pngSize));
+        addChildComponent (*eqPanel);
+    }
+
     auto setupAnalysisTab = [this] (synthcat::gui::NavigationTab& tab, const char* id, int index)
     {
         tab.setComponentID (id);
@@ -76,6 +82,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     setupProcessingTab (compressorTab, "compressor_view", "compressor");
     setupProcessingTab (transientTab, "transient_view", "transient_shaper");
     if (multibandPanel) setupProcessingTab (multibandTab, "multiband_view", "multiband");
+    if (eqPanel) setupProcessingTab (eqTab, "eq_view", "eq");
     setupProcessingTab (limiterTab, "limiter_view", "limiter");
     tabsBack.setComponentID ("tabs_scroll_left");
     tabsForward.setComponentID ("tabs_scroll_right");
@@ -148,12 +155,15 @@ void SynthCatEditor::setCompressorVisible (bool visible) { if (visible) selectPr
 void SynthCatEditor::setTransientVisible (bool visible) { if (visible) selectProcessing ("transient_shaper"); else if (processingMode && selectedProcessing == "transient_shaper") showMode (false); }
 void SynthCatEditor::setMultibandVisible (bool visible) { if (visible && multibandPanel) selectProcessing ("multiband"); else if (processingMode && selectedProcessing == "multiband") showMode (false); }
 
+void SynthCatEditor::setEQVisible (bool visible) { if (visible && eqPanel) selectProcessing ("eq"); else if (processingMode && selectedProcessing == "eq") showMode (false); }
+
 synthcat::gui::NavigationTab* SynthCatEditor::tabFor (const juce::String& id)
 {
     if (id == "saturation") return &saturationTab;
     if (id == "compressor") return &compressorTab;
     if (id == "transient_shaper") return &transientTab;
     if (id == "multiband" && multibandPanel) return &multibandTab;
+    if (id == "eq" && eqPanel) return &eqTab;
     if (id == "limiter") return &limiterTab;
     return nullptr;
 }
@@ -191,11 +201,13 @@ void SynthCatEditor::updateViews()
     transientPanel.setVisible (processingMode && selectedProcessing == "transient_shaper");
     limiterPanel.setVisible (processingMode && selectedProcessing == "limiter");
     if (multibandPanel) multibandPanel->setVisible (processingMode && selectedProcessing == "multiband");
+    if (eqPanel) eqPanel->setVisible (processingMode && selectedProcessing == "eq");
     analysisModeButton.setToggleState (!processingMode, juce::dontSendNotification);
     processingModeButton.setToggleState (processingMode, juce::dontSendNotification);
     for (auto* tab : { &loudnessTab, &spectrumTab, &stereoTab }) tab->setVisible (!processingMode);
     for (auto* tab : { &saturationTab, &compressorTab, &transientTab, &limiterTab }) tab->setVisible (processingMode);
     if (multibandPanel) multibandTab.setVisible (processingMode);
+    if (eqPanel) eqTab.setVisible (processingMode);
     routingStatus.setVisible (processingMode);
     resetOrderButton.setVisible (processingMode);
     refreshNavigation();
@@ -525,4 +537,5 @@ void SynthCatEditor::resized()
     compressorPanel.setBounds (content);
     transientPanel.setBounds (content);
     if (multibandPanel) multibandPanel->setBounds (content);
+    if (eqPanel) eqPanel->setBounds (content);
 }

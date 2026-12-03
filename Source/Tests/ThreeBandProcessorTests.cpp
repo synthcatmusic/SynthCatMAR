@@ -28,7 +28,11 @@ public:
             if (p!=nullptr)
             {
                 constexpr int mode=SYNTHCAT_EXPECTED_FACTORY_MODE;
-                expectEquals(p->getParameters().size(),mode==3?78:mode==2?74:mode==1?76:36);
+                constexpr int eqCount=SYNTHCAT_EXPECTED_EQ_COUNT;
+                expectEquals(p->getParameters().size(),(mode==3?78:mode==2?74:mode==1?76:36)+eqCount);
+                expect((p->getChain().findModule("eq")>=0)==(eqCount>0));
+                expect((p->apvts.getParameter("eq_latency_budget")!=nullptr)==(eqCount==824));
+                if(eqCount>0)expectEquals(raw(*p,"eq_bypass"),1.f);
                 expect((p->getChain().findModule("multiband")>=0)==(mode!=0));
                 if(mode!=0)expectEquals(raw(*p,id::multibandBypass),1.f);
                 if(mode==3)
@@ -148,6 +152,23 @@ public:
             expect(internal>0.);expect(reduced<internal*.2);
             set(p,id::multibandDetectorSource[0],2.f);const double silence=render(0.f,.8f);
             expectWithinAbsoluteError(silence,0.,1.e-12);expect(intact&&finite);expectEquals(p.getLatencySamples(),latency);p.releaseResources();
+        }
+        begin("Compressor ratios retain numeric identity and use ratio notation");
+        {
+            auto owner=std::make_unique<SynthCatProcessor>(Mode::selectable);auto& p=*owner;
+            std::array<const char*,4> keys{id::compressorRatio,id::multibandBand[0][id::ratio],id::multibandBand[1][id::ratio],id::multibandBand[2][id::ratio]};
+            for(const auto* key:keys){auto* parameter=p.apvts.getParameter(key);expect(parameter!=nullptr);if(!parameter)continue;
+                expect(parameter->getLabel()==":1");
+                expectWithinAbsoluteError(parameter->convertFrom0to1(parameter->getDefaultValue()),2.f,.001f);
+                expectWithinAbsoluteError(parameter->convertFrom0to1(0.f),1.f,.001f);
+                expectWithinAbsoluteError(parameter->convertFrom0to1(1.f),40.f,.001f);
+                for(const auto& v:std::array<std::pair<float,const char*>,5>{{{1.f,"1:1"},{2.f,"2:1"},{4.25f,"4.25:1"},{8.f,"8:1"},{40.f,"40:1"}}}){
+                    const float n=parameter->convertTo0to1(v.first);
+                    expect(parameter->getText(n,32)==v.second);
+                    expectWithinAbsoluteError(parameter->convertFrom0to1(parameter->getValueForText(v.second)),v.first,.001f);
+                    expectWithinAbsoluteError(parameter->convertFrom0to1(parameter->getValueForText(juce::String(v.first,2))),v.first,.001f);
+                }
+            }
         }
         begin("Nondefault APVTS values reach routing core in both modes");
         for(auto mode:{Mode::minimumPhase,Mode::linearPhase}) {

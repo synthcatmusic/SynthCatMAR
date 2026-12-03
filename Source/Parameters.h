@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <array>
+#include "State/RatioText.h"
+#include "DSP/EQ/EQHostParameters.h"
 
 namespace synthcat::params
 {
@@ -85,7 +87,7 @@ namespace synthcat::params
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
-    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false)
+    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false, bool experimentalEQ=false, bool fixedEQ=false, bool automaticEQ=false)
     {
         using namespace juce;
         AudioProcessorValueTreeState::ParameterLayout layout;
@@ -164,12 +166,20 @@ namespace synthcat::params
 
         layout.add (std::make_unique<AudioParameterBool> (
             ParameterID { id::compressorBypass, kParameterVersionPhase7 }, "Compressor Bypass", true));
+        // Text conversion only. Keep host label, ID, version, range and default intact.
+        const auto compressorAttributes = [](const char* unit)
+        {
+            auto a = AudioParameterFloatAttributes().withLabel(unit);
+            if (String(unit) != ":1") return a;
+            return a.withStringFromValueFunction(compressorRatioText)
+                    .withValueFromStringFunction(compressorRatioValue);
+        };
         const auto addComp = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, const char* unit)
         {
             layout.add (std::make_unique<AudioParameterFloat> (
                 ParameterID { paramId, kParameterVersionPhase7 }, name,
                 NormalisableRange<float> (lo, hi, step), def,
-                AudioParameterFloatAttributes().withLabel (unit)));
+                compressorAttributes(unit)));
         };
         addComp (id::compressorThreshold, "Compressor Threshold", -80.0f, 0.0f, 0.1f, -18.0f, "dBFS");
         addComp (id::compressorRatio, "Compressor Ratio", 1.0f, 40.0f, 0.01f, 2.0f, ":1");
@@ -203,7 +213,7 @@ namespace synthcat::params
             const auto add = [&](const char* paramId, String name, float lo, float hi, float step, float def, const char* unit)
             {
                 layout.add (std::make_unique<AudioParameterFloat> (ParameterID { paramId, version }, name,
-                    NormalisableRange<float> (lo, hi, step), def, AudioParameterFloatAttributes().withLabel (unit)));
+                    NormalisableRange<float> (lo, hi, step), def, compressorAttributes(unit)));
             };
             const auto flag = [&](const char* paramId, String name, bool def)
             {
@@ -251,6 +261,7 @@ namespace synthcat::params
             for(std::size_t k=0;k<id::multibandDetectorSource.size();++k)
                 layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandDetectorSource[k],kParameterVersionPhase8},names[static_cast<int>(k)],StringArray{"Internal","Pre","External"},0));
         }
+        if (experimentalEQ || fixedEQ || automaticEQ) synthcat::eq::appendHostParameters(layout, fixedEQ, automaticEQ);
         return layout;
     }
 }

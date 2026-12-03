@@ -33,11 +33,64 @@ else()
     message(FATAL_ERROR "SYNTHCAT_EXPERIMENTAL_MULTIBAND must be OFF, IIR, FIR or SELECTABLE")
 endif()
 set_property(SOURCE Source/PluginProcessor.cpp APPEND PROPERTY COMPILE_DEFINITIONS SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE=${multiband_mode})
+option(SYNTHCAT_EXPERIMENTAL_EQ "Enable the legacy Phase 8.9a experimental EQ in the factory" OFF)
+if(SYNTHCAT_EXPERIMENTAL_EQ)
+    set_property(SOURCE Source/PluginProcessor.cpp APPEND PROPERTY COMPILE_DEFINITIONS SYNTHCAT_EXPERIMENTAL_EQ=1)
+endif()
+option(SYNTHCAT_EXPERIMENTAL_EQ_FIXED "Enable fixed-topology Phase 8.9c EQ" OFF)
+if(SYNTHCAT_EXPERIMENTAL_EQ_FIXED)
+    set_property(SOURCE Source/PluginProcessor.cpp APPEND PROPERTY COMPILE_DEFINITIONS SYNTHCAT_EXPERIMENTAL_EQ_FIXED=1)
+endif()
+option(SYNTHCAT_EXPERIMENTAL_EQ_AUTO "Enable automatic EQ experimental bridge" OFF)
+if(SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
+    set_property(SOURCE Source/PluginProcessor.cpp APPEND PROPERTY COMPILE_DEFINITIONS SYNTHCAT_EXPERIMENTAL_EQ_AUTO=1)
+endif()
+# Do not silently select a different factory if multiple previews are requested.
+set(eq_variant_count 0)
+foreach(eq_option SYNTHCAT_EXPERIMENTAL_EQ SYNTHCAT_EXPERIMENTAL_EQ_FIXED SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
+    if(${eq_option})
+        math(EXPR eq_variant_count "${eq_variant_count} + 1")
+    endif()
+endforeach()
+if(eq_variant_count GREATER 1)
+    message(FATAL_ERROR "Select at most one experimental EQ factory variant")
+endif()
+find_package(Threads REQUIRED)
+# The explicit factory opt-ins preserve default distribution behavior.
+set(synthcat_expected_eq_count 0)
+if(SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
+    set(synthcat_expected_eq_count 824)
+elseif(SYNTHCAT_EXPERIMENTAL_EQ_FIXED)
+    set(synthcat_expected_eq_count 823)
+elseif(SYNTHCAT_EXPERIMENTAL_EQ)
+    set(synthcat_expected_eq_count 482)
+endif()
 
 # ------------------------------------------------------------------ JUCE
+# Prevent an accidental upgrade when a local checkout overrides FetchContent.
+function(synthcat_check_local_juce directory)
+    set(header "${directory}/modules/juce_core/system/juce_StandardHeader.h")
+    if(NOT EXISTS "${header}")
+        message(FATAL_ERROR "JUCE source tree missing expected version header: ${header}")
+    endif()
+    file(READ "${header}" juce_header)
+    foreach(part IN ITEMS MAJOR_VERSION MINOR_VERSION BUILDNUMBER)
+        string(REGEX MATCH "#[ \t]*define[ \t]+JUCE_${part}[ \t]+([0-9]+)" match "${juce_header}")
+        if(NOT match)
+            message(FATAL_ERROR "Cannot determine JUCE ${part} in ${header}")
+        endif()
+        set(juce_${part} "${CMAKE_MATCH_1}")
+    endforeach()
+    set(local_version "${juce_MAJOR_VERSION}.${juce_MINOR_VERSION}.${juce_BUILDNUMBER}")
+    if(NOT local_version STREQUAL "8.0.8")
+        message(FATAL_ERROR "SMT requires JUCE 8.0.8, found ${local_version} in ${directory}")
+    endif()
+endfunction()
 if(SYNTHCAT_JUCE_DIR)
+    synthcat_check_local_juce("${SYNTHCAT_JUCE_DIR}")
     add_subdirectory("${SYNTHCAT_JUCE_DIR}" JUCE EXCLUDE_FROM_ALL)
 elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE/CMakeLists.txt")
+    synthcat_check_local_juce("${CMAKE_CURRENT_SOURCE_DIR}/third_party/JUCE")
     add_subdirectory(third_party/JUCE JUCE EXCLUDE_FROM_ALL)
 else()
     include(FetchContent)
@@ -72,12 +125,13 @@ juce_add_plugin(SynthCatMasteringToolkit
     VST3_CATEGORIES             Fx Mastering Dynamics Analyzer)
 
 # ------------------------------------------------------------------ assets
-juce_add_binary_data(SynthCatAssets SOURCES Source/Resources/synthcat_logo.png)
+juce_add_binary_data(SynthCatAssets SOURCES Source/Resources/synthcat_logo.png Source/Resources/fineq_logo.png)
 set_target_properties(SynthCatAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ------------------------------------------------------------------ sources
 set(SYNTHCAT_SOURCES
     Source/PluginProcessor.cpp
+    Source/DSP/EQ/EQHostParameters.cpp
     Source/DSP/Chain/ModuleChain.cpp
     Source/State/PluginState.cpp
     Source/DSP/LoudnessMeter/IntegratedLoudnessGate.cpp
@@ -120,8 +174,17 @@ if(Git_FOUND)
         set(SYNTHCAT_BUILD_REVISION "${revision_text}")
     endif()
 endif()
+# Visible preview identification only; the VST3 identity and project version stay unchanged.
+set(synthcat_release_suffix "")
+if(SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
+    set(synthcat_release_suffix "-EQ Preview")
+elseif(SYNTHCAT_EXPERIMENTAL_EQ_FIXED)
+    set(synthcat_release_suffix "-EQ Fixed Preview")
+elseif(SYNTHCAT_EXPERIMENTAL_EQ)
+    set(synthcat_release_suffix "-EQ Legacy Preview")
+endif()
 target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}"
-    SYNTHCAT_RELEASE_SUFFIX="")
+    SYNTHCAT_RELEASE_SUFFIX="${synthcat_release_suffix}")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0
@@ -132,6 +195,7 @@ target_compile_definitions(SynthCatMasteringToolkit PUBLIC
 target_link_libraries(SynthCatMasteringToolkit
     PRIVATE
         SynthCatAssets
+        Threads::Threads
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

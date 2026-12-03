@@ -15,6 +15,7 @@
 #include "GUI/Components/TabStripLayout.h"
 #include "GUI/Theme/SynthCatLookAndFeel.h"
 #include "PluginProcessor.h"
+#include "GUI/Modules/EQPanel.h"
 
 class SynthCatEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
@@ -27,12 +28,13 @@ public:
     void resized() override;
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { refreshLatencyLabel(); refreshNavigation(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); }
+    void refreshMetersNow() { refreshLatencyLabel(); refreshNavigation(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); if (eqPanel && eqPanel->isVisible()) eqPanel->refreshNow(); }
     void setSaturationVisible (bool visible);
     void setLimiterVisible (bool visible);
     void setCompressorVisible (bool visible);
     void setTransientVisible (bool visible);
     void setMultibandVisible (bool visible);
+    void setEQVisible (bool visible);
     void setAnalysisVisible (bool visible);
     void setStereoViewVisible (bool visible);
     bool analysisHasLiveFrame() const noexcept { return analysisPanel.hasLiveFrame(); }
@@ -73,10 +75,12 @@ private:
     synthcat::gui::CompressorPanel compressorPanel;
     synthcat::gui::TransientShaperPanel transientPanel;
     std::unique_ptr<synthcat::gui::ThreeBandPanel> multibandPanel;
+    std::unique_ptr<synthcat::gui::EQPanel> eqPanel;
 
     synthcat::gui::NavigationTab loudnessTab { "LOUDNESS", "LUFS" }, spectrumTab { "SPECTRUM", "FFT" }, stereoTab { "STEREO", "STEREO" };
     synthcat::gui::NavigationTab saturationTab { "SATURATION", "SAT", true }, compressorTab { "COMPRESSOR", "COMP", true },
         transientTab { "TRANSIENT", "TRANS", true }, multibandTab { "MULTIBAND", "MB", true }, limiterTab { "LIMITER", "LIM", false, true };
+    synthcat::gui::NavigationTab eqTab { "EQUALIZER", "EQ", true };
     juce::TextButton tabsBack { "<" }, tabsForward { ">" };
     int processingFirst = 0, analysisFirst = 0;
     juce::TextButton analysisModeButton { "ANALYSIS" }, processingModeButton { "PROCESSING" };
