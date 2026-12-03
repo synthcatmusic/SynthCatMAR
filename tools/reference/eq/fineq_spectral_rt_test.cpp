@@ -40,10 +40,15 @@ int main(){
     if(!feed(2*12000+unsigned(fs*.08)+257,"incremental"))return 4;
     auto display=std::make_unique<EQDisplaySnapshot>();
     if(!c->tryReadDisplay(*display)||display->incrementalRevision!=1||c->latencySamples()!=12000||c->activeBank().revision!=1)return 5;
-    // Depth still requires a structural transition; keep exercising both paths.
+    // A nonzero depth edit now splits a detector group without rebuilding.
     next.fixed.base.bands[0][range]=-11.f;c->observe(next);c->observe(next);
-    if(c->acceptedRevision()!=3||c->requestedBank().revision==c->activeBank().revision)return 6;
-    if(!feed(2*12000+unsigned(fs*.08)+257,"transition"))return 7;
+    if(c->acceptedRevision()!=3||c->requestedBank().revision!=1)return 6;
+    if(!feed(2*12000+unsigned(fs*.08)+257,"depth"))return 7;
+    if(!c->tryReadDisplay(*display)||display->incrementalRevision!=2||c->activeBank().revision!=1)return 8;
+    // Crossing zero depth still rebuilds; retain the dual-bank stress gate.
+    next.fixed.base.bands[0][range]=0.f;c->observe(next);c->observe(next);
+    if(c->acceptedRevision()!=4||c->requestedBank().revision==c->activeBank().revision)return 9;
+    if(!feed(2*12000+unsigned(fs*.08)+257,"transition"))return 10;
     if(c->activeBank().revision!=c->requestedBank().revision||c->latencySamples()!=12000)return 5;
     ++scenarios;
  }

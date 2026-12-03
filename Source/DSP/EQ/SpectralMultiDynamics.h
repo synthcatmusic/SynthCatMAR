@@ -13,7 +13,9 @@ struct SpectralBandSettings {
 };
 using SpectralBandConfiguration=std::array<SpectralBandSettings,24>;
 struct SpectralTimingFrame {
-    std::array<double,24> attack{},release{};
+    std::array<double,24> attack{},release{},depth{};
+    std::array<unsigned,24> detectorLeader{};
+    bool regroup=false;
     std::uint64_t revision=0;
 };
 
@@ -98,13 +100,13 @@ class SpectralMultiDynamicsT {
             x.gateDb==y.gateDb&&x.attackMs==y.attackMs&&x.releaseMs==y.releaseMs&&
             x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
     }
-    static bool equivalentDetector(const Band& a,const Band& b) noexcept {
+    static bool equivalentDetector(const Band& a,const Band& b,bool compareDepth=true) noexcept {
         const auto& x=a.cfg.dynamics;const auto& y=b.cfg.dynamics;
         // Only parametric masks share pre-envelope goals. Legacy regions retain
         // their exact original arithmetic and scheduling path.
         return a.cfg.envelope.shape!=SpectralEnvelopeShape::region&&b.cfg.envelope.shape!=SpectralEnvelopeShape::region&&
             a.lo==b.lo&&a.end==b.end&&a.cfg.source==b.cfg.source&&
-            x.prominenceDb==y.prominenceDb&&x.ratio==y.ratio&&x.maxCutDb==y.maxCutDb&&
+            x.prominenceDb==y.prominenceDb&&x.ratio==y.ratio&&(!compareDepth||x.maxCutDb==y.maxCutDb)&&
             x.gateDb==y.gateDb&&x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
     }
     void applyGoal(Band& b,unsigned c,unsigned k,double goal) noexcept {
@@ -179,17 +181,23 @@ public:
                 for(unsigned j=0;j<i;++j){auto& prior=next.bands[j];
                     if(prior.leader==24&&prior.detectorLeader==24&&prior.lo!=prior.end&&equivalentDetector(b,prior)){
                         b.detectorLeader=j;
-                        if(!prior.sharesDetector){prior.sharesDetector=true;for(unsigned c=0;c<channels;++c)prior.smoothed[c].resize(prior.end-prior.lo);}
+                        prior.sharesDetector=true;
                         break;
                     }
                 }
-                if(b.detectorLeader==24){b.slope=1.-1./s.ratio;b.geometry.resize(b.end-b.lo);
+                if(b.detectorLeader==24||b.cfg.envelope.shape!=SpectralEnvelopeShape::region){b.slope=1.-1./s.ratio;b.geometry.resize(b.end-b.lo);
                     for(unsigned k=b.lo;k<b.end;++k){const unsigned a=k>s.radius?k-s.radius:0,d=k>s.guard?k-s.guard:0,e=std::min(next.bins,k+s.guard+1),z=std::min(next.bins,k+s.radius+1);b.geometry[k-b.lo]={a,d,e,z,d-a+z-e};}}
 
             }
             if(b.cfg.envelope.shape!=SpectralEnvelopeShape::region){b.envelope.resize(b.end-b.lo);for(unsigned k=b.lo;k<b.end;++k)b.envelope[k-b.lo]=b.cfg.envelope.weight(double(k)*rate/fft);}
             b.attack=-std::expm1(-1000.*next.h/(rate*s.attackMs));b.release=-std::expm1(-1000.*next.h/(rate*s.releaseMs));
-            for(unsigned c=0;c<channels;++c){if(b.detectorLeader==24)b.goal[c].resize(b.end-b.lo);b.state[c].resize(b.end-b.lo);}
+            for(unsigned c=0;c<channels;++c){
+                // Preallocate independent detector scratch for every parametric
+                // non-alias lane so changing depth can split or join groups.
+                if(b.detectorLeader==24||b.cfg.envelope.shape!=SpectralEnvelopeShape::region)b.goal[c].resize(b.end-b.lo);
+                if constexpr(Optimized)if(b.cfg.envelope.shape!=SpectralEnvelopeShape::region)b.smoothed[c].resize(b.end-b.lo);
+                b.state[c].resize(b.end-b.lo);
+            }
         }
         for(unsigned c=0;c<channels;++c){next.combined[c].resize(next.bins);for(unsigned j=0;j<3;++j)if(next.used[j]){next.levels[j].db[c].resize(next.bins);next.levels[j].prefix[c].resize(next.bins+1);}}
         *this=std::move(next);return true;
@@ -205,13 +213,27 @@ public:
     // The caller retains ownership of immutable mask storage until detachment.
     bool adoptTiming(const SpectralTimingFrame& f,const std::array<std::vector<double>,24>* masks=nullptr) noexcept {
         if(!n||frameActive)return false;
+        if constexpr(!Optimized)if(f.regroup)return false;
+        std::array<bool,24> shared{};
         for(unsigned i=0;i<24;++i){
             if(!std::isfinite(f.attack[i])||f.attack[i]<=0.||f.attack[i]>1.||!std::isfinite(f.release[i])||f.release[i]<=0.||f.release[i]>1.)return false;
             if(masks&&(*masks)[i].size()!=bands[i].envelope.size())return false;
             const auto leader=bands[i].leader;
             if(leader<24&&(f.attack[i]!=f.attack[leader]||f.release[i]!=f.release[leader]))return false;
+            if(f.regroup){
+                const auto& b=bands[i];const auto d=f.depth[i];const auto j=f.detectorLeader[i];
+                const bool adjustable=b.cfg.enabled&&b.cfg.envelope.shape!=SpectralEnvelopeShape::region&&b.lo!=b.end;
+                if(!std::isfinite(d)||d<0.||d>30.||(!adjustable&&d!=b.cfg.dynamics.maxCutDb)||(adjustable&&d==0.))return false;
+                if(leader<24&&d!=f.depth[leader])return false;
+                if(j!=24){
+                    if(!adjustable||leader<24||j>=i||bands[j].leader<24||f.detectorLeader[j]!=24||
+                       d!=f.depth[j]||!equivalentDetector(b,bands[j],false))return false;
+                    shared[j]=true;
+                }
+            }
         }
         for(unsigned i=0;i<24;++i){bands[i].attack=f.attack[i];bands[i].release=f.release[i];if(masks)bands[i].liveEnvelope=(*masks)[i].empty()?nullptr:(*masks)[i].data();}
+        if(f.regroup)for(unsigned i=0;i<24;++i){auto& b=bands[i];b.cfg.dynamics.maxCutDb=f.depth[i];b.detectorLeader=f.detectorLeader[i];b.sharesDetector=shared[i];}
         return true;
     }
     bool uses(KeySource s) const noexcept {return validKeySource(s)&&used[static_cast<unsigned>(s)];}
