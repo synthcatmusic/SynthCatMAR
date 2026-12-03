@@ -3,7 +3,7 @@
 #include "../../DSP/EQ/AutomaticEQHostControls.h"
 #include "../../DSP/EQ/EQHostParameters.h"
 #include "EQGraphModel.h"
-#include "FineQGraphInteraction.h"
+#include "FineQGroupDrag.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
 #include "EQInspector.h"
@@ -203,6 +203,32 @@ public:
         readControls();const auto pick=fineq::hitTest(visibleNodes(),e.position.x,e.position.y,13.,graphSelection.any()?selected:fineq::noSlot);
         if(pick!=fineq::noSlot)adjustGraphWheel(pick,double(wheel.deltaY)*10.,{e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()});
     }
+    bool beginGroupDrag(unsigned hit,fineq::Modifiers modifiers){
+        endGestures();
+        eq::EQPresetState before;if(!eq::captureEQPreset(processor.apvts,before)||hit>=eq::slotCount||!bandOccupied(before.controls,hit)||(modifiers.ctrl&&modifiers.alt))return false;
+        graphSelection&=visibleBands(before.controls);
+        if(!graphSelection[hit]){graphSelection.reset();graphSelection.set(hit);}
+        selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);
+        groupDrag.emplace();auto& d=*groupDrag;d.base=before;d.expected=before;d.targets=graphSelection;d.modifiers=modifiers;
+        d.rate=processor.getSampleRate()>0?processor.getSampleRate():48000.;d.channels=unsigned(processor.getMainBusNumInputChannels());
+        d.axis=modifiers.ctrl?fineq::DragAxis::quality:fineq::DragAxis::both;d.axisLocked=!modifiers.alt;
+        refreshNow();return true;
+    }
+    bool updateGroupDrag(double dx,double dy,bool force=false){
+        if(!groupDrag)return false;
+        auto& d=*groupDrag;const auto now=std::chrono::steady_clock::now();
+        if(!force&&now-d.lastWrite<std::chrono::milliseconds(33))return true;
+        if(!d.axisLocked){if(dx==0.&&dy==0.)return true;d.axis=std::abs(dx)*graph.getWidth()>=std::abs(dy)*graph.getHeight()?fineq::DragAxis::frequency:fineq::DragAxis::gain;d.axisLocked=true;}
+        const double sr=processor.getSampleRate()>0?processor.getSampleRate():48000.;
+        if(sr!=d.rate||unsigned(processor.getMainBusNumInputChannels())!=d.channels){endGestures();return false;}
+        eq::FixedHostControls next;const auto result=fineq::proposeGroupDrag(d.base.controls,d.targets,dx,dy,d.axis,d.modifiers.shift,d.rate,d.channels,next);
+        if(result!=fineq::Result::ok){endGestures();showPresetMessage("Group drag incompatible with selected bands");return false;}
+        const auto applied=processor.applyEQPreset({next,d.base.bypass},&d.expected);
+        if(applied.failed()){endGestures();showPresetMessage(applied.getErrorMessage());return false;}
+        if(!eq::captureEQPreset(processor.apvts,d.expected)){endGestures();return false;}
+        d.lastWrite=now;refreshNow();return true;
+    }
+    void finishGroupDrag(){endGestures();}
     void mouseDown(const juce::MouseEvent& e) override {
         endGestures();
         if(!e.mods.isLeftButtonDown()||!graph.contains(e.position))return;
@@ -215,18 +241,27 @@ public:
         if(pick==fineq::noSlot){
             pendingClick=true;clickPosition=e.position;clickModifiers={e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()};clickCount=e.getNumberOfClicks();return;
         }
-        const auto action=fineq::resolve(fineq::Context::node,fineq::Event::click,{e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()},graphSelection.any());
-        if(action==fineq::Action::toggleSelection||action==fineq::Action::rangeSelection){selectGraphNode(pick,action);return;}
-        if(action!=fineq::Action::select)return;
-        select(pick);dragging=true;begin(eq::hz);if(gainShape())begin(eq::gain);
+        pendingNode=pick;clickPosition=e.position;clickModifiers={e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()};
     }
     void mouseDrag(const juce::MouseEvent& e) override {
         if(pendingClick&&e.mouseWasDraggedSinceMouseDown()){pendingClick=false;rectangleActive=true;}
         if(rectangleActive){rectangleEnd={std::clamp(e.position.x,graph.getX(),graph.getRight()),std::clamp(e.position.y,graph.getY(),graph.getBottom())};repaint();return;}
-        if(!dragging||graph.isEmpty())return;
-        const EQGraphScale scale(rate);write(eq::hz,static_cast<float>(scale.frequency((e.position.x-graph.getX())/graph.getWidth())));if(gestures[eq::gain])write(eq::gain,static_cast<float>(scale.gain((e.position.y-graph.getY())/graph.getHeight())));refreshNow();
+        if(graph.isEmpty())return;
+        if(pendingNode!=fineq::noSlot&&e.mouseWasDraggedSinceMouseDown()){
+            const auto hit=pendingNode;const auto position=clickPosition;const auto modifiers=clickModifiers;
+            if(!beginGroupDrag(hit,modifiers))return;clickPosition=position;
+        }
+        if(groupDrag)updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight());
     }
     void mouseUp(const juce::MouseEvent& e) override{
+        if(groupDrag){if(!graph.isEmpty())updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight(),true);finishGroupDrag();return;}
+        if(pendingNode!=fineq::noSlot){
+            const auto hit=pendingNode;const auto modifiers=clickModifiers;endGestures();
+            if(e.mouseWasDraggedSinceMouseDown())return;
+            const auto action=fineq::resolve(fineq::Context::node,fineq::Event::click,modifiers,graphSelection.any());
+            if(action==fineq::Action::select||action==fineq::Action::toggleSelection||action==fineq::Action::rangeSelection)selectGraphNode(hit,action);
+            return;
+        }
         if(rectangleActive){
             readControls();const auto end=juce::Point<float>{std::clamp(e.position.x,graph.getX(),graph.getRight()),std::clamp(e.position.y,graph.getY(),graph.getBottom())};
             const auto group=fineq::rectangleSelection(visibleNodes(),clickPosition.x,clickPosition.y,end.x,end.y);
@@ -335,7 +370,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);dragging=false;pendingClick=false;rectangleActive=false;}
+    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;groupDrag.reset();}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graph.getX()+graph.getWidth()*static_cast<float>(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(scale.y(g?b[eq::gain]:0))};}
@@ -358,7 +393,13 @@ private:
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
-    std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false,dragging=false;
+    std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false;
+    struct GroupDrag {
+        eq::EQPresetState base,expected;fineq::Selection targets;fineq::Modifiers modifiers;
+        fineq::DragAxis axis=fineq::DragAxis::both;bool axisLocked=false;
+        double rate=48000.;unsigned channels=2;std::chrono::steady_clock::time_point lastWrite{};
+    };
+    std::optional<GroupDrag> groupDrag;unsigned pendingNode=fineq::noSlot;
     fineq::Selection graphSelection;unsigned selectionAnchor=fineq::noSlot;
     bool pendingClick=false,lastClickCreated=false,rectangleActive=false;
     juce::Point<float> clickPosition,lastCreatePosition,rectangleEnd;fineq::Modifiers clickModifiers{};int clickCount=0;

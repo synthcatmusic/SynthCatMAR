@@ -84,6 +84,17 @@ void runTest() override {
  expect(!panel->adjustGraphWheel(0,1.,{false,true,false}));expect(captureEQPreset(p->apvts,unchanged));expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
  panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::rangeSelection);expect(panel->selectedGraphBands()[0]&&panel->selectedGraphBands()[2]);
  expectEquals(p->getLatencySamples(),latency);
+ begin("FineQ relative group dragging, axis restrictions and stale state protection");
+ panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::toggleSelection);
+ expect(captureEQPreset(p->apvts,before));expect(panel->beginGroupDrag(0,{}));expect(panel->updateGroupDrag(-.025,.05,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));
+ const double r0=double(after.controls.base.bands[0][hz])/before.controls.base.bands[0][hz],r2=double(after.controls.base.bands[2][hz])/before.controls.base.bands[2][hz];
+ expect(r0<1.);expectWithinAbsoluteError(r0,r2,1.e-5);expectWithinAbsoluteError(after.controls.base.bands[0][gain]-before.controls.base.bands[0][gain],-3.f,.11f);expectWithinAbsoluteError(after.controls.base.bands[2][gain]-before.controls.base.bands[2][gain],-3.f,.11f);
+ for(unsigned i=0;i<slotCount;++i)if(i!=0&&i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
+ expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ before=after;expect(panel->beginGroupDrag(0,{true,false,true}));expect(panel->updateGroupDrag(.2,-.1,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));
+ expectEquals(after.controls.base.bands[0][hz],before.controls.base.bands[0][hz]);expectEquals(after.controls.base.bands[0][gain],before.controls.base.bands[0][gain]);expect(after.controls.base.bands[0][q]>before.controls.base.bands[0][q]);
+ expect(panel->beginGroupDrag(0,{}));used->setValueNotifyingHost(used->convertTo0to1(3.f));expect(captureEQPreset(p->apvts,before));expect(!panel->updateGroupDrag(.02,.01,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+ expectEquals(p->getLatencySamples(),latency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
