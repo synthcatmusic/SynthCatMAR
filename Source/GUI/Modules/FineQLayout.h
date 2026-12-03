@@ -41,4 +41,31 @@ inline GraphFirstLayout bandControlLayout(int width,int height,bool inspector,bo
     if(floating){const auto l=graphFirstLayout(width,height,inspector,false);if(!defaultBandIsland(l.graph).empty())return l;}
     return graphFirstLayout(width,height,inspector);
 }
+// Closest safe side of the selected node; if space is too tight, maximize
+// clearance instead. A manual pin intentionally overrides this preference.
+inline LayoutRect contextualBandIsland(LayoutRect graph,int x,int y) noexcept {
+    const auto initial=defaultBandIsland(graph);if(initial.empty())return {};
+    x=std::clamp(x,graph.x,graph.right());y=std::clamp(y,graph.y,graph.bottom());
+    constexpr int gap=16;
+    const LayoutRect candidates[]{
+        placeBandIsland(graph,x-initial.w/2,y+gap),
+        placeBandIsland(graph,x-initial.w/2,y-gap-initial.h),
+        placeBandIsland(graph,x+gap,y-initial.h/2),
+        placeBandIsland(graph,x-gap-initial.w,y-initial.h/2),
+        placeBandIsland(graph,graph.x,graph.y),
+        placeBandIsland(graph,graph.right(),graph.y),
+        placeBandIsland(graph,graph.x,graph.bottom()),
+        placeBandIsland(graph,graph.right(),graph.bottom())};
+    auto best=candidates[0];double bestScore=0.;bool have=false;
+    for(auto r:candidates){
+        const double dx=std::max({double(r.x)-x,0.,double(x)-r.right()}),dy=std::max({double(r.y)-y,0.,double(y)-r.bottom()});
+        const double clearance=dx*dx+dy*dy;
+        // Safe clearance preferred, then proximity. If no candidate clears
+        // the node, select the greatest available distance from its centre.
+        const double score=clearance>=gap*gap?1.e15-clearance:clearance;
+        if(!have||score>bestScore){best=r;bestScore=score;have=true;}
+    }
+    return best;
+}
+
 }

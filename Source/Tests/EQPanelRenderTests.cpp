@@ -72,11 +72,17 @@ void runTest() override {
     // Floating view reuses the same controls and must not edit the sound.
     auto* floatButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_float_controls"));auto* island=panel->findChildWithID("eq_band_island");
     expect(floatButton&&island);if(!floatButton||!island)return;
-    panel->setFloatingControls(true);expect(floatButton->getToggleState()&&panel->floatingControlsActive()&&island->isVisible());
+    panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);
+    panel->setFloatingControls(true);panel->resetFloatingPosition();expect(floatButton->getToggleState()&&panel->floatingControlsActive()&&island->isVisible());
+    expect(!panel->floatingPositionPinned());panel->clearGraphSelection();expect(!island->isVisible()&&!hzControl->isVisible());
+    panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);expect(island->isVisible()&&hzControl->isVisible());
     expect(panel->graphBounds().getHeight()>fullGraph.getHeight());expect(panel->graphBounds().contains(island->getBounds().toFloat()));
     expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);
     expect(panel->moveFloatingControls(-10000,-10000));const auto corner=island->getPosition();
     expect(panel->moveFloatingControls(10000,10000));expect(island->getPosition()!=corner);expect(panel->graphBounds().contains(island->getBounds().toFloat()));
+    const auto pinned=island->getPosition();expect(panel->floatingPositionPinned());panel->clearGraphSelection();
+    panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);expect(island->getPosition()==pinned&&panel->floatingPositionPinned());
+    panel->resetFloatingPosition();expect(!panel->floatingPositionPinned());expect(island->isVisible());
     for(auto* c:std::array<juce::Component*,6>{sel,shape,on,hzControl,gainControl,qControl})expect(island->getBounds().contains(c->getBounds()));
     expect(captureEQPreset(p->apvts,layoutAfter));expectEquals(encodeEQPreset(layoutAfter),encodeEQPreset(layoutBefore));expectEquals(p->getLatencySamples(),layoutLatency);
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){auto floatingImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_floating_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(floatingImage,*out);}
@@ -156,6 +162,18 @@ void runTest() override {
  modeChoice->setSelectedId(1,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),0.f);
  modeChoice->setSelectedId(2,juce::sendNotificationSync);expectEquals(raw(nodeSlot,dynamic),1.f);
  modeChoice->setSelectedId(3,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),1.f);expectEquals(raw(nodeSlot,dynamic),0.f);
+ expectEquals(p->getLatencySamples(),spectralLatency);
+ begin("Contextual floating island exposes the selected node depth and dynamic range");
+ panel->setAdvancedInspectorVisible(false);panel->selectGraphNode(nodeSlot,Action::select);panel->setFloatingControls(true);panel->resetFloatingPosition();
+ auto* contextualRange=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_float_range"));
+ expect(contextualRange&&contextualRange->isVisible());if(!contextualRange)return;
+ expectEquals(contextualRange->getMaximum(),0.);expect(captureEQPreset(p->apvts,before));
+ contextualRange->setValue(-9.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),-9.f,.001f);
+ expect(captureEQPreset(p->apvts,after));auto onlyRange=after;onlyRange.controls.base.bands[nodeSlot][range]=before.controls.base.bands[nodeSlot][range];expectEquals(encodeEQPreset(onlyRange),encodeEQPreset(before));
+ modeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!contextualRange->isVisible());
+ modeChoice->setSelectedId(2,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),30.);
+ modeChoice->setSelectedId(3,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),0.);
+ panel->clearGraphSelection();expect(!contextualRange->isVisible()&&!hzControl->isVisible());
  expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }

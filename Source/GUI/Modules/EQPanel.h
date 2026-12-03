@@ -26,17 +26,20 @@ class EQPanel final : public juce::Component, private juce::Timer {
     class IslandSurface final : public juce::Component {
     public:
         std::function<void(int,int)> move;
+        std::function<void()> unpin;
+        void present(juce::String next,juce::Colour c,bool extra,bool spectral){if(next==heading&&c==accent&&extra==hasRange&&spectral==isSpectral)return;heading=std::move(next);accent=c;hasRange=extra;isSpectral=spectral;repaint();}
         IslandSurface(){setComponentID("eq_band_island");setTitle("Floating band controls, drag header to move");setInterceptsMouseClicks(true,false);}
         void paint(juce::Graphics& g) override {
             const auto r=getLocalBounds().toFloat().reduced(.5f);
             g.setColour(theme::panel.brighter(.10f));g.fillRoundedRectangle(r,8.f);
-            g.setColour(theme::panelEdge.brighter(.30f));g.drawRoundedRectangle(r,8.f,1.f);
+            g.setColour(accent.withAlpha(.8f));g.drawRoundedRectangle(r,8.f,1.f);
             g.setColour(theme::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-            g.drawText("Band controls  -  drag to move",8,0,getWidth()-16,20,juce::Justification::centredLeft);
-            const int third=(getWidth()-16)/3;
-            g.drawText("Frequency",8,47,third,13,juce::Justification::centred);
-            g.drawText("Gain",8+third,47,third,13,juce::Justification::centred);
-            g.drawText("Q",8+2*third,47,getWidth()-16-2*third,13,juce::Justification::centred);
+            g.drawText(heading,8,0,getWidth()-16,20,juce::Justification::centredLeft);
+            const int count=hasRange?4:3,cell=(getWidth()-16)/count;
+            g.drawText("Frequency",8,47,cell,13,juce::Justification::centred);
+            g.drawText("Gain",8+cell,47,cell,13,juce::Justification::centred);
+            g.drawText("Q",8+2*cell,47,hasRange?cell:getWidth()-16-2*cell,13,juce::Justification::centred);
+            if(hasRange)g.drawText(isSpectral?"Depth":"Range",8+3*cell,47,getWidth()-16-3*cell,13,juce::Justification::centred);
         }
         void mouseDown(const juce::MouseEvent& e) override {
             dragging=e.mods.isLeftButtonDown()&&e.position.y<20.f;
@@ -46,8 +49,11 @@ class EQPanel final : public juce::Component, private juce::Timer {
             if(dragging&&move){const auto p=startBounds+e.getScreenPosition()-startMouse;move(p.x,p.y);}
         }
         void mouseUp(const juce::MouseEvent&) override {dragging=false;}
+        void mouseDoubleClick(const juce::MouseEvent& e) override {if(e.position.y<20.f&&unpin){dragging=false;unpin();}}
+        void mouseWheelMove(const juce::MouseEvent&,const juce::MouseWheelDetails&) override {}
     private:
-        bool dragging=false;juce::Point<int> startMouse,startBounds;
+        bool dragging=false,hasRange=false,isSpectral=false;juce::Point<int> startMouse,startBounds;
+        juce::String heading{"Band controls"};juce::Colour accent=theme::panelEdge;
     };
 public:
     explicit EQPanel(SynthCatProcessor& p,juce::Image brandLogo):processor(p),fineqLogo(std::move(brandLogo)),inspector(p.apvts,[this]{refreshNow();}) {
@@ -70,7 +76,7 @@ public:
         enabled.setComponentID("eq_band_enabled");enabled.setTitle("Enable selected band");bypass.setComponentID("eq_local_bypass");bypass.setTitle("Equalizer bypass");
         bandMode.addItemList({"Static","Dynamic","Spectral"},1);bandMode.setComponentID("eq_band_mode");bandMode.setTitle("Band processing mode");bandMode.setTooltip("Spectral: Bell or Shelf, stereo placement, attenuation only. Incompatible settings are preserved and rejected.");
         bandMode.onChange=[this]{if(bandMode.getSelectedId()>0)setBandMode(selected,static_cast<fineq::Mode>(bandMode.getSelectedId()-1));};
-        addChildComponent(island);island.move=[this](int x,int y){moveFloatingControls(x,y);};
+        addChildComponent(island);island.move=[this](int x,int y){moveFloatingControls(x,y);};island.unpin=[this]{resetFloatingPosition();};
         for(auto* c:std::array<juce::Component*,11>{&band,&shape,&bandMode,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
         addChildComponent(inspector);
         advanced.setComponentID("eq_advanced_toggle");advanced.setTitle("Advanced EQ inspector");
@@ -121,6 +127,8 @@ public:
         setupSlider(frequency,eq::hz,"Frequency"," Hz",10,30000,0,1000);
         setupSlider(gain,eq::gain,"Gain"," dB",-30,30,.1,0);
         setupSlider(quality,eq::q,"Q","",.1,30,0,.70710678);
+        addChildComponent(rangeControl);setupSlider(rangeControl,eq::range,"Range"," dB",-30,30,.1,-6);
+        rangeControl.setComponentID("eq_float_range");rangeControl.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);rangeControl.setTextBoxStyle(juce::Slider::TextBoxBelow,false,72,18);
         status.setComponentID("eq_status");status.setFont(juce::Font(juce::FontOptions(11.f)));status.setJustificationType(juce::Justification::centredLeft);
         setWantsKeyboardFocus(true);refreshNow();
     }
@@ -154,7 +162,7 @@ public:
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
-        syncControls();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
+        syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
         const auto control=processor.eqControlStatus();
         const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
         auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
@@ -176,18 +184,21 @@ public:
     }
     juce::Rectangle<float> graphBounds() const noexcept {return graph;}
     bool floatingControlsActive() const noexcept {return floatingActive;}
+    bool floatingPositionPinned() const noexcept {return islandPosition.has_value();}
+    void resetFloatingPosition(){islandPosition.reset();refreshFloating();repaint();}
+    void clearGraphSelection(){endGestures();graphSelection.reset();selectionAnchor=fineq::noSlot;refreshFloating();repaint();}
     void setFloatingControls(bool show){
         floatControls.setToggleState(show,juce::dontSendNotification);
         if(floatingRequested==show)return;
         floatingRequested=show;resized();repaint();
     }
     bool moveFloatingControls(int x,int y){
-        if(!floatingActive)return false;
+        if(!floatingActive||!island.isVisible())return false;
         const auto bounds=graph.getSmallestIntegerContainer();
         const auto p=fineq::placeBandIsland({bounds.getX(),bounds.getY(),bounds.getWidth(),bounds.getHeight()},x,y);
         if(p.empty())return false;
         islandPosition=juce::Point<int>{p.x,p.y};
-        positionIsland(p);return true;
+        positionIsland(p);refreshFloating();return true;
     }
     void resized() override {
         endGestures();
@@ -207,12 +218,10 @@ public:
                 s->setTextBoxStyle(floatingActive?juce::Slider::TextBoxBelow:juce::Slider::TextBoxRight,false,72,floatingActive?18:22);
             }
         }
-        island.setVisible(floatingActive);
-        if(floatingActive){
-            const auto p=islandPosition?fineq::placeBandIsland(l.graph,islandPosition->x,islandPosition->y):initial;
-            positionIsland(p);
-        }else{
-            island.setBounds({});positionBandControls(rect(l.bandSelect),rect(l.bandValues),false);
+        if(floatingActive)refreshFloating();
+        else{
+            island.setVisible(false);island.setBounds({});showBandControls(true);rangeControl.setVisible(false);
+            positionBandControls(rect(l.bandSelect),rect(l.bandValues),false);
         }
         floatControls.setTooltip(floatingRequested&&!floatingActive?"Floating controls docked: not enough plot space":"Float the selected band controls; drag the header to move");
         repaint();
@@ -255,9 +264,9 @@ public:
     }
     // View-only controls; do not write APVTS or request a new DSP topology.
     const fineq::Viewport& frequencyViewport() const noexcept{return viewport;}
-    bool zoomFrequencyView(double anchor,double factor){endGestures();const bool ok=viewport.zoom(anchor,factor);if(ok)repaint();return ok;}
-    bool panFrequencyView(double dx){endGestures();const bool ok=viewport.pan(dx);if(ok)repaint();return ok;}
-    void resetFrequencyView(){endGestures();viewport.reset();repaint();}
+    bool zoomFrequencyView(double anchor,double factor){endGestures();const bool ok=viewport.zoom(anchor,factor);if(ok){refreshFloating();repaint();}return ok;}
+    bool panFrequencyView(double dx){endGestures();const bool ok=viewport.pan(dx);if(ok){refreshFloating();repaint();}return ok;}
+    void resetFrequencyView(){endGestures();viewport.reset();refreshFloating();repaint();}
     double frequencyAtView(double x) const noexcept{return EQGraphScale(rate).frequency(viewport.toFull(x));}
     // Shared message-thread entry point for graph clicks and native integration tests.
     // No implicit bypass, phase, reservation or independent spectral-region changes.
@@ -347,7 +356,7 @@ public:
         if(!eq::captureEQPreset(processor.apvts,d.expected)){endGestures();return false;}
         d.lastWrite=now;refreshNow();return true;
     }
-    void finishGroupDrag(){endGestures();}
+    void finishGroupDrag(){endGestures();refreshFloating();repaint();}
     void mouseDown(const juce::MouseEvent& e) override {
         endGestures();
         if(!e.mods.isLeftButtonDown())return;
@@ -379,7 +388,7 @@ public:
         if(groupDrag)updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight());
     }
     void mouseUp(const juce::MouseEvent& e) override{
-        if(rulerActive){updateRuler(e.position);endGestures();return;}
+        if(rulerActive){updateRuler(e.position);endGestures();refreshFloating();return;}
         if(groupDrag){if(!graph.isEmpty())updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight(),true);finishGroupDrag();return;}
         if(pendingNode!=fineq::noSlot){
             const auto hit=pendingNode;const auto modifiers=clickModifiers;endGestures();
@@ -399,19 +408,53 @@ public:
         const auto position=clickPosition;const auto modifiers=clickModifiers;const auto count=clickCount;
         endGestures();if(!click)return;
         const auto action=fineq::resolve(fineq::Context::background,count>1?fineq::Event::doubleClick:fineq::Event::click,modifiers,graphSelection.any());
-        if(action==fineq::Action::deselect){graphSelection.reset();selectionAnchor=fineq::noSlot;repaint();return;}
+        if(action==fineq::Action::deselect){clearGraphSelection();return;}
         if(action!=fineq::Action::create&&action!=fineq::Action::createDynamic&&action!=fineq::Action::createSpectral)return;
         const auto mode=action==fineq::Action::createSpectral?fineq::Mode::spectral:action==fineq::Action::createDynamic?fineq::Mode::dynamic:fineq::Mode::stationary;
         lastClickCreated=createBandAt(double(position.x-graph.getX())/graph.getWidth(),double(position.y-graph.getY())/graph.getHeight(),mode);
         lastCreatePosition=position;
     }
 private:
+    bool hasRangeControl() const noexcept {
+        const auto m=fineq::mode(controls.fixed,selected);
+        return m!=fineq::Mode::stationary&&controls.fixed.base.bands[selected][eq::shape]<=2.f;
+    }
+    void showBandControls(bool show){
+        for(auto* c:std::array<juce::Component*,7>{&band,&enabled,&bandMode,&shape,&frequency,&gain,&quality})c->setVisible(show);
+    }
+    void refreshFloating(){
+        if(!floatingActive)return;
+        const EQGraphScale scale(rate);
+        const bool show=graphSelection[selected]&&bandOccupied(controls.fixed,selected)&&viewport.contains(scale.x(controls.fixed.base.bands[selected][eq::hz]));
+        if(!show){
+            if(island.isVisible())endGestures();
+            island.setVisible(false);showBandControls(false);rangeControl.setVisible(false);return;
+        }
+        const auto m=fineq::mode(controls.fixed,selected);const bool spectral=m==fineq::Mode::spectral;
+        const auto accent=colour(selected);const bool extra=hasRangeControl();
+        auto heading="Band "+juce::String(selected+1)+" | "+juce::String(spectral?"Spectral":m==fineq::Mode::dynamic?"Dynamic":"Static");
+        heading+=islandPosition?" | Pinned (double-click to follow)":" | Drag to pin";
+        island.present(heading,accent,extra,spectral);
+        for(auto* slider:{&frequency,&gain,&quality,&rangeControl})slider->setColour(juce::Slider::rotarySliderFillColourId,accent);
+        rangeControl.setVisible(extra);
+        const auto bounds=graph.getSmallestIntegerContainer();
+        const fineq::LayoutRect g{bounds.getX(),bounds.getY(),bounds.getWidth(),bounds.getHeight()};
+        const auto pt=node(selected);
+        const bool editing=groupDrag.has_value()||rulerActive||std::any_of(gestures.begin(),gestures.end(),[](auto* p){return p!=nullptr;});
+        const auto old=island.getBounds();
+        const auto p=islandPosition?fineq::placeBandIsland(g,islandPosition->x,islandPosition->y):
+            editing&&island.isVisible()?fineq::placeBandIsland(g,old.getX(),old.getY()):fineq::contextualBandIsland(g,juce::roundToInt(pt.x),juce::roundToInt(pt.y));
+        if(p.empty()){island.setVisible(false);showBandControls(false);rangeControl.setVisible(false);return;}
+        positionIsland(p);island.setVisible(true);showBandControls(true);
+    }
     void positionBandControls(juce::Rectangle<int> selectRow,juce::Rectangle<int> bottom,bool floating){
         band.setBounds(selectRow.removeFromLeft(std::min(106,selectRow.getWidth()/4)).reduced(1,0));
         enabled.setBounds(selectRow.removeFromLeft(std::min(86,selectRow.getWidth()/3)));
         bandMode.setBounds(selectRow.removeFromLeft(std::min(108,selectRow.getWidth()/2)).reduced(2,0));shape.setBounds(selectRow.reduced(2,0));
-        const int third=bottom.getWidth()/3;const int inset=floating?1:3;
-        frequency.setBounds(bottom.removeFromLeft(third).reduced(2,inset));gain.setBounds(bottom.removeFromLeft(third).reduced(2,inset));quality.setBounds(bottom.reduced(2,inset));
+        const bool extra=floating&&hasRangeControl();const int cell=bottom.getWidth()/(extra?4:3),inset=floating?1:3;
+        frequency.setBounds(bottom.removeFromLeft(cell).reduced(2,inset));gain.setBounds(bottom.removeFromLeft(cell).reduced(2,inset));
+        quality.setBounds((extra?bottom.removeFromLeft(cell):bottom).reduced(2,inset));
+        if(extra)rangeControl.setBounds(bottom.reduced(2,inset));else rangeControl.setBounds(0,0,0,0);
     }
     void positionIsland(fineq::LayoutRect p){
         island.setBounds(p.x,p.y,p.w,p.h);
@@ -506,9 +549,12 @@ private:
         bandMode.setSelectedId(1+static_cast<int>(fineq::mode(controls.fixed,selected)),juce::dontSendNotification);
         bandMode.setEnabled(bandOccupied(controls.fixed,selected));
         for(int i=1;i<=10;++i)shape.setItemEnabled(i,!((b[eq::dynamic]!=0||controls.fixed.nodeModes[selected]!=0.f)&&i>3)&&!(controls.fixed.base.phase==2&&i==10));
-        gain.setEnabled(gainShape());frequency.setValue(b[eq::hz],juce::dontSendNotification);gain.setValue(b[eq::gain],juce::dontSendNotification);quality.setValue(b[eq::q],juce::dontSendNotification);}
-    void setupSlider(juce::Slider& s,unsigned f,const char* name,const char* suffix,double lo,double hi,double step,double initial){s.setTitle(name);s.setComponentID("eq_edit_"+juce::String(eq::hostFields[f].id));s.setTooltip(name);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,72,22);s.setRange(lo,hi,step);s.setNumDecimalPlacesToDisplay(f==eq::q?2:1);if(f!=eq::gain)s.setSkewFactorFromMidPoint(initial);s.setTextValueSuffix(suffix);s.setDoubleClickReturnValue(true,initial);
-        s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
+        gain.setEnabled(gainShape());frequency.setValue(b[eq::hz],juce::dontSendNotification);gain.setValue(b[eq::gain],juce::dontSendNotification);quality.setValue(b[eq::q],juce::dontSendNotification);
+        const bool spectral=controls.fixed.nodeModes[selected]!=0.f;const double maxRange=spectral?0.:30.;
+        if(rangeControl.getMaximum()!=maxRange){end(eq::range);rangeControl.setRange(-30.,maxRange,.1);}
+        rangeControl.setTitle(spectral?"Spectral depth":"Dynamic range");rangeControl.setValue(b[eq::range],juce::dontSendNotification);}
+    void setupSlider(juce::Slider& s,unsigned f,const char* name,const char* suffix,double lo,double hi,double step,double initial){s.setTitle(name);s.setComponentID("eq_edit_"+juce::String(eq::hostFields[f].id));s.setTooltip(name);s.setSliderStyle(juce::Slider::LinearHorizontal);s.setTextBoxStyle(juce::Slider::TextBoxRight,false,72,22);s.setRange(lo,hi,step);s.setNumDecimalPlacesToDisplay(f==eq::q?2:1);if(f!=eq::gain&&f!=eq::range)s.setSkewFactorFromMidPoint(initial);s.setTextValueSuffix(suffix);s.setDoubleClickReturnValue(true,initial);
+        s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);refreshFloating();};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::range){if(!hasRangeControl()){syncControls();return;}if(controls.fixed.nodeModes[selected]!=0.f)v=std::min(v,0.f);}if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
     void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;groupDrag.reset();rulerActive=false;}
@@ -541,7 +587,7 @@ private:
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
-    juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality;juce::Label status;
+    juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality,rangeControl;juce::Label status;
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
