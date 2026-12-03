@@ -12,7 +12,10 @@ void runTest() override {
  using namespace synthcat::eq;
  using P=SynthCatProcessor;using M=P::ExperimentalMultiband;
  auto p=std::make_unique<P>(M::disabled,false,false,true);
+ static_assert(sizeof(decltype(factory::makeBank()))<=64,"Factory catalogue must not store all preset snapshots inline");
+ begin("Factory catalogue uses bounded automatic storage");
  static const auto bank=factory::makeBank();
+ expectEquals(int(bank.size()),int(factory::factoryPresetCount));
  begin("Factory library round trips with real APVTS, other parameters unchanged");
  auto other=p->apvts.getParameter(synthcat::params::id::inputGain); // verified below
  if(!other){expect(false,"input gain present");return;}

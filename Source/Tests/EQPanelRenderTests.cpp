@@ -11,11 +11,15 @@ void runTest() override {
  begin("Factory default does not expose experimental tab");
  {auto p=std::make_unique<SynthCatProcessor>();auto e=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());expect(e&&e->findChildWithID("eq_panel")==nullptr);}
  begin("Automatic EQ controls edit the selected APVTS band");
- auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);p->setRateAndBufferSizeDetails(48000.,257);p->prepareToPlay(48000.,257);
- auto editor=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;e->setEQVisible(true);
+ logMessage("FineQ: constructing automatic processor");
+ auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);p->setRateAndBufferSizeDetails(48000.,257);
+ logMessage("FineQ: preparing automatic processor");p->prepareToPlay(48000.,257);
+ logMessage("FineQ: creating editor");auto editor=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());auto* e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;
+ logMessage("FineQ: opening EQ tab");e->setEQVisible(true);logMessage("FineQ: EQ tab opened");
  auto* panel=dynamic_cast<synthcat::gui::EQPanel*>(e->findChildWithID("eq_panel"));expect(panel&&panel->isVisible());if(!panel)return;expect((p->eqProgrammeToken()&1u)!=0u);
  auto* sel=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_select"));auto* shape=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_shape"));auto* on=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_band_enabled"));auto* hzControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_frequency"));auto* gainControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_gain"));auto* qControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_q"));auto* bypass=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_local_bypass"));
  expect(sel&&shape&&on&&hzControl&&gainControl&&qControl&&bypass);if(!sel||!shape||!on||!hzControl||!gainControl||!qControl||!bypass)return;
+ logMessage("FineQ: editing band controls");
  sel->setSelectedId(24,juce::sendNotificationSync);shape->setSelectedId(2,juce::sendNotificationSync);on->setToggleState(true,juce::sendNotificationSync);hzControl->setValue(1200.,juce::sendNotificationSync);gainControl->setValue(-12.,juce::sendNotificationSync);qControl->setValue(1.5,juce::sendNotificationSync);bypass->setToggleState(false,juce::sendNotificationSync);
  auto raw=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(bandParameterId(i,f))->load();};
  expectEquals(raw(23,enabled),1.f);expectEquals(raw(23,synthcat::eq::shape),1.f);expectWithinAbsoluteError(raw(23,hz),1200.f,.01f);expectWithinAbsoluteError(raw(23,gain),-12.f,.01f);expectWithinAbsoluteError(raw(23,q),1.5f,.001f);expectEquals(raw(0,enabled),0.f);expectEquals(p->apvts.getRawParameterValue(hostBypassId)->load(),0.f);

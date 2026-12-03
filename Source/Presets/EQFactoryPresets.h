@@ -1,6 +1,6 @@
 #pragma once
 #include "../DSP/EQ/AutomaticEQHostControls.h"
-#include <array>
+#include <vector>
 #include <string_view>
 namespace synthcat::eq::factory {
 struct Preset { std::string_view category, name; AutomaticHostControls controls; bool stereoOnly=false; };
@@ -8,7 +8,10 @@ inline void put(AutomaticHostControls& c,unsigned i,SlotShape s,Placement p,floa
  auto& b=c.fixed.base.bands[i]; b[enabled]=1; b[shape]=static_cast<float>(s); b[placement]=static_cast<float>(p); b[hz]=f; b[gain]=g; b[q]=qq; b[order]=o; b[dynamic]=d!=0; b[range]=d; b[threshold]=th; b[ratio]=r; b[attack]=a; b[release]=rel; }
 inline void spectral(AutomaticHostControls& c,unsigned i,float lo,float hi,float cut,float prom) noexcept { auto& b=c.fixed.spectral[i]; c.fixed.global[spectralEnabled]=1; b[spEnabled]=1;b[spLow]=lo;b[spHigh]=hi;b[spCut]=cut;b[spProminence]=prom; }
 inline constexpr std::size_t factoryPresetCount=204;
-inline std::array<Preset,factoryPresetCount> makeBank() noexcept { std::array<Preset,factoryPresetCount> result{};
+// Allocate the catalogue on the heap: 204 complete control snapshots can exceed
+// the available Windows message-thread stack when opening an editor.
+// This is non-real-time initialization; allocation failure must not terminate via noexcept.
+inline std::vector<Preset> makeBank() { std::vector<Preset> result(factoryPresetCount);
 { auto& p=result[0]; p.category="Utility"; p.name="Neutral"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 }
 { auto& p=result[1]; p.category="Utility"; p.name="Subsonic cleanup"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
