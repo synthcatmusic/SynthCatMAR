@@ -1,5 +1,5 @@
 #pragma once
-#include "SpectralMultiDynamics.h"
+#include "SpectralTimingMailbox.h"
 
 namespace synthcat::eq {
 // Experimental single-owner scheduler. A frame is frozen at each hop boundary,
@@ -20,6 +20,7 @@ class StagedSpectralEngine {
     std::array<std::array<std::vector<C>,2>,3> work;
     std::array<std::vector<double>,2> output;
     OptimizedSpectralMultiDynamics dynamics;
+    std::unique_ptr<SpectralTimingMailbox> timing;
     struct Completed {
         std::array<double,24> peaks{};
         std::array<KeySource,24> sources{};
@@ -37,6 +38,7 @@ class StagedSpectralEngine {
         if(inverse)for(auto& xj:x)xj/=double(n);
     }
     void capture() noexcept {
+        if(timing)timing->consume(dynamics);
         start=(pos+h)&(2*n-1);job=0;
         for(unsigned s=0;s<3;++s){available[s]=used[s]&&(s==0||validRun[s]==n);if(!available[s])continue;
             for(unsigned c=0;c<(s==0?width:2);++c)for(unsigned i=0;i<n;++i)work[s][c][reverse[i]]=ring[s][c][(pos+i)&(n-1)]*analysis[i];}
@@ -71,6 +73,7 @@ public:
     StagedSpectralEngine& operator=(const StagedSpectralEngine&)=delete;
     bool prepare(double fs,unsigned fftSize,unsigned overlap,unsigned channels,const SpectralBandConfiguration& cfg){
         StagedSpectralEngine next;if(!next.dynamics.prepare(fs,fftSize,overlap,channels,cfg))return false;
+        next.timing=std::make_unique<SpectralTimingMailbox>(fs,fftSize/overlap,cfg,next.dynamics.timingLeaders());
         next.n=fftSize;next.h=fftSize/overlap;next.rate=fs;next.width=channels;next.used={true,next.dynamics.uses(KeySource::pre),next.dynamics.uses(KeySource::external)};
         constexpr double pi=3.1415926535897932384626433832795;
         next.reverse.resize(fftSize);next.roots.resize(fftSize/2);next.analysis.resize(fftSize);next.synthesis.resize(fftSize);
@@ -82,6 +85,9 @@ public:
         for(unsigned c=0;c<channels;++c){next.output[c].resize(2*fftSize);next.completed.cuts[c].resize(fftSize/2+1);}
         *this=std::move(next);return true;
     }
+    // Control producer only; never reads audio-owned mutable state.
+    bool submitTiming(const SpectralBandConfiguration& cfg) noexcept {return timing&&timing->submit(cfg);}
+    std::uint64_t timingRevision() const noexcept {return timing?timing->revision():0;}
     bool usesAuxiliaryKeys() const noexcept {return used[1]||used[2];}
     unsigned latency() const noexcept {return n+h;}
     unsigned fftSize() const noexcept {return n;}

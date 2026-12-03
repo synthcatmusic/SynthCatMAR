@@ -65,6 +65,8 @@ public:
     // Audio owner only; never hand the pointer to a UI reader.
     AdaptiveHybridReading reading(unsigned id) const noexcept {return state&&state->hybrid?state->hybrid->reading(id):AdaptiveHybridReading{};}
     const StagedSpectralEngine* spectralEngine() const noexcept {return state?state->spectral.get():nullptr;}
+    // Control producer; the spectral engine pointer is stable until stopped prepare.
+    bool submitSpectralTiming(const SpectralBandConfiguration& cfg) noexcept {return state&&state->spectral&&state->spectral->submitTiming(cfg);}
     void reset() noexcept {
         if(!state)return;
         if(state->hybrid)state->hybrid->reset();

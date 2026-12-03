@@ -12,6 +12,10 @@ struct SpectralBandSettings {
     SpectralBandEnvelope envelope{};
 };
 using SpectralBandConfiguration=std::array<SpectralBandSettings,24>;
+struct SpectralTimingFrame {
+    std::array<double,24> attack{},release{};
+    std::uint64_t revision=0;
+};
 
 // Forward-only STFT for an already time-aligned auxiliary input. Every sample
 // advances the clock. Missing input invalidates the frame until N valid samples
@@ -188,6 +192,21 @@ public:
         }
         for(unsigned c=0;c<channels;++c){next.combined[c].resize(next.bins);for(unsigned j=0;j<3;++j)if(next.used[j]){next.levels[j].db[c].resize(next.bins);next.levels[j].prefix[c].resize(next.bins+1);}}
         *this=std::move(next);return true;
+    }
+    // Geometry and alias ownership are fixed for the prepared lifetime.
+    std::array<unsigned,24> timingLeaders() const noexcept {
+        std::array<unsigned,24> result{};for(unsigned i=0;i<24;++i)result[i]=bands[i].leader;return result;
+    }
+    // Audio owner, between frames only. Preserve every per-bin state.
+    bool adoptTiming(const SpectralTimingFrame& f) noexcept {
+        if(!n||frameActive)return false;
+        for(unsigned i=0;i<24;++i){
+            if(!std::isfinite(f.attack[i])||f.attack[i]<=0.||f.attack[i]>1.||!std::isfinite(f.release[i])||f.release[i]<=0.||f.release[i]>1.)return false;
+            const auto leader=bands[i].leader;
+            if(leader<24&&(f.attack[i]!=f.attack[leader]||f.release[i]!=f.release[leader]))return false;
+        }
+        for(unsigned i=0;i<24;++i){bands[i].attack=f.attack[i];bands[i].release=f.release[i];}
+        return true;
     }
     bool uses(KeySource s) const noexcept {return validKeySource(s)&&used[static_cast<unsigned>(s)];}
     void reset() noexcept {frameActive=false;frameSources={};for(auto& b:bands){b.peak=0.;b.effective=KeySource::internal;for(auto& s:b.state)std::fill(s.begin(),s.end(),0.);}for(auto& s:combined)std::fill(s.begin(),s.end(),0.);}

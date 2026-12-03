@@ -1,0 +1,18 @@
+# Phase 8.11d-perf2a — incremental spectral timing
+
+Base d664e4b. Narrow first increment of same-topology spectral updates, integrated into AutomaticEQHostController. Only attack/release edits of enabled parametric spectral nodes with conventional dynamics off qualify. Full raw snapshots are decoded and latency checked before classification. No frequency/Q/range/source/geometry, base filter, phase, reservation or legacy-region edits take this route. Other edits fall back to the existing structural path. The spectral engine validates all immutable detector fields against the prepared configuration and rejects any divergence of prepared full-state aliases. Previously independent states are never merged. Latest compatible bank only, preserving existing producer/bank ownership contract.
+
+The producer computes attack/release coefficients with the existing expm1 formula and publishes a complete 24-lane fixed-size snapshot through a three-slot SPSC mailbox (latest wins). Audio owner consumes only at capture after completion of the previous hop; no state reset, allocation, locks, coefficient design, FFT changes or secondary bank for a compatible timing-only request. The active bank's structural revision and PDC stay constant; display incrementalRevision reports adopted timing snapshots, not audible arrival or settling. A pending structural bank can still be active elsewhere; a compatible timing edit alone does not initiate a new dual-bank transition. No new parameter IDs, schema, preset or UI changes. No change to existing host debounce semantics.
+
+## Local validation
+
+GCC C++17 optimized strict warnings (-Wno-mismatched-new-delete for the custom test allocator), 349867 checks passed including zero intercepted ordinary new/new[] and delete/delete[] in measured audio sections. Independent ASan/UBSan and leak-detection run: 349866 checks passed. The first combined allocator-interception/sanitizer attempt reported an alloc/dealloc mismatch in the test override; final sanitizer build disables only the custom allocator overrides via FINEQ_TIMING_NO_ALLOC_PROBE, not sanitizer checks. Separate optimized allocation test retains its assertion. Six rates (44.1/48/88.2/96/176.4/192 kHz), mono/stereo, independent expected attack/release recurrence, alias rejection, invalid snapshot rejection, latest-wins coalescing, partial-hop adoption, real controller audio, unchanged structural revision/12000-sample reserve, Q structural fallback, and a two-thread 10000-publication mailbox stress test with monotonic adopted revisions and final revision adoption. No TSan claim. Rebuilt expanded local headless CTest Release: 25/25 PASS, 0 failures. Legacy staged fingerprint remains 545053d7d03d43fa. Source changes and test Git blob hashes verified against local tested files. No new paired CPU benchmark; no universal real-time guarantee or click-free claim.
+
+Reproduce from repository root:
+```
+g++ -std=c++17 -O2 -ffp-contract=off -Wall -Wextra -Wpedantic -Werror -Wno-mismatched-new-delete -pthread -I. tools/reference/eq/fineq_spectral_timing_test.cpp -o fineq_spectral_timing_test
+./fineq_spectral_timing_test
+g++ -std=c++17 -O1 -g -DFINEQ_TIMING_NO_ALLOC_PROBE -fsanitize=address,undefined -fno-omit-frame-pointer -fno-pie -no-pie -pthread -I. tools/reference/eq/fineq_spectral_timing_test.cpp -o fineq_spectral_timing_san
+ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ./fineq_spectral_timing_san
+```
+Remaining perf2 work: neutral static-filter mask changes, bounded prepared envelope publication and treatment of aliases; then non-neutral static filters and range/detector changes with measured continuity and deadline budgets. Native JUCE build and DAW validation pending. No new Actions requested, no main merge, no release.

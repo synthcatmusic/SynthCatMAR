@@ -39,6 +39,19 @@ inline bool sameEffectiveHostRequest(const AutomaticHostControls& a,const Automa
     }
     return true;
 }
+// A narrow incremental route: no changes to base audio, legacy regions,
+// topology, source or shared detector settings. Only enabled spectral nodes
+// may edit attack/release; their conventional dynamics flag is off.
+inline bool spectralTimingOnly(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
+    if(a.budgetChoice!=b.budgetChoice||a.fixed.base.phase!=b.fixed.base.phase||a.fixed.nodeModes!=b.fixed.nodeModes||a.fixed.global!=b.fixed.global||a.fixed.spectral!=b.fixed.spectral)return false;
+    bool changed=false;
+    for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
+        if(a.fixed.base.bands[i][j]==b.fixed.base.bands[i][j])continue;
+        if((j!=attack&&j!=release)||a.fixed.nodeModes[i]!=1.f||a.fixed.base.bands[i][enabled]==0.f||a.fixed.base.bands[i][dynamic]!=0.f)return false;
+        changed=true;
+    }
+    return changed;
+}
 // Suppress raw parameter snapshots crossing a known bulk APVTS restore.
 // This does not make ordinary parameter gestures atomic. Lifecycle prepare is
 // still quiescent; a complete pre-restore snapshot may already be queued.
@@ -100,6 +113,9 @@ public:
         // Preserve the last accepted DSP request even after a rejected edit.
         // A no-op is still an accepted control snapshot, not a new DSP bank.
         if(sameEffectiveHostRequest(c,lastAccepted)){
+            lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
+        }
+        if(spectralTimingOnly(c,lastAccepted)&&bridge.submitSpectralTiming(cfg.spectral)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         const auto result=bridge.submit(cfg);
