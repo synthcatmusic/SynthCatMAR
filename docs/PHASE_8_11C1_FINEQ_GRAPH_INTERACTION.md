@@ -7,3 +7,6 @@ g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/eq/fineq
 ./fineq_graph_test
 ```
 Native APVTS group-wheel tests authored in EQPanelRenderTests, not yet run. Actual mouse dispatch, HiDPI, full Windows regression and DAW acceptance pending. Do not merge main. Skip CI for this increment while prior Build #78 runs; combine validation of b2/c1 afterward.
+
+## CI gate
+Build #78 at 930631a passed Windows Release: 219 test groups, 465871 checks, zero failures, one expected missing official EBU fixture. Its new b1 groups passed 2100 checks. This is not a validation of b2 or c1. Request one combined focused Windows Release run for the current candidate; other jobs remain deferred by the existing FineQ preview workflow policy. No changes to tests or DSP in this validation-record commit.
