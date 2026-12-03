@@ -15,7 +15,7 @@ foreach(name IN ITEMS audit_b_test audit_c_restore_test automatic_host_controls_
     fineq_band_model_test fineq_graph_interaction_test fineq_group_drag_test
     fineq_viewport_test fineq_spectral_envelope_test fineq_spectral_node_mapping_test
     fineq_unified_host_test fineq_spectral_edit_test factory_library_b_smoke
-    fineq_spectral_rt_test)
+    fineq_spectral_rt_test fineq_shared_detector_test)
     add_executable(${name} "../${name}.cpp")
     target_include_directories(${name} PRIVATE "${repo}" "${repo}/Source" "${repo}/Source/GUI/Modules")
     target_link_libraries(${name} PRIVATE Threads::Threads)

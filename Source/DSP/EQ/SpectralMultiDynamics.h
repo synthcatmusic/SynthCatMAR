@@ -65,7 +65,9 @@ class SpectralMultiDynamicsT {
         SpectralBandSettings cfg{};unsigned lo=0,end=0;
         double attack=0.,release=0.,peak=0.;KeySource effective=KeySource::internal;
         std::array<std::vector<double>,2> goal,state;
-        unsigned leader=24; double slope=0.;
+        unsigned leader=24,detectorLeader=24; double slope=0.;
+        bool sharesDetector=false;
+        std::array<std::vector<double>,2> smoothed; // shared pre-envelope goal
         std::vector<Geometry> geometry;
         std::vector<double> envelope; // immutable prepare-time depth per bin
     };
@@ -91,14 +93,28 @@ class SpectralMultiDynamicsT {
             x.gateDb==y.gateDb&&x.attackMs==y.attackMs&&x.releaseMs==y.releaseMs&&
             x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
     }
+    static bool equivalentDetector(const Band& a,const Band& b) noexcept {
+        const auto& x=a.cfg.dynamics;const auto& y=b.cfg.dynamics;
+        // Only parametric masks share pre-envelope goals. Legacy regions retain
+        // their exact original arithmetic and scheduling path.
+        return a.cfg.envelope.shape!=SpectralEnvelopeShape::region&&b.cfg.envelope.shape!=SpectralEnvelopeShape::region&&
+            a.lo==b.lo&&a.end==b.end&&a.cfg.source==b.cfg.source&&
+            x.prominenceDb==y.prominenceDb&&x.ratio==y.ratio&&x.maxCutDb==y.maxCutDb&&
+            x.gateDb==y.gateDb&&x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
+    }
+    void applyGoal(Band& b,unsigned c,unsigned k,double goal) noexcept {
+        if(!b.envelope.empty())goal*=b.envelope[k];
+        auto& a=b.state[c][k];a+=(goal-a)*(goal>a?b.attack:b.release);
+        if(a<1e-12)a=0.;
+        b.peak=std::max(b.peak,a);auto& out=combined[c][b.lo+k];out=std::max(out,a);
+    }
     const Band& representative(unsigned i) const noexcept {
         const auto& b=bands[i];return b.leader<24?bands[b.leader]:b;
     }
     // Fixed radius for the interior, retaining exact summation order. Boundary
     // bins use the truncated triangular kernel and its original normalization.
-    template<unsigned R> void smoothUpdate(Band& b,unsigned c) noexcept {
-        const unsigned size=b.end-b.lo;const auto& t=b.goal[c];auto& state=b.state[c];
-        auto& dst=combined[c];const double cap=b.cfg.dynamics.maxCutDb;
+    template<unsigned R,bool Cache=false> void smoothUpdate(Band& b,unsigned c) noexcept {
+        const unsigned size=b.end-b.lo;const auto& t=b.goal[c];const double cap=b.cfg.dynamics.maxCutDb;
         for(unsigned k=0;k<size;++k){double total=0.,weight=0.;
             if(k>=R&&size-k>R){
                 for(unsigned j=0;j<2*R+1;++j){const double w=R+1.-std::abs(double(j)-R);total+=w*t[k-R+j];}
@@ -107,22 +123,22 @@ class SpectralMultiDynamicsT {
                 const unsigned lo=k>R?k-R:0,hi=std::min(size-1,k+R);
                 for(unsigned j=lo;j<=hi;++j){double w=R+1.-std::abs(double(j)-k);total+=w*t[j];weight+=w;}
             }
-            double goal=std::clamp(total/weight,0.,cap);if(!b.envelope.empty())goal*=b.envelope[k];auto& a=state[k];a+=(goal-a)*(goal>a?b.attack:b.release);
-            if(a<1e-12)a=0.;
-            b.peak=std::max(b.peak,a);auto& out=dst[b.lo+k];out=std::max(out,a);
+            const double goal=std::clamp(total/weight,0.,cap);
+            if constexpr(Cache)b.smoothed[c][k]=goal;
+            applyGoal(b,c,k,goal);
         }
     }
-    void smoothDispatch(Band& b,unsigned c) noexcept {
+    template<bool Cache=false> void smoothDispatch(Band& b,unsigned c) noexcept {
         switch(b.cfg.dynamics.smooth){
-        case 0: smoothUpdate<0>(b,c);break;
-        case 1: smoothUpdate<1>(b,c);break;
-        case 2: smoothUpdate<2>(b,c);break;
-        case 3: smoothUpdate<3>(b,c);break;
-        case 4: smoothUpdate<4>(b,c);break;
-        case 5: smoothUpdate<5>(b,c);break;
-        case 6: smoothUpdate<6>(b,c);break;
-        case 7: smoothUpdate<7>(b,c);break;
-        case 8: smoothUpdate<8>(b,c);break;
+        case 0: smoothUpdate<0,Cache>(b,c);break;
+        case 1: smoothUpdate<1,Cache>(b,c);break;
+        case 2: smoothUpdate<2,Cache>(b,c);break;
+        case 3: smoothUpdate<3,Cache>(b,c);break;
+        case 4: smoothUpdate<4,Cache>(b,c);break;
+        case 5: smoothUpdate<5,Cache>(b,c);break;
+        case 6: smoothUpdate<6,Cache>(b,c);break;
+        case 7: smoothUpdate<7,Cache>(b,c);break;
+        case 8: smoothUpdate<8,Cache>(b,c);break;
         default: break; // rejected by prepare
         }
     }
@@ -155,12 +171,20 @@ public:
             if constexpr(Optimized){
                 for(unsigned j=0;j<i;++j){const auto& prior=next.bands[j];if(prior.leader==24&&prior.lo!=prior.end&&equivalent(b,prior)){b.leader=j;break;}}
                 if(b.leader<24)continue; // identical deterministic state trajectory, including reset/fallback
-                b.slope=1.-1./s.ratio;b.geometry.resize(b.end-b.lo);
-                for(unsigned k=b.lo;k<b.end;++k){const unsigned a=k>s.radius?k-s.radius:0,d=k>s.guard?k-s.guard:0,e=std::min(next.bins,k+s.guard+1),z=std::min(next.bins,k+s.radius+1);b.geometry[k-b.lo]={a,d,e,z,d-a+z-e};}
+                for(unsigned j=0;j<i;++j){auto& prior=next.bands[j];
+                    if(prior.leader==24&&prior.detectorLeader==24&&prior.lo!=prior.end&&equivalentDetector(b,prior)){
+                        b.detectorLeader=j;
+                        if(!prior.sharesDetector){prior.sharesDetector=true;for(unsigned c=0;c<channels;++c)prior.smoothed[c].resize(prior.end-prior.lo);}
+                        break;
+                    }
+                }
+                if(b.detectorLeader==24){b.slope=1.-1./s.ratio;b.geometry.resize(b.end-b.lo);
+                    for(unsigned k=b.lo;k<b.end;++k){const unsigned a=k>s.radius?k-s.radius:0,d=k>s.guard?k-s.guard:0,e=std::min(next.bins,k+s.guard+1),z=std::min(next.bins,k+s.radius+1);b.geometry[k-b.lo]={a,d,e,z,d-a+z-e};}}
+
             }
             if(b.cfg.envelope.shape!=SpectralEnvelopeShape::region){b.envelope.resize(b.end-b.lo);for(unsigned k=b.lo;k<b.end;++k)b.envelope[k-b.lo]=b.cfg.envelope.weight(double(k)*rate/fft);}
             b.attack=-std::expm1(-1000.*next.h/(rate*s.attackMs));b.release=-std::expm1(-1000.*next.h/(rate*s.releaseMs));
-            for(unsigned c=0;c<channels;++c){b.goal[c].resize(b.end-b.lo);b.state[c].resize(b.end-b.lo);}
+            for(unsigned c=0;c<channels;++c){if(b.detectorLeader==24)b.goal[c].resize(b.end-b.lo);b.state[c].resize(b.end-b.lo);}
         }
         for(unsigned c=0;c<channels;++c){next.combined[c].resize(next.bins);for(unsigned j=0;j<3;++j)if(next.used[j]){next.levels[j].db[c].resize(next.bins);next.levels[j].prefix[c].resize(next.bins+1);}}
         *this=std::move(next);return true;
@@ -188,7 +212,13 @@ public:
         if(!frameActive||i>=24)return;
         auto& b=bands[i];if(b.lo==b.end||b.leader<24)return;
             const auto& s=b.cfg.dynamics;const unsigned wanted=static_cast<unsigned>(b.cfg.source),src=frameAvailable[wanted]?wanted:0;
-            b.effective=static_cast<KeySource>(src);b.peak=0.;const auto& lev=levels[src];
+            b.effective=static_cast<KeySource>(src);b.peak=0.;
+            if constexpr(Optimized){if(b.detectorLeader<24){
+                const auto& prior=bands[b.detectorLeader];
+                for(unsigned c=0;c<width;++c)for(unsigned k=0;k<b.end-b.lo;++k)applyGoal(b,c,k,prior.smoothed[c][k]);
+                return;
+            }}
+            const auto& lev=levels[src];
             for(unsigned c=0;c<width;++c){const auto& l=lev.db[c];const auto& p=lev.prefix[c];auto& t=b.goal[c];
                 if constexpr(Optimized){
                     for(unsigned k=b.lo;k<b.end;++k){const auto& g=b.geometry[k-b.lo];const double base=g.count?(p[g.d]-p[g.a]+p[g.z]-p[g.e])/g.count:l[k];t[k-b.lo]=l[k]>=s.gateDb?std::clamp((l[k]-base-s.prominenceDb)*b.slope,0.,s.maxCutDb):0.;}
@@ -197,7 +227,7 @@ public:
             }
             const unsigned size=b.end-b.lo;
             if(width==2&&s.link>0.)for(unsigned k=0;k<size;++k){double m=std::max(b.goal[0][k],b.goal[1][k]);for(unsigned c=0;c<2;++c)b.goal[c][k]=s.link==1.?m:b.goal[c][k]+(m-b.goal[c][k])*s.link;}
-            if constexpr(Optimized){for(unsigned c=0;c<width;++c)smoothDispatch(b,c);}
+            if constexpr(Optimized){for(unsigned c=0;c<width;++c){if(b.sharesDetector)smoothDispatch<true>(b,c);else smoothDispatch(b,c);}}
             else for(unsigned c=0;c<width;++c)for(unsigned k=0;k<size;++k){double total=0.,weight=0.;const unsigned lo=k>s.smooth?k-s.smooth:0,hi=std::min(size-1,k+s.smooth);
                 for(unsigned j=lo;j<=hi;++j){double w=s.smooth+1.-std::abs(double(j)-k);total+=w*b.goal[c][j];weight+=w;}
                 double goal=std::clamp(total/weight,0.,s.maxCutDb);if(!b.envelope.empty())goal*=b.envelope[k];auto& a=b.state[c][k];a+=(goal-a)*(goal>a?b.attack:b.release);if(a<1e-12)a=0.;b.peak=std::max(b.peak,a);auto& out=combined[c][b.lo+k];out=std::max(out,a);}
