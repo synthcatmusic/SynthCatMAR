@@ -23,6 +23,7 @@ inline constexpr std::array<FieldSpec,spFieldCount> spFields{{
 }};
 struct FixedHostControls {
     HostControls base;
+    std::array<float,slotCount> nodeModes{}; // append-only host spectral mode, neutral by default
     std::array<float,fixedFieldCount> global{};
     std::array<std::array<float,spFieldCount>,slotCount> spectral{};
     FixedHostControls() noexcept {for(unsigned j=0;j<fixedFieldCount;++j)global[j]=fixedFields[j].initial;for(auto& b:spectral)for(unsigned j=0;j<spFieldCount;++j)b[j]=spFields[j].initial;}

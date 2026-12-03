@@ -31,7 +31,7 @@ public:
                 constexpr int eqCount=SYNTHCAT_EXPECTED_EQ_COUNT;
                 expectEquals(p->getParameters().size(),(mode==3?78:mode==2?74:mode==1?76:36)+eqCount);
                 expect((p->getChain().findModule("eq")>=0)==(eqCount>0));
-                expect((p->apvts.getParameter("eq_latency_budget")!=nullptr)==(eqCount==824));
+                expect((p->apvts.getParameter("eq_latency_budget")!=nullptr)==(eqCount==848));
                 if(eqCount>0)expectEquals(raw(*p,"eq_bypass"),1.f);
                 expect((p->getChain().findModule("multiband")>=0)==(mode!=0));
                 if(mode!=0)expectEquals(raw(*p,id::multibandBypass),1.f);

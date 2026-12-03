@@ -1,5 +1,5 @@
 #pragma once
-#include "../../DSP/EQ/FixedEQHostControls.h"
+#include "../../DSP/EQ/SpectralNodeMapping.h"
 #include <bitset>
 #include <algorithm>
 #include <cmath>
@@ -37,10 +37,11 @@ inline Action resolve(Context c,Event e,Modifiers m,bool hasSelection) noexcept 
 inline Mode mode(const eq::HostBandValues& b) noexcept {return b[eq::dynamic]!=0?Mode::dynamic:Mode::stationary;}
 inline bool occupied(const State& s,unsigned i,const eq::HostControls& defaults) noexcept {
     if(i>=noSlot)return false;
-    return s.base.bands[i]!=defaults.bands[i];
+    return s.nodeModes[i]!=0.f||s.base.bands[i]!=defaults.bands[i];
 }
 inline bool occupied(const State& s,unsigned i) noexcept {
     if(i>=noSlot)return false;
+    if(s.nodeModes[i]!=0.f)return true;
     for(unsigned f=0;f<eq::fieldCount;++f)if(s.base.bands[i][f]!=eq::hostFields[f].initial)return true;
     return false;
 }
@@ -69,7 +70,7 @@ inline eq::SlotShape suggestShape(double x,double y,Mode m) noexcept {
     if(x>.88)return y>.85&&m==Mode::stationary?S::highCut:S::highShelf;
     return y>.95&&m==Mode::stationary?S::notch:S::bell;
 }
-inline bool sameState(const State& a,const State& b) noexcept {return a.base==b.base&&a.global==b.global&&a.spectral==b.spectral;}
+inline bool sameState(const State& a,const State& b) noexcept {return a.base==b.base&&a.global==b.global&&a.spectral==b.spectral&&a.nodeModes==b.nodeModes;}
 enum class Result { ok,invalid,full,unsupported,stale };
 struct Edit { State before{},after{};unsigned slot=noSlot;bool valid=false; };
 // The legacy spectral regions remain independent. Spectral intent resolves above
@@ -84,7 +85,7 @@ inline Result proposeCreate(const State& source,Selection reserved,Mode m,double
     b[eq::shape]=static_cast<float>(sh);b[eq::enabled]=1.f;b[eq::dynamic]=m==Mode::dynamic?1.f:0.f;
     b[eq::hz]=static_cast<float>(10.*std::exp(x*std::log(std::clamp(rate*.499,20.,30000.)/10.)));
     b[eq::gain]=(sh==eq::SlotShape::lowCut||sh==eq::SlotShape::highCut||sh==eq::SlotShape::notch)?0.f:static_cast<float>(30.-60.*y);
-    eq::FixedEQConfiguration cfg;if(!eq::decodeFixedHostControls(next.after,rate,channels,cfg))return Result::invalid;
+    eq::FixedEQConfiguration cfg;if(!eq::decodeUnifiedHostControls(next.after,rate,channels,cfg))return Result::invalid;
     next.valid=true;out=next;return Result::ok;
 }
 inline Result commit(State& state,const Edit& edit) noexcept {

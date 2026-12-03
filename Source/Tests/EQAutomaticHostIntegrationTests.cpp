@@ -2,6 +2,7 @@
 #include "SynthCatTest.h"
 #include "DSP/EQ/AutomaticEQHostControls.h"
 #include "DSP/EQ/EQHostParameters.h"
+#include "Presets/EQPresetState.h"
 #include <chrono>
 #include <thread>
 namespace {
@@ -13,8 +14,9 @@ void runTest()override{
  begin("Append-only host IDs and state restore");
  auto old=std::make_unique<SynthCatProcessor>(M::disabled,false,true);
  auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);
- expectEquals(p->getParameters().size(),old->getParameters().size()+1);
+ expectEquals(p->getParameters().size(),old->getParameters().size()+1+int(slotCount));
  for(int i=0;i<old->getParameters().size();++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(old->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
+ for(unsigned i=0;i<slotCount;++i){auto* mode=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[old->getParameters().size()+1+int(i)]);expect(mode&&mode->paramID==spectralNodeModeId(i)&&mode->getVersionHint()==12&&mode->getDefaultValue()==0.f&&!mode->isAutomatable());}
  auto set=[&](const juce::String& id,float value){auto* q=p->apvts.getParameter(id);expect(q!=nullptr);if(q)q->setValueNotifyingHost(q->convertTo0to1(value));};
  set(hostBudgetId,1);set(bandParameterId(0,enabled),1);set(bandParameterId(0,gain),-6);set(hostBypassId,0);
  juce::MemoryBlock state;p->getStateInformation(state);auto restored=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);restored->setStateInformation(state.getData(),int(state.getSize()));
@@ -30,6 +32,13 @@ void runTest()override{
  p->releaseResources();old->releaseResources();
  begin("Legacy restore defaults to minimum budget");
  juce::MemoryBlock legacy;old->getStateInformation(legacy);p->setStateInformation(legacy.getData(),int(legacy.getSize()));expectEquals(p->apvts.getRawParameterValue(hostBudgetId)->load(),0.f);
+ begin("Spectral node project state and legacy migration");
+ EQPresetState node;node.controls.base.bands[7][enabled]=1;node.controls.nodeModes[7]=1;
+ expect(p->applyEQPreset(node).wasOk());juce::MemoryBlock nodeState;p->getStateInformation(nodeState);
+ expect(p->applyEQPreset(EQPresetState{}).wasOk());p->setStateInformation(nodeState.getData(),int(nodeState.getSize()));
+ expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(7))->load(),1.f);
+ p->setStateInformation(legacy.getData(),int(legacy.getSize()));
+ for(unsigned i=0;i<slotCount;++i)expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(i))->load(),0.f);
  begin("Rejected prepare invalidates prior bank display; valid prepare restores it");
  set(hostPhaseId,0);set(hostBudgetId,1);p->prepareToPlay(48000.,257);
  EQDisplaySnapshot display;expect(p->eqAcceptedRevision()>0);expect(p->readEQDisplay(display));p->releaseResources();expect(p->eqAcceptedRevision()==0u);

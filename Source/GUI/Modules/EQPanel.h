@@ -29,6 +29,7 @@ public:
             band.addItem("Band "+juce::String(b+1),static_cast<int>(b+1));
             for(unsigned f=0;f<eq::fieldCount;++f){auto id=eq::bandParameterId(b,f);raw[b][f]=state.getRawParameterValue(id);params[b][f]=state.getParameter(id);}
             for(unsigned f=0;f<eq::spFieldCount;++f)spRaw[b][f]=state.getRawParameterValue(eq::spectralParameterId(b,f));
+            nodeRaw[b]=state.getRawParameterValue(eq::spectralNodeModeId(b));
         }
         for(unsigned f=0;f<eq::fixedFieldCount;++f)fixedRaw[f]=state.getRawParameterValue(eq::fixedFields[f].id);
         const juce::StringArray shapes{"Bell","Low Shelf","High Shelf","Low Cut","High Cut","Notch","Band Pass","Tilt Shelf","Flat Tilt","All Pass"};
@@ -98,7 +99,7 @@ public:
             if(geometryChanged)curve.valid=false;
             rate=nextRate;channels=nextChannels;requested=true;
             eq::FixedEQConfiguration c;
-            if(eq::decodeFixedHostControls(controls.fixed,rate,channels,c)){
+            if(eq::decodeUnifiedHostControls(controls.fixed,rate,channels,c)){
                 if(responseChanged||!validRequest){++revision;worker.request({c,rate,channels,revision});}
                 validRequest=true;
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
@@ -366,7 +367,7 @@ private:
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
-        for(unsigned i=0;i<eq::slotCount;++i){for(unsigned f=0;f<eq::fieldCount;++f)controls.fixed.base.bands[i][f]=read(raw[i][f],eq::hostFields[f].initial);for(unsigned f=0;f<eq::spFieldCount;++f)controls.fixed.spectral[i][f]=read(spRaw[i][f],eq::spFields[f].initial);}
+        for(unsigned i=0;i<eq::slotCount;++i){for(unsigned f=0;f<eq::fieldCount;++f)controls.fixed.base.bands[i][f]=read(raw[i][f],eq::hostFields[f].initial);for(unsigned f=0;f<eq::spFieldCount;++f)controls.fixed.spectral[i][f]=read(spRaw[i][f],eq::spFields[f].initial);controls.fixed.nodeModes[i]=read(nodeRaw[i],0.f);}
         for(unsigned f=0;f<eq::fixedFieldCount;++f)controls.fixed.global[f]=read(fixedRaw[f],eq::fixedFields[f].initial);
     }
     bool isDefaultField(unsigned i,unsigned f,float v) const noexcept {
@@ -375,6 +376,7 @@ private:
         return v==eq::hostFields[f].initial||(p&&v==p->convertFrom0to1(p->getDefaultValue()));
     }
     bool bandOccupied(const eq::FixedHostControls& state,unsigned i) const noexcept {
+        if(state.nodeModes[i]!=0.f)return true;
         for(unsigned f=0;f<eq::fieldCount;++f)if(!isDefaultField(i,f,state.base.bands[i][f]))return true;
         return false;
     }
@@ -414,6 +416,7 @@ private:
     std::array<std::array<std::atomic<float>*,eq::fieldCount>,eq::slotCount> raw{};
     std::array<std::array<Param*,eq::fieldCount>,eq::slotCount> params{};
     std::array<std::array<std::atomic<float>*,eq::spFieldCount>,eq::slotCount> spRaw{};
+    std::array<std::atomic<float>*,eq::slotCount> nodeRaw{};
     std::array<std::atomic<float>*,eq::fixedFieldCount> fixedRaw{};std::atomic<float>* phaseRaw=nullptr,*budgetRaw=nullptr;
     std::array<Param*,eq::fieldCount> gestures{};
     juce::Image fineqLogo;juce::Rectangle<int> logoBounds;juce::Label branding;

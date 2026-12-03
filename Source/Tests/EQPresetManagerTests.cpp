@@ -41,6 +41,19 @@ void runTest() override {
  expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),before);
  budget->setValueNotifyingHost(budget->convertTo0to1(1.f));EQPresetState tooLarge;tooLarge.controls.base.phase=2;tooLarge.controls.global[linearResolution]=2;
  expect(p->applyEQPreset(tooLarge).failed());expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),before);
+ begin("Versioned spectral node preset round trips and legacy migration");
+ EQPresetState node,parsed;
+ node.controls.base.bands[7][enabled]=1;node.controls.base.bands[7][hz]=750;node.controls.nodeModes[7]=1;node.controls.spectral[0][spEnabled]=1;
+ const auto legacyDocument=encodeEQPreset(EQPresetState{}),nodeDocument=encodeEQPreset(node);
+ expectEquals(int(juce::JSON::parse(legacyDocument).getProperty("version",0)),1);
+ expectEquals(int(juce::JSON::parse(nodeDocument).getProperty("version",0)),2);
+ expect(decodeEQPreset(nodeDocument,parsed).wasOk());expectEquals(parsed.controls.nodeModes[7],1.f);
+ expect(p->applyEQPreset(parsed).wasOk());expect(captureEQPreset(p->apvts,check));expectEquals(check.controls.nodeModes[7],1.f);expectEquals(check.controls.spectral[0][spEnabled],1.f);
+ expect(decodeEQPreset(legacyDocument,parsed).wasOk());expect(p->applyEQPreset(parsed).wasOk());expect(captureEQPreset(p->apvts,check));for(float mode:check.controls.nodeModes)expectEquals(mode,0.f);
+ const auto canonicalLegacy=encodeEQPreset(check);
+ node.controls.nodeModes[7]=2;expect(decodeEQPreset(encodeEQPreset(node),parsed).failed());expect(p->applyEQPreset(node).failed());
+ node.controls.nodeModes[7]=1;for(auto& r:node.controls.spectral)r[spEnabled]=1;expect(p->applyEQPreset(node).failed());
+ expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),canonicalLegacy);
  begin("Factory selection from editor and live reserve protection");
  budget->setValueNotifyingHost(0.f);expect(p->applyEQPreset(EQPresetState{}).wasOk());p->setRateAndBufferSizeDetails(48000.,256);p->prepareToPlay(48000.,256);
  expect(p->applyEQPreset(tooLarge).failed());
@@ -76,7 +89,7 @@ void runTest() override {
  begin("Persistent favourites merge, removal and malformed file protection");
  {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,204).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(205,204).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,204).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
  editor.reset();p->releaseResources();
-#if SYNTHCAT_EXPECTED_EQ_COUNT == 824
+#if SYNTHCAT_EXPECTED_EQ_COUNT == 848
  begin("Preview factory defaults to preset-ready PDC and accepts every stereo factory preset while prepared");
  auto factoryProcessor=std::unique_ptr<juce::AudioProcessor>(createPluginFilter());
  auto* fresh=dynamic_cast<P*>(factoryProcessor.get());expect(fresh!=nullptr);if(!fresh)return;
@@ -107,6 +120,19 @@ void runTest() override {
     }
     expect(active,"Spectral bank becomes active");expectEquals(fresh->eqControlStatus(),1);expectEquals(fresh->getLatencySamples(),pdc);
  }
+ begin("Unified spectral node becomes active with bank-specific telemetry and unchanged PDC");
+ EQPresetState spectralNode;spectralNode.controls.base.bands[7][enabled]=1;spectralNode.controls.base.bands[7][hz]=4000;spectralNode.controls.nodeModes[7]=1;
+ spectralNode.controls.spectral[0][spEnabled]=1; // legacy globally off, lane zero reserved
+ expect(fresh->applyEQPreset(spectralNode).wasOk());
+ bool nodeActive=false;const auto nodeDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(8);
+ while(!nodeActive&&std::chrono::steady_clock::now()<nodeDeadline){
+    for(int i=0;i<256;++i){const float x=.1f*float(std::sin(6.283185307179586*4000.*double(sample++)/48000.));signal.setSample(0,i,x);signal.setSample(1,i,x);}
+    fresh->processBlock(signal,notes);
+    nodeActive=fresh->readEQDisplay(*display)&&display->spectralNodeActive[7]&&display->spectralNodePeak[7]>0.f&&display->spectral.frames>0;
+    if(!nodeActive)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+ }
+ expect(nodeActive);if(nodeActive){expectEquals(display->spectral.bandPeak[0],0.f);expectEquals(display->spectral.bandPeak[1],0.f);}
+ expectEquals(fresh->getLatencySamples(),pdc);
  fresh->releaseResources();
 #endif
 }

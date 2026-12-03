@@ -15,7 +15,7 @@ class EQHostModule final : public ProcessingModule {
 public:
     using Status = eq::AutomaticEQHostController::Status;
     explicit EQHostModule(juce::AudioProcessorValueTreeState& state,bool fixedTopology=false,bool automaticTopology=false):fixed(fixedTopology||automaticTopology),automatic(automaticTopology){
-        if(automatic){budgetRaw=state.getRawParameterValue(eq::hostBudgetId);programme.setEnabled(false);}
+        if(automatic){budgetRaw=state.getRawParameterValue(eq::hostBudgetId);for(unsigned i=0;i<eq::slotCount;++i)nodeRaw[i]=state.getRawParameterValue(eq::spectralNodeModeId(i));programme.setEnabled(false);}
         phase=state.getRawParameterValue(eq::hostPhaseId);
         for(unsigned i=0;i<eq::slotCount;++i)for(unsigned j=0;j<eq::fieldCount;++j)raw[i][j]=state.getRawParameterValue(eq::bandParameterId(i,j));
         if(fixed){for(unsigned j=0;j<eq::fixedFieldCount;++j)fixedRaw[j]=state.getRawParameterValue(eq::fixedFields[j].id);
@@ -44,6 +44,7 @@ public:
             for(const auto& row:spRaw)for(auto* p:row)if(!p){status.store(Status::unavailable);return;}
             if(automatic){
                 if(!budgetRaw){status.store(Status::unavailable);return;}
+                for(auto* p:nodeRaw)if(!p){status.store(Status::unavailable);return;}
                 auto controls=readAutomatic();
                 if(!automaticController.prepare(sr,width,controls)){status.store(automaticController.getStatus());return;}
                 programme.prepare(sr,width,automaticController.latencySamples());
@@ -91,7 +92,7 @@ public:
     unsigned requestedBankRevision() const noexcept{return automatic?static_cast<unsigned>(automaticController.requestedBank().revision):0u;}
 private:
     eq::FixedHostControls readFixed()const noexcept{eq::FixedHostControls c;c.base=read();for(unsigned j=0;j<eq::fixedFieldCount;++j)c.global[j]=fixedRaw[j]->load(std::memory_order_relaxed);for(unsigned i=0;i<eq::slotCount;++i)for(unsigned j=0;j<eq::spFieldCount;++j)c.spectral[i][j]=spRaw[i][j]->load(std::memory_order_relaxed);return c;}
-    eq::AutomaticHostControls readAutomatic()const noexcept{eq::AutomaticHostControls c;c.fixed=readFixed();c.budgetChoice=budgetRaw->load(std::memory_order_relaxed);return c;}
+    eq::AutomaticHostControls readAutomatic()const noexcept{eq::AutomaticHostControls c;c.fixed=readFixed();for(unsigned i=0;i<eq::slotCount;++i)c.fixed.nodeModes[i]=nodeRaw[i]->load(std::memory_order_relaxed);c.budgetChoice=budgetRaw->load(std::memory_order_relaxed);return c;}
     void runAutomatic()noexcept{
         unsigned lastEpoch=0;
         while(!stop.load(std::memory_order_acquire)){
@@ -122,6 +123,7 @@ private:
     }
     const bool fixed,automatic;
     std::atomic<float>* budgetRaw=nullptr;
+    std::array<std::atomic<float>*,eq::slotCount> nodeRaw{};
     eq::AutomaticEQHostController automaticController;
     static_assert(eq::EQProgrammeCapture::maxDelay>=eq::AutomaticEQBridge::maxBudget);
     eq::EQProgrammeCapture programme;

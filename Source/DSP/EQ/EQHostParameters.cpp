@@ -5,6 +5,7 @@ juce::String bandParameterId(unsigned i,unsigned f){return "eq_band_"+juce::Stri
 // All control changes except chain bypass are intentionally non-automatable in
 // this first host candidate: worker snapshots, NOT sample-accurate automation.
 juce::String spectralParameterId(unsigned i,unsigned f){return "eq_spectral_band_"+juce::String(static_cast<int>(i+1)).paddedLeft('0',2)+"_"+spFields[f].id;}
+juce::String spectralNodeModeId(unsigned i){return "eq_band_"+juce::String(static_cast<int>(i+1)).paddedLeft('0',2)+"_spectral_mode";}
 void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout,bool fixedTopology,bool automatic,int defaultBudgetChoice){
     fixedTopology=fixedTopology||automatic;
     using namespace juce;
@@ -48,5 +49,7 @@ void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& l
         layout.add(std::make_unique<AudioParameterFloat>(id,name,r,f.initial,attrs));
     }
     if(automatic)layout.add(std::make_unique<AudioParameterChoice>(ParameterID{hostBudgetId,11},"EQ Latency Budget (on prepare)",StringArray{"Minimum (on prepare)","4096 samples","Preset-ready (12000 samples)","20992 samples"},juce::jlimit(0,3,defaultBudgetChoice),AudioParameterChoiceAttributes().withAutomatable(false)));
+    if(automatic)for(unsigned i=0;i<slotCount;++i)
+        layout.add(std::make_unique<AudioParameterBool>(ParameterID{spectralNodeModeId(i),12},"EQ "+String(static_cast<int>(i+1))+" Spectral Mode",false,AudioParameterBoolAttributes().withAutomatable(false)));
 }
 }

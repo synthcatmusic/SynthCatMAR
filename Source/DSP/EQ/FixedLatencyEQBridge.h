@@ -16,6 +16,8 @@ struct FixedEQConfiguration {
     bool spectralEnabled=false;
     unsigned fft=2048, overlap=4;
     SpectralBandConfiguration spectral{};
+    // Runtime identity map, not serialized. Sentinel slotCount = no lane.
+    std::array<unsigned,slotCount> spectralNodeLane=[] {std::array<unsigned,slotCount> a{};a.fill(slotCount);return a;}();
 };
 class FixedLatencyEQBridge {
     struct State {

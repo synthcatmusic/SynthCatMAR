@@ -11,7 +11,10 @@ struct EQDisplaySnapshot {
     HostEQMode mode=HostEQMode::minimum;
     double sampleRate=0.;
     std::array<AdaptiveHybridReading,slotCount> dynamic{};
-    SpectralTelemetrySnapshot spectral{};
+    SpectralTelemetrySnapshot spectral{}; // legacy-region telemetry, combined attenuation overlay
+    std::array<float,slotCount> spectralNodePeak{};
+    std::array<KeySource,slotCount> spectralNodeSource{};
+    std::array<bool,slotCount> spectralNodeActive{};
 };
 class EQDisplayMailbox {
     static_assert(std::atomic<unsigned>::is_always_lock_free);

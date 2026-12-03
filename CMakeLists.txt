@@ -59,7 +59,7 @@ find_package(Threads REQUIRED)
 # The explicit factory opt-ins preserve default distribution behavior.
 set(synthcat_expected_eq_count 0)
 if(SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
-    set(synthcat_expected_eq_count 824)
+    set(synthcat_expected_eq_count 848)
 elseif(SYNTHCAT_EXPERIMENTAL_EQ_FIXED)
     set(synthcat_expected_eq_count 823)
 elseif(SYNTHCAT_EXPERIMENTAL_EQ)

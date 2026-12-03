@@ -11,7 +11,7 @@ public:
         using M = SynthCatProcessor::ExperimentalMultiband;
         constexpr M modes[] { M::disabled, M::minimumPhase, M::linearPhase, M::selectable };
         constexpr int baseCounts[] { 36, 76, 74, 78 };
-        constexpr int extra[] { 0, 482, 823, 824 };
+        constexpr int extra[] { 0, 482, 823, 848 };
         begin("All 16 processor layouts: unique text IDs and VST3 hashes, preserved prefix");
         for (int m=0; m<4; ++m) {
             auto original=std::make_unique<SynthCatProcessor>(modes[m]);

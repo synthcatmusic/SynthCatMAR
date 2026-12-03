@@ -24,9 +24,10 @@ private:
         std::unique_ptr<FixedLatencyEQBridge> fixed;
         std::array<std::vector<float>,2> padding;
         unsigned width=0,delay=0,cursor=0;
+        std::array<unsigned,slotCount> nodeLane{};
         std::uint64_t revision=0;
         bool prepare(double fs,unsigned ch,unsigned budget,const FixedEQConfiguration& c) {
-            width=ch;mode=c.mode;
+            width=ch;mode=c.mode;nodeLane=c.spectralNodeLane;
             if(c.mode==HostEQMode::minimum&&!c.spectralEnabled){
                 minimum=std::make_unique<InteractiveMinimumEQBridge>();
                 if(minimum->prepare(fs,ch,budget,c)){kind=Kind::staticIncremental;return true;}
@@ -87,10 +88,15 @@ private:
             d.incrementalRevision=b.minimum?b.minimum->adoptedRevision():b.hybrid?b.hybrid->adoptedRevision():0;
             for(unsigned i=0;i<slotCount;++i)d.dynamic[i]=b.hybrid?b.hybrid->reading(i):b.fixed?b.fixed->reading(i):AdaptiveHybridReading{};
             auto& sp=d.spectral;sp.frames=0;sp.bins=0;sp.channels=0;sp.bandPeak.fill(0.f);sp.effective.fill(KeySource::internal);
+            d.spectralNodePeak.fill(0.f);d.spectralNodeSource.fill(KeySource::internal);d.spectralNodeActive.fill(false);
             if(const auto* e=b.fixed?b.fixed->spectralEngine():nullptr){
                 sp.frames=e->frameCount();sp.channels=e->channels();sp.bins=e->fftSize()/2+1;
                 const auto& t=e->telemetry();
                 for(unsigned i=0;i<slotCount;++i){sp.bandPeak[i]=static_cast<float>(t.peak(i));sp.effective[i]=t.effectiveSource(i);}
+                for(unsigned i=0;i<slotCount;++i){const auto lane=b.nodeLane[i];if(lane>=slotCount)continue;
+                    d.spectralNodeActive[i]=true;d.spectralNodePeak[i]=static_cast<float>(t.peak(lane));d.spectralNodeSource[i]=t.effectiveSource(lane);
+                    sp.bandPeak[lane]=0.f;sp.effective[lane]=KeySource::internal;
+                }
                 for(unsigned c=0;c<sp.channels;++c)for(unsigned k=0;k<sp.bins;++k)sp.attenuation[c][k]=static_cast<float>(t.attenuation(c,k));
             }
         });

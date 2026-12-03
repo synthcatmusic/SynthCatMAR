@@ -343,7 +343,7 @@ juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState&
         if(!expected)return true;
         EQPresetState current;
         return captureEQPreset(apvts,current)&&current.bypass==expected->bypass&&
-            current.controls.base==expected->controls.base&&current.controls.global==expected->controls.global&&current.controls.spectral==expected->controls.spectral;
+            current.controls.base==expected->controls.base&&current.controls.global==expected->controls.global&&current.controls.spectral==expected->controls.spectral&&current.controls.nodeModes==expected->controls.nodeModes;
     };
     if(!stillCurrent())return juce::Result::fail("EQ changed; retry edit");
     auto result=planEQPreset(apvts,preset,sr,unsigned(getMainBusNumInputChannels()),reserve,writes,expected!=nullptr);

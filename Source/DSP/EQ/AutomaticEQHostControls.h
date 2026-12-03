@@ -1,5 +1,5 @@
 #pragma once
-#include "FixedEQHostControls.h"
+#include "SpectralNodeMapping.h"
 #include "AutomaticEQBridge.h"
 #include <mutex>
 namespace synthcat::eq {
@@ -14,6 +14,7 @@ struct AutomaticHostControls {
     bool operator==(const AutomaticHostControls& b) const noexcept {
         const auto same=[](float x,float y){return x==y||(std::isnan(x)&&std::isnan(y));};
         if(!same(budgetChoice,b.budgetChoice)||!(fixed.base==b.fixed.base))return false;
+        for(unsigned i=0;i<slotCount;++i)if(!same(fixed.nodeModes[i],b.fixed.nodeModes[i]))return false;
         for(unsigned j=0;j<fixedFieldCount;++j)if(!same(fixed.global[j],b.fixed.global[j]))return false;
         for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<spFieldCount;++j)if(!same(fixed.spectral[i][j],b.fixed.spectral[i][j]))return false;
         return true;
@@ -24,6 +25,10 @@ struct AutomaticHostControls {
 // Keep the full raw snapshot in APVTS: enabling a stage uses its saved values.
 inline bool sameEffectiveHostRequest(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
     if(a.budgetChoice!=b.budgetChoice||!(a.fixed.base==b.fixed.base))return false;
+    if(a.fixed.nodeModes!=b.fixed.nodeModes)return false;
+    // New spectral modes may activate the stage even when legacy regions are globally off.
+    // Conservatively compare all raw region/global fields when a node mode is present.
+    for(auto mode:a.fixed.nodeModes)if(mode!=0.f)return a.fixed.global==b.fixed.global&&a.fixed.spectral==b.fixed.spectral;
     const auto& x=a.fixed.global;const auto& y=b.fixed.global;
     if(a.fixed.base.phase==2&&(x[linearResolution]!=y[linearResolution]||x[linearPartition]!=y[linearPartition]))return false;
     if(x[spectralEnabled]!=y[spectralEnabled])return false;
@@ -115,7 +120,7 @@ public:
     template<class Reader> bool processFloat(float*const* p,int ch,int n,Reader&& read)noexcept{return prepared&&bridge.processFloat(p,ch,n,read);}
 private:
     static bool decode(const AutomaticHostControls& c,double sr,unsigned ch,FixedEQConfiguration& cfg,unsigned& d)noexcept{
-        return std::isfinite(c.budgetChoice)&&c.budgetChoice>=0&&c.budgetChoice<reservedBudgets.size()&&std::floor(c.budgetChoice)==c.budgetChoice&&decodeFixedHostControls(c.fixed,sr,ch,cfg)&&LiveFixedLatencyEQBridge::requiredLatency(cfg,d);
+        return std::isfinite(c.budgetChoice)&&c.budgetChoice>=0&&c.budgetChoice<reservedBudgets.size()&&std::floor(c.budgetChoice)==c.budgetChoice&&decodeUnifiedHostControls(c.fixed,sr,ch,cfg)&&LiveFixedLatencyEQBridge::requiredLatency(cfg,d);
     }
     void finish(const AutomaticHostControls& c,Status s)noexcept{handled=c;handledStatus=s;status.store(s,std::memory_order_release);}
     AutomaticEQBridge bridge;

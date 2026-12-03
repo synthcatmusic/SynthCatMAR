@@ -8,7 +8,7 @@ inline bool hasGain(float shape) noexcept {return shape<=2||shape==7||shape==8;}
 inline Result proposeGroupDrag(const State& source,Selection targets,double dx,double dy,DragAxis axis,bool fine,double rate,unsigned channels,State& out) noexcept {
     if(targets.none()||!std::isfinite(dx)||!std::isfinite(dy)||!std::isfinite(rate)||rate<8000||rate>384000)return Result::invalid;
     if(axis!=DragAxis::both&&axis!=DragAxis::frequency&&axis!=DragAxis::gain&&axis!=DragAxis::quality)return Result::invalid;
-    eq::FixedEQConfiguration cfg;if(!eq::decodeFixedHostControls(source,rate,channels,cfg))return Result::invalid;
+    eq::FixedEQConfiguration cfg;if(!eq::decodeUnifiedHostControls(source,rate,channels,cfg))return Result::invalid;
     const double scale=fine?.2:1.,top=std::clamp(rate*.499,20.,30000.);
     const bool frequency=axis==DragAxis::both||axis==DragAxis::frequency;
     const bool gain=axis==DragAxis::both||axis==DragAxis::gain;
@@ -32,7 +32,7 @@ inline Result proposeGroupDrag(const State& source,Selection targets,double dx,d
         if(g!=0.&&hasGain(b[eq::shape]))b[eq::gain]=float(std::clamp(double(b[eq::gain])+g,-30.,30.));
         if(q!=0.)b[eq::q]=float(std::clamp(double(b[eq::q])*std::exp(q),double(eq::hostFields[eq::q].lo),30.));
     }
-    if(!eq::decodeFixedHostControls(next,rate,channels,cfg))return Result::invalid;
+    if(!eq::decodeUnifiedHostControls(next,rate,channels,cfg))return Result::invalid;
     out=next;return Result::ok;
 }
 }

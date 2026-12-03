@@ -34,7 +34,7 @@ inline Result proposeWheel(const State& source,Selection targets,double delta,bo
             b[field]=float(std::clamp(double(b[field])+amount,-30.,30.));
         }
     }
-    eq::FixedEQConfiguration cfg;if(!eq::decodeFixedHostControls(next,rate,channels,cfg))return Result::invalid;
+    eq::FixedEQConfiguration cfg;if(!eq::decodeUnifiedHostControls(next,rate,channels,cfg))return Result::invalid;
     out=next;return Result::ok;
 }
 }

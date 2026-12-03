@@ -5,19 +5,21 @@
 namespace synthcat::eq {
 // EQ-only schema. Latency reservation deliberately remains a host setting.
 struct EQPresetState { FixedHostControls controls; float bypass=0; };
-inline constexpr unsigned presetFieldCount=2+slotCount*(fieldCount+spFieldCount)+fixedFieldCount;
-template<class State,class Visit> bool visitEQPreset(State& s,Visit&& visit){
+inline constexpr unsigned legacyPresetFieldCount=2+slotCount*(fieldCount+spFieldCount)+fixedFieldCount;
+inline constexpr unsigned presetFieldCount=legacyPresetFieldCount+slotCount;
+template<class State,class Visit> bool visitEQPreset(State& s,Visit&& visit,bool includeNodes=true){
     if(!visit(juce::String(hostBypassId),s.bypass)||!visit(juce::String(hostPhaseId),s.controls.base.phase))return false;
     for(unsigned i=0;i<slotCount;++i){
         for(unsigned j=0;j<fieldCount;++j)if(!visit(bandParameterId(i,j),s.controls.base.bands[i][j]))return false;
         for(unsigned j=0;j<spFieldCount;++j)if(!visit(spectralParameterId(i,j),s.controls.spectral[i][j]))return false;
     }
     for(unsigned j=0;j<fixedFieldCount;++j)if(!visit(juce::String(fixedFields[j].id),s.controls.global[j]))return false;
+    if(includeNodes)for(unsigned i=0;i<slotCount;++i)if(!visit(spectralNodeModeId(i),s.controls.nodeModes[i]))return false;
     return true;
 }
 inline bool validateEQPreset(const EQPresetState& p,double rate,unsigned channels,unsigned& required) noexcept {
     FixedEQConfiguration cfg;
-    return (p.bypass==0||p.bypass==1)&&decodeFixedHostControls(p.controls,rate,channels,cfg)&&LiveFixedLatencyEQBridge::requiredLatency(cfg,required);
+    return (p.bypass==0||p.bypass==1)&&decodeUnifiedHostControls(p.controls,rate,channels,cfg)&&LiveFixedLatencyEQBridge::requiredLatency(cfg,required);
 }
 inline bool captureEQPreset(juce::AudioProcessorValueTreeState& state,EQPresetState& out){
     EQPresetState next;
@@ -26,18 +28,20 @@ inline bool captureEQPreset(juce::AudioProcessorValueTreeState& state,EQPresetSt
 }
 inline juce::String encodeEQPreset(const EQPresetState& p){
     auto fields=std::make_unique<juce::DynamicObject>();
-    visitEQPreset(p,[&](const juce::String& id,float value){fields->setProperty(juce::Identifier(id),double(value));return true;});
-    auto doc=std::make_unique<juce::DynamicObject>();doc->setProperty("format","SMT-EQ");doc->setProperty("version",1);doc->setProperty("parameters",juce::var(fields.release()));
+    const bool includeNodes=std::any_of(p.controls.nodeModes.begin(),p.controls.nodeModes.end(),[](float v){return v!=0.f;});
+    visitEQPreset(p,[&](const juce::String& id,float value){fields->setProperty(juce::Identifier(id),double(value));return true;},includeNodes);
+    auto doc=std::make_unique<juce::DynamicObject>();doc->setProperty("format","SMT-EQ");doc->setProperty("version",includeNodes?2:1);doc->setProperty("parameters",juce::var(fields.release()));
     return juce::JSON::toString(juce::var(doc.release()));
 }
 inline juce::Result decodeEQPreset(const juce::String& text,EQPresetState& out){
     if(text.getNumBytesAsUTF8()>256*1024)return juce::Result::fail("Preset exceeds 256 KiB");
     juce::var parsed;auto result=juce::JSON::parse(text,parsed);if(result.failed())return result;
-    auto* doc=parsed.getDynamicObject();if(!doc||doc->getProperties().size()!=3||doc->getProperty("format").toString()!="SMT-EQ"||!doc->getProperty("version").isInt()||int(doc->getProperty("version"))!=1)return juce::Result::fail("Unsupported EQ preset format");
-    auto* fields=doc->getProperty("parameters").getDynamicObject();if(!fields||fields->getProperties().size()!=int(presetFieldCount))return juce::Result::fail("Incomplete or unknown parameter set");
+    auto* doc=parsed.getDynamicObject();if(!doc||doc->getProperties().size()!=3||doc->getProperty("format").toString()!="SMT-EQ"||!doc->getProperty("version").isInt()||(int(doc->getProperty("version"))!=1&&int(doc->getProperty("version"))!=2))return juce::Result::fail("Unsupported EQ preset format");
+    const bool includeNodes=int(doc->getProperty("version"))==2;
+    auto* fields=doc->getProperty("parameters").getDynamicObject();if(!fields||fields->getProperties().size()!=int(includeNodes?presetFieldCount:legacyPresetFieldCount))return juce::Result::fail("Incomplete or unknown parameter set");
     EQPresetState next;
-    if(!visitEQPreset(next,[&](const juce::String& id,float& value){const auto& v=fields->getProperty(juce::Identifier(id));if(!(v.isDouble()||v.isInt()||v.isInt64()))return false;const double d=double(v);if(!std::isfinite(d)||std::abs(d)>std::numeric_limits<float>::max())return false;value=float(d);return true;}))return juce::Result::fail("Invalid or missing parameter");
-    unsigned required=0;if(!validateEQPreset(next,48000.,2,required))return juce::Result::fail("Incompatible EQ configuration");
+    if(!visitEQPreset(next,[&](const juce::String& id,float& value){const auto& v=fields->getProperty(juce::Identifier(id));if(!(v.isDouble()||v.isInt()||v.isInt64()))return false;const double d=double(v);if(!std::isfinite(d)||std::abs(d)>std::numeric_limits<float>::max())return false;value=float(d);return true;},includeNodes))return juce::Result::fail("Invalid or missing parameter");
+    unsigned required=0;if(!validateEQPreset(next,includeNodes?384000.:48000.,2,required))return juce::Result::fail("Incompatible EQ configuration");
     out=next;return juce::Result::ok();
 }
 // All allocations, conversions and validation occur before sending gestures.
