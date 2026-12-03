@@ -32,9 +32,9 @@ public:
         const juce::StringArray shapes{"Bell","Low Shelf","High Shelf","Low Cut","High Cut","Notch","Band Pass","Tilt Shelf","Flat Tilt","All Pass"};
         for(int i=0;i<shapes.size();++i)shape.addItem(shapes[i],i+1);
         phase.addItemList({"Minimum","Analog (exp.)","Linear"},1);
-        budget.addItemList({"Minimum on prepare","4096 samples","12000 samples","20992 samples"},1);
+        budget.addItemList({"Minimum on prepare","4096 samples","Preset-ready (12000)","20992 samples"},1);
         band.setComponentID("eq_band_select");band.setTitle("Select EQ band");shape.setComponentID("eq_shape");shape.setTitle("Filter shape");shape.setTooltip("Incompatible notch, band-pass or all-pass order is reset to order 2 when selecting the shape.");
-        phase.setComponentID("eq_phase_select");phase.setTitle("Requested phase mode");budget.setTitle("Latency reserve (requires prepare)");budget.setComponentID("eq_budget");
+        phase.setComponentID("eq_phase_select");phase.setTitle("Requested phase mode");budget.setTitle("Latency reserve (requires prepare)");budget.setTooltip("Preset-ready reserves 12000 samples at prepare for live factory preset changes. Minimum lowers latency but can reject spectral or linear presets. Changing reserve requires host reinitialisation.");budget.setComponentID("eq_budget");
         enabled.setComponentID("eq_band_enabled");enabled.setTitle("Enable selected band");bypass.setComponentID("eq_local_bypass");bypass.setTitle("Equalizer bypass");
         for(auto* c:std::array<juce::Component*,10>{&band,&shape,&phase,&budget,&enabled,&bypass,&frequency,&gain,&quality,&status})addAndMakeVisible(c);
         addAndMakeVisible(inspector);

@@ -5,6 +5,9 @@
 #include "Presets/EQPresetFavourites.h"
 #include "SynthCatTest.h"
 #include <thread>
+#include <cmath>
+#include <chrono>
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 namespace {
 class EQPresetManagerTests final:public synthcat::test::SynthCatTest {
 public: EQPresetManagerTests():SynthCatTest("EQ preset manager"){}
@@ -73,6 +76,39 @@ void runTest() override {
  begin("Persistent favourites merge, removal and malformed file protection");
  {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,204).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(205,204).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,204).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
  editor.reset();p->releaseResources();
+#if SYNTHCAT_EXPECTED_EQ_COUNT == 824
+ begin("Preview factory defaults to preset-ready PDC and accepts every stereo factory preset while prepared");
+ auto factoryProcessor=std::unique_ptr<juce::AudioProcessor>(createPluginFilter());
+ auto* fresh=dynamic_cast<P*>(factoryProcessor.get());expect(fresh!=nullptr);if(!fresh)return;
+ auto* freshBudget=fresh->apvts.getParameter(hostBudgetId);expect(freshBudget!=nullptr);if(!freshBudget)return;
+ expectEquals(freshBudget->convertFrom0to1(freshBudget->getDefaultValue()),float(factoryPresetBudgetChoice));
+ expectEquals(fresh->apvts.getRawParameterValue(hostBudgetId)->load(),float(factoryPresetBudgetChoice));
+ fresh->setRateAndBufferSizeDetails(48000.,256);fresh->prepareToPlay(48000.,256);
+ const auto pdc=fresh->getLatencySamples();expect(pdc>=int(reservedBudgets[factoryPresetBudgetChoice]));expectEquals(fresh->eqControlStatus(),1);
+ for(const auto& item:bank){
+    const EQPresetState state{item.controls.fixed,0};unsigned required=0;
+    expect(validateEQPreset(state,48000.,2,required));expect(required<=reservedBudgets[factoryPresetBudgetChoice]);
+    const auto result=fresh->applyEQPreset(state);expect(result.wasOk(),juce::String::fromUTF8(item.name.data(),int(item.name.size()))+": "+result.getErrorMessage());
+    expectEquals(fresh->getLatencySamples(),pdc);
+ }
+ fresh->releaseResources();expect(fresh->applyEQPreset(EQPresetState{}).wasOk());fresh->prepareToPlay(48000.,256);
+ begin("Spectral and combined linear spectral presets become active without restarting or changing host PDC");
+ auto display=std::make_unique<EQDisplaySnapshot>();juce::AudioBuffer<float> signal(2,256);juce::MidiBuffer notes;unsigned sample=0;
+ for(const auto name:{std::string_view("Spectral restraint"),std::string_view("Linear polish plus peaks")}){
+    const auto it=std::find_if(bank.begin(),bank.end(),[&](const auto& item){return item.name==name;});expect(it!=bank.end());if(it==bank.end())continue;
+    const auto oldAccepted=fresh->eqAcceptedRevision();const auto oldBank=fresh->eqRequestedBankRevision();
+    expect(fresh->applyEQPreset({it->controls.fixed,0}).wasOk());
+    bool active=false;const auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(8);
+    while(!active&&std::chrono::steady_clock::now()<limit){
+       for(int i=0;i<256;++i){const float x=.1f*float(std::sin(6.283185307179586*4000.*double(sample++)/48000.));signal.setSample(0,i,x);signal.setSample(1,i,x);}
+       fresh->processBlock(signal,notes);
+       active=fresh->eqAcceptedRevision()>oldAccepted&&fresh->eqRequestedBankRevision()>oldBank&&fresh->eqAppliedRevision()==fresh->eqRequestedBankRevision()&&fresh->readEQDisplay(*display)&&display->spectral.frames>0&&display->spectral.bins>0;
+       if(!active)std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    expect(active,"Spectral bank becomes active");expectEquals(fresh->eqControlStatus(),1);expectEquals(fresh->getLatencySamples(),pdc);
+ }
+ fresh->releaseResources();
+#endif
 }
 };static EQPresetManagerTests instance;
 }

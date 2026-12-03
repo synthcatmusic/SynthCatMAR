@@ -87,7 +87,7 @@ namespace synthcat::params
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
-    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false, bool experimentalEQ=false, bool fixedEQ=false, bool automaticEQ=false)
+    inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout(bool multiband=false, bool adjustableCutoffs=false, bool selectablePhase=false, bool experimentalEQ=false, bool fixedEQ=false, bool automaticEQ=false, int defaultEQBudgetChoice=0)
     {
         using namespace juce;
         AudioProcessorValueTreeState::ParameterLayout layout;
@@ -261,7 +261,7 @@ namespace synthcat::params
             for(std::size_t k=0;k<id::multibandDetectorSource.size();++k)
                 layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandDetectorSource[k],kParameterVersionPhase8},names[static_cast<int>(k)],StringArray{"Internal","Pre","External"},0));
         }
-        if (experimentalEQ || fixedEQ || automaticEQ) synthcat::eq::appendHostParameters(layout, fixedEQ, automaticEQ);
+        if (experimentalEQ || fixedEQ || automaticEQ) synthcat::eq::appendHostParameters(layout, fixedEQ, automaticEQ, defaultEQBudgetChoice);
         return layout;
     }
 }

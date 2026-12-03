@@ -19,9 +19,9 @@ SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
         .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
 }
 
-SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool experimentalEQ, bool fixedEQ, bool automaticEQ)
+SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool experimentalEQ, bool fixedEQ, bool automaticEQ, int defaultEQBudgetChoice)
     : juce::AudioProcessor (makeBuses()),
-      apvts (*this, nullptr, "SYNTHCAT_STATE", synthcat::params::createLayout(multiband != ExperimentalMultiband::disabled, multiband == ExperimentalMultiband::minimumPhase, multiband == ExperimentalMultiband::selectable, experimentalEQ || fixedEQ || automaticEQ, fixedEQ || automaticEQ, automaticEQ))
+      apvts (*this, nullptr, "SYNTHCAT_STATE", synthcat::params::createLayout(multiband != ExperimentalMultiband::disabled, multiband == ExperimentalMultiband::minimumPhase, multiband == ExperimentalMultiband::selectable, experimentalEQ || fixedEQ || automaticEQ, fixedEQ || automaticEQ, automaticEQ, defaultEQBudgetChoice))
 {
     namespace pid = synthcat::params::id;
     using synthcat::dsp::Anchor;
@@ -403,13 +403,14 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 #else
     constexpr bool autoEQ = false;
 #endif
+    constexpr int presetBudget = autoEQ ? synthcat::eq::factoryPresetBudgetChoice : 0;
 #if SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 1
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::minimumPhase, useEQ, fixedEQ, autoEQ);
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::minimumPhase, useEQ, fixedEQ, autoEQ, presetBudget);
 #elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 2
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::linearPhase, useEQ, fixedEQ, autoEQ);
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::linearPhase, useEQ, fixedEQ, autoEQ, presetBudget);
 #elif SYNTHCAT_EXPERIMENTAL_MULTIBAND_MODE == 3
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::selectable, useEQ, fixedEQ, autoEQ);
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::selectable, useEQ, fixedEQ, autoEQ, presetBudget);
 #else
-    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::disabled, useEQ, fixedEQ, autoEQ);
+    return new SynthCatProcessor(SynthCatProcessor::ExperimentalMultiband::disabled, useEQ, fixedEQ, autoEQ, presetBudget);
 #endif
 }

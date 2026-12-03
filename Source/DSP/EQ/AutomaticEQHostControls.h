@@ -5,6 +5,9 @@
 namespace synthcat::eq {
 inline constexpr const char* hostBudgetId="eq_latency_budget";
 inline constexpr std::array<unsigned,4> reservedBudgets{{0,4096,12000,AutomaticEQBridge::maxBudget}};
+// Mastering preview: the factory preset bank fits inside this constant PDC.
+// This is not a dynamic latency renegotiation; existing saved choices remain valid.
+inline constexpr int factoryPresetBudgetChoice=2;
 struct AutomaticHostControls {
     FixedHostControls fixed;
     float budgetChoice=0; // 0 = minimum required at prepare, others fixed reservations

@@ -3,5 +3,5 @@
 namespace synthcat::eq {
 juce::String bandParameterId(unsigned i,unsigned f);
 juce::String spectralParameterId(unsigned i,unsigned f);
-void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout, bool fixedTopology=false, bool automatic=false);
+void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout, bool fixedTopology=false, bool automatic=false, int defaultBudgetChoice=0);
 }

@@ -26,7 +26,7 @@ public:
     static constexpr int kMaxChannels = synthcat::dsp::ModuleChain::kMaxChannels;
 
     enum class ExperimentalMultiband { disabled, minimumPhase, linearPhase, selectable };
-    explicit SynthCatProcessor(ExperimentalMultiband multiband = ExperimentalMultiband::disabled, bool experimentalEQ = false, bool fixedEQ = false, bool automaticEQ = false);
+    explicit SynthCatProcessor(ExperimentalMultiband multiband = ExperimentalMultiband::disabled, bool experimentalEQ = false, bool fixedEQ = false, bool automaticEQ = false, int defaultEQBudgetChoice = 0);
     ~SynthCatProcessor() override = default;
 
     // AudioProcessor ------------------------------------------------------------
