@@ -6,6 +6,7 @@
 #include "FineQGroupDrag.h"
 #include "FineQViewport.h"
 #include "FineQLayout.h"
+#include "FineQCurveGeometry.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
 #include "EQInspector.h"
@@ -255,8 +256,12 @@ public:
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
          if(spectrumValid&&spectrum.rate==rate&&spectrum.channels==channels){const auto choice=spectrumChoice.getSelectedId();if(choice==2||choice==4)drawSpectrum(g,spectrum.input,theme::textDim.withAlpha(.65f));if(choice==3||choice==4)drawSpectrum(g,spectrum.output,theme::cyan.withAlpha(.8f));}
          if(cuts.getToggleState()&&hasLive&&snapshot.spectral.frames&&snapshot.spectral.bins>1&&snapshot.spectral.bins<=eq::SpectralTelemetrySnapshot::maxBins&&snapshot.spectral.channels>=1&&snapshot.spectral.channels<=2){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
-         if(curve.valid&&validRequest){const auto alpha=curve.revision==revision?1.f:.35f;
-            for(unsigned i=0;i<eq::slotCount;++i)if(graphSelection[i]&&curve.enabled[i])drawCurve(g,curve.bands[i],colour(i).withAlpha(alpha*.65f),1.2f);
+         if(curve.valid&&validRequest&&curve.rate==rate&&curve.channels==channels){const auto alpha=curve.revision==revision?1.f:.35f;
+            // Each fill is the actual requested stationary band response.
+            // Draw unselected bands first, selected bands above them.
+            for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
+                if(curve.enabled[i]&&controls.fixed.base.bands[i][eq::enabled]!=0.f&&graphSelection[i]==(pass==1))
+                    drawBandArea(g,curve.bands[i],colour(i),alpha,pass==1);
             drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
             if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
          }
@@ -270,7 +275,7 @@ public:
          if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
-        g.setColour(theme::textDim);auto legend=juce::String("Requested base response | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
+        g.setColour(theme::textDim);auto legend=juce::String(curve.valid&&curve.revision==revision&&validRequest?"Requested base response | L / R power":"Base response updating | L / R power");if(hasLive&&snapshot.sampleClock!=0&&snapshot.dynamic[selected].active)legend+="  |  Active Δ "+juce::String(snapshot.dynamic[selected].detector.gainDb,1)+" dB";
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[selected])legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
         g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
@@ -584,6 +589,28 @@ private:
     float graphX(double full) const noexcept{return graph.getX()+graph.getWidth()*static_cast<float>(viewport.toView(full));}
     juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graphX(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::nodeY(g?b[eq::gain]:0,verticalDb))};}
     static juce::Colour colour(unsigned i){return juce::Colour::fromHSV(std::fmod(.52f+.618034f*static_cast<float>(i),1.f),.7f,.92f,1.f);}
+    void drawBandArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& values,juce::Colour c,float alpha,bool selected){
+        const auto data=fineq::visibleCurve(values,viewport);if(!data.valid||!data.nonzero)return;
+        const float zero=graph.getCentreY();
+        const auto x=[&](std::size_t i){return graph.getX()+graph.getWidth()*static_cast<float>(data.points[i].x);};
+        const auto y=[&](std::size_t i){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(data.points[i].db,verticalDb));};
+        juce::Path fill,outline;
+        outline.startNewSubPath(x(0),y(0));
+        bool open=false;
+        for(std::size_t i=0;i<data.count;++i){
+            if(i)outline.lineTo(x(i),y(i));
+            if(!open&&data.points[i].db!=0.){
+                const auto first=i&&data.points[i-1].db==0.?i-1:i;
+                fill.startNewSubPath(x(first),zero);open=true;
+            }
+            if(open){
+                fill.lineTo(x(i),y(i));
+                if(data.points[i].db==0.||i+1==data.count){fill.lineTo(x(i),zero);fill.closeSubPath();open=false;}
+            }
+        }
+        g.setColour(c.withAlpha(alpha*(selected?.24f:.12f)));g.fillPath(fill);
+        g.setColour(c.withAlpha(alpha*(selected?.95f:.48f)));g.strokePath(outline,juce::PathStrokeType(selected?1.7f:1.f));
+    }
     void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graphX(double(i)/double(v.size()-1)),y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
     void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c){juce::Path p;for(unsigned i=0;i<data.size();++i){const float x=graphX(double(i)/double(data.size()-1)),y=graph.getY()+graph.getHeight()*std::clamp(-data[i]/100.f,0.f,1.f);if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(1.f));}
     SynthCatProcessor& processor;
