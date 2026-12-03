@@ -1,5 +1,6 @@
 #pragma once
 #include "SpectralDynamics.h"
+#include "SpectralBandEnvelope.h"
 #include "RoutedDynamicDetector.h"
 #include "../Sidechain/SidechainHistory.h"
 
@@ -8,6 +9,7 @@ struct SpectralBandSettings {
     bool enabled=false;
     KeySource source=KeySource::internal;
     SpectralDynamicsSettings dynamics{};
+    SpectralBandEnvelope envelope{};
 };
 using SpectralBandConfiguration=std::array<SpectralBandSettings,24>;
 
@@ -65,6 +67,7 @@ class SpectralMultiDynamicsT {
         std::array<std::vector<double>,2> goal,state;
         unsigned leader=24; double slope=0.;
         std::vector<Geometry> geometry;
+        std::vector<double> envelope; // immutable prepare-time depth per bin
     };
     struct Levels {std::array<std::vector<double>,2> db,prefix;};
     unsigned n=0,h=0,width=0,bins=0;double fs=0.,scale=0.;
@@ -83,7 +86,7 @@ class SpectralMultiDynamicsT {
     }
     static bool equivalent(const Band& a,const Band& b) noexcept {
         const auto& x=a.cfg.dynamics;const auto& y=b.cfg.dynamics;
-        return a.lo==b.lo&&a.end==b.end&&a.cfg.source==b.cfg.source&&
+        return a.lo==b.lo&&a.end==b.end&&a.cfg.source==b.cfg.source&&a.cfg.envelope==b.cfg.envelope&&
             x.prominenceDb==y.prominenceDb&&x.ratio==y.ratio&&x.maxCutDb==y.maxCutDb&&
             x.gateDb==y.gateDb&&x.attackMs==y.attackMs&&x.releaseMs==y.releaseMs&&
             x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
@@ -104,7 +107,7 @@ class SpectralMultiDynamicsT {
                 const unsigned lo=k>R?k-R:0,hi=std::min(size-1,k+R);
                 for(unsigned j=lo;j<=hi;++j){double w=R+1.-std::abs(double(j)-k);total+=w*t[j];weight+=w;}
             }
-            const double goal=std::clamp(total/weight,0.,cap);auto& a=state[k];a+=(goal-a)*(goal>a?b.attack:b.release);
+            double goal=std::clamp(total/weight,0.,cap);if(!b.envelope.empty())goal*=b.envelope[k];auto& a=state[k];a+=(goal-a)*(goal>a?b.attack:b.release);
             if(a<1e-12)a=0.;
             b.peak=std::max(b.peak,a);auto& out=dst[b.lo+k];out=std::max(out,a);
         }
@@ -138,10 +141,15 @@ public:
         double sum=0.;for(unsigned i=0;i<fft;++i)sum+=std::sin(3.1415926535897932384626433832795*i/fft);next.scale=2./sum;
         for(unsigned i=0;i<24;++i){auto& b=next.bands[i];b.cfg=cfg[i];if(!b.cfg.enabled)continue;
             const auto& s=b.cfg.dynamics;SpectralDynamics validator;
-            if(!validKeySource(b.cfg.source)||!validator.prepare(rate,fft,overlap,channels,s))return false;
+            if(!validKeySource(b.cfg.source)||!b.cfg.envelope.valid()||!validator.prepare(rate,fft,overlap,channels,s))return false;
             if(s.ratio==1.||s.maxCutDb==0.)continue;
             b.lo=next.bins; b.end=next.bins;
             for(unsigned k=0;k<next.bins;++k){double f=k*rate/fft;if(f>=s.lowHz&&f<=s.highHz){b.lo=std::min(b.lo,k);b.end=k+1;}}
+            if(b.cfg.envelope.shape!=SpectralEnvelopeShape::region){
+                // Evaluate the envelope over all representable bins. Bounds of
+                // legacy regions never truncate the parametric depth function.
+                b.lo=0;b.end=next.bins;
+            }
             if(b.lo==b.end)continue;
             next.used[static_cast<unsigned>(b.cfg.source)]=true;next.used[0]=true;
             if constexpr(Optimized){
@@ -150,6 +158,7 @@ public:
                 b.slope=1.-1./s.ratio;b.geometry.resize(b.end-b.lo);
                 for(unsigned k=b.lo;k<b.end;++k){const unsigned a=k>s.radius?k-s.radius:0,d=k>s.guard?k-s.guard:0,e=std::min(next.bins,k+s.guard+1),z=std::min(next.bins,k+s.radius+1);b.geometry[k-b.lo]={a,d,e,z,d-a+z-e};}
             }
+            if(b.cfg.envelope.shape!=SpectralEnvelopeShape::region){b.envelope.resize(b.end-b.lo);for(unsigned k=b.lo;k<b.end;++k)b.envelope[k-b.lo]=b.cfg.envelope.weight(double(k)*rate/fft);}
             b.attack=-std::expm1(-1000.*next.h/(rate*s.attackMs));b.release=-std::expm1(-1000.*next.h/(rate*s.releaseMs));
             for(unsigned c=0;c<channels;++c){b.goal[c].resize(b.end-b.lo);b.state[c].resize(b.end-b.lo);}
         }
@@ -191,7 +200,7 @@ public:
             if constexpr(Optimized){for(unsigned c=0;c<width;++c)smoothDispatch(b,c);}
             else for(unsigned c=0;c<width;++c)for(unsigned k=0;k<size;++k){double total=0.,weight=0.;const unsigned lo=k>s.smooth?k-s.smooth:0,hi=std::min(size-1,k+s.smooth);
                 for(unsigned j=lo;j<=hi;++j){double w=s.smooth+1.-std::abs(double(j)-k);total+=w*b.goal[c][j];weight+=w;}
-                double goal=std::clamp(total/weight,0.,s.maxCutDb);auto& a=b.state[c][k];a+=(goal-a)*(goal>a?b.attack:b.release);if(a<1e-12)a=0.;b.peak=std::max(b.peak,a);auto& out=combined[c][b.lo+k];out=std::max(out,a);}
+                double goal=std::clamp(total/weight,0.,s.maxCutDb);if(!b.envelope.empty())goal*=b.envelope[k];auto& a=b.state[c][k];a+=(goal-a)*(goal>a?b.attack:b.release);if(a<1e-12)a=0.;b.peak=std::max(b.peak,a);auto& out=combined[c][b.lo+k];out=std::max(out,a);}
     }
     void finishFrame() noexcept {
         if(!frameActive)return;
