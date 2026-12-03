@@ -52,6 +52,22 @@ inline bool spectralTimingOnly(const AutomaticHostControls& a,const AutomaticHos
     }
     return changed;
 }
+// A neutral minimum-phase Bell/shelf has no active static filter. Its
+// frequency/Q may move without changing programme before spectral analysis.
+// Mixed timing edits use the same complete snapshot. All other changes rebuild.
+inline bool spectralMaskOnly(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
+    if(a.budgetChoice!=b.budgetChoice||a.fixed.base.phase!=0.f||b.fixed.base.phase!=0.f||a.fixed.nodeModes!=b.fixed.nodeModes||a.fixed.global!=b.fixed.global||a.fixed.spectral!=b.fixed.spectral)return false;
+    bool maskChanged=false;
+    for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
+        const auto& x=a.fixed.base.bands[i];const auto& y=b.fixed.base.bands[i];
+        if(x[j]==y[j])continue;
+        if(a.fixed.nodeModes[i]!=1.f||x[enabled]==0.f||x[dynamic]!=0.f)return false;
+        if(j==attack||j==release)continue;
+        if((j!=hz&&j!=q)||x[gain]!=0.f||y[gain]!=0.f||x[shape]>2.f)return false;
+        maskChanged=true;
+    }
+    return maskChanged;
+}
 // Suppress raw parameter snapshots crossing a known bulk APVTS restore.
 // This does not make ordinary parameter gestures atomic. Lifecycle prepare is
 // still quiescent; a complete pre-restore snapshot may already be queued.
@@ -115,7 +131,7 @@ public:
         if(sameEffectiveHostRequest(c,lastAccepted)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
-        if(spectralTimingOnly(c,lastAccepted)&&bridge.submitSpectralTiming(cfg.spectral)){
+        if((spectralTimingOnly(c,lastAccepted)||spectralMaskOnly(c,lastAccepted))&&bridge.submitSpectralTiming(cfg.spectral,true)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         const auto result=bridge.submit(cfg);

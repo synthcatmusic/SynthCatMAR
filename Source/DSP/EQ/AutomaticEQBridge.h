@@ -136,8 +136,8 @@ public:
         return Submit::structural;
     }
     // Only the latest bank is eligible, as for the other incremental paths.
-    bool submitSpectralTiming(const SpectralBandConfiguration& cfg) noexcept {
-        return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitSpectralTiming(cfg);
+    bool submitSpectralTiming(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {
+        return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitSpectralTiming(cfg,allowEnvelope);
     }
     unsigned latencySamples() const noexcept{return budget;}
     unsigned warmFrames() const noexcept{return warm;}

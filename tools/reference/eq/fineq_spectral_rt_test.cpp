@@ -36,8 +36,14 @@ int main(){
     inAudio=true;c->reset();inAudio=false;
     if(!feed(2*12000+unsigned(fs*.25),"steady"))return 2;
     auto next=raw;next.fixed.base.bands[0][q]=2.75f;c->observe(next);c->observe(next);
-    if(c->acceptedRevision()!=2||c->requestedBank().revision==c->activeBank().revision)return 3;
-    if(!feed(2*12000+unsigned(fs*.08)+257,"transition"))return 4;
+    if(c->acceptedRevision()!=2||c->requestedBank().revision!=1||c->activeBank().revision!=1)return 3;
+    if(!feed(2*12000+unsigned(fs*.08)+257,"incremental"))return 4;
+    auto display=std::make_unique<EQDisplaySnapshot>();
+    if(!c->tryReadDisplay(*display)||display->incrementalRevision!=1||c->latencySamples()!=12000||c->activeBank().revision!=1)return 5;
+    // Depth still requires a structural transition; keep exercising both paths.
+    next.fixed.base.bands[0][range]=-11.f;c->observe(next);c->observe(next);
+    if(c->acceptedRevision()!=3||c->requestedBank().revision==c->activeBank().revision)return 6;
+    if(!feed(2*12000+unsigned(fs*.08)+257,"transition"))return 7;
     if(c->activeBank().revision!=c->requestedBank().revision||c->latencySamples()!=12000)return 5;
     ++scenarios;
  }

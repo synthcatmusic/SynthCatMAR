@@ -10,37 +10,57 @@ class SpectralTimingMailbox {
     static_assert(std::atomic<unsigned>::is_always_lock_free&&std::atomic<std::uint64_t>::is_always_lock_free);
     static constexpr unsigned dirty=4,mask=3;
     const double rate;
-    const unsigned hop;
+    const unsigned hop,fft;
     const SpectralBandConfiguration initial;
     const std::array<unsigned,24> leaders;
-    std::array<SpectralTimingFrame,3> slots{};
+    struct Slot {
+        SpectralTimingFrame timing;
+        std::array<std::vector<double>,24> masks;
+        std::array<SpectralBandEnvelope,24> cached{};
+    };
+    std::array<Slot,3> slots{};
     std::atomic<unsigned> middle{1};
     unsigned writer=2,reader=0;
     std::uint64_t nextRevision=0;
     std::atomic<std::uint64_t> adopted{0};
     static bool sameDetector(const SpectralBandSettings& a,const SpectralBandSettings& b) noexcept {
         const auto& x=a.dynamics;const auto& y=b.dynamics;
-        return a.enabled==b.enabled&&a.source==b.source&&a.envelope==b.envelope&&x.lowHz==y.lowHz&&x.highHz==y.highHz&&
+        return a.enabled==b.enabled&&a.source==b.source&&a.envelope.shape==b.envelope.shape&&x.lowHz==y.lowHz&&x.highHz==y.highHz&&
             x.prominenceDb==y.prominenceDb&&x.ratio==y.ratio&&x.maxCutDb==y.maxCutDb&&x.gateDb==y.gateDb&&x.link==y.link&&
             x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
     }
 public:
-    SpectralTimingMailbox(double fs,unsigned h,const SpectralBandConfiguration& cfg,const std::array<unsigned,24>& ids) noexcept:rate(fs),hop(h),initial(cfg),leaders(ids){}
-    bool submit(const SpectralBandConfiguration& cfg) noexcept {
+    SpectralTimingMailbox(double fs,unsigned h,const SpectralBandConfiguration& cfg,const std::array<unsigned,24>& ids,unsigned fftSize=0):rate(fs),hop(h),fft(fftSize),initial(cfg),leaders(ids){
+        if(fft)for(auto& slot:slots)for(unsigned i=0;i<24;++i){const auto& b=cfg[i];
+            slot.cached[i]=b.envelope;
+            if(b.enabled&&b.envelope.shape!=SpectralEnvelopeShape::region&&b.dynamics.ratio!=1.&&b.dynamics.maxCutDb!=0.&&leaders[i]==24){
+                auto& mask=slot.masks[i];mask.resize(fft/2+1);
+                for(unsigned k=0;k<mask.size();++k)mask[k]=b.envelope.weight(double(k)*rate/fft);
+            }
+        }
+    }
+    bool submit(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {
         SpectralTimingFrame f;
         for(unsigned i=0;i<24;++i){const auto& a=initial[i];const auto& b=cfg[i];const auto& d=b.dynamics;
-            if(!sameDetector(a,b)||!std::isfinite(d.attackMs)||d.attackMs<.01||d.attackMs>1000.||!std::isfinite(d.releaseMs)||d.releaseMs<1.||d.releaseMs>5000.)return false;
+            if(!sameDetector(a,b)||!b.envelope.valid()||!std::isfinite(d.attackMs)||d.attackMs<.01||d.attackMs>1000.||!std::isfinite(d.releaseMs)||d.releaseMs<1.||d.releaseMs>5000.)return false;
             if((!b.enabled||b.envelope.shape==SpectralEnvelopeShape::region)&&(d.attackMs!=a.dynamics.attackMs||d.releaseMs!=a.dynamics.releaseMs))return false;
+            if(!(a.envelope==b.envelope)&&(!allowEnvelope||!fft||!b.enabled||b.envelope.shape==SpectralEnvelopeShape::region))return false;
             f.attack[i]=-std::expm1(-1000.*hop/(rate*d.attackMs));f.release[i]=-std::expm1(-1000.*hop/(rate*d.releaseMs));
         }
         // A prepared full-state alias cannot split without separate histories.
-        for(unsigned i=0;i<24;++i)if(leaders[i]<24&&(cfg[i].dynamics.attackMs!=cfg[leaders[i]].dynamics.attackMs||cfg[i].dynamics.releaseMs!=cfg[leaders[i]].dynamics.releaseMs))return false;
-        f.revision=++nextRevision;slots[writer]=f;writer=middle.exchange(writer|dirty,std::memory_order_acq_rel)&mask;return true;
+        for(unsigned i=0;i<24;++i)if(leaders[i]<24&&(cfg[i].dynamics.attackMs!=cfg[leaders[i]].dynamics.attackMs||cfg[i].dynamics.releaseMs!=cfg[leaders[i]].dynamics.releaseMs||!(cfg[i].envelope==cfg[leaders[i]].envelope)))return false;
+        auto& slot=slots[writer];
+        for(unsigned i=0;i<24;++i)if(!slot.masks[i].empty()&&!(slot.cached[i]==cfg[i].envelope)){
+            auto& m=slot.masks[i];for(unsigned k=0;k<m.size();++k)m[k]=cfg[i].envelope.weight(double(k)*rate/fft);
+            slot.cached[i]=cfg[i].envelope;
+        }
+        f.revision=++nextRevision;slot.timing=f;writer=middle.exchange(writer|dirty,std::memory_order_acq_rel)&mask;return true;
     }
     void consume(OptimizedSpectralMultiDynamics& engine) noexcept {
-        if(!(middle.load(std::memory_order_acquire)&dirty))return;
+        if(!engine.canAdoptTiming()||!(middle.load(std::memory_order_acquire)&dirty))return;
+        engine.detachLiveEnvelopes(); // no reads from the old slot after exchange
         reader=middle.exchange(reader,std::memory_order_acq_rel)&mask;
-        const auto& f=slots[reader];if(engine.adoptTiming(f))adopted.store(f.revision,std::memory_order_release);
+        const auto& slot=slots[reader];if(engine.adoptTiming(slot.timing,fft?&slot.masks:nullptr))adopted.store(slot.timing.revision,std::memory_order_release);
     }
     std::uint64_t revision() const noexcept {return adopted.load(std::memory_order_acquire);}
 };

@@ -44,14 +44,14 @@ int main(){
     auto c=std::make_unique<AutomaticEQHostController>();AutomaticHostControls raw;raw.budgetChoice=2;
     auto& band=raw.fixed.base.bands[7];band[enabled]=1;band[hz]=750;band[range]=-18;raw.fixed.nodeModes[7]=1;
     ck(c->prepare(fs,ch,raw));auto edit=raw;edit.fixed.base.bands[7][attack]=5.;edit.fixed.base.bands[7][release]=20.;ck(spectralTimingOnly(edit,raw));
-    auto structural=edit;structural.fixed.base.bands[7][q]=2.;ck(!spectralTimingOnly(structural,edit));
+    auto structural=edit;structural.fixed.base.bands[7][q]=2.;structural.fixed.base.bands[7][gain]=-1.;ck(!spectralTimingOnly(structural,edit));
     float lbuf[257],rbuf[257];float* ptr[]{lbuf,rbuf};unsigned clock=0;
     auto feed=[&](unsigned total){for(unsigned off=0;off<total;){unsigned len=std::min(257u,total-off);for(unsigned j=0;j<len;++j){double t=double(clock++)/fs;lbuf[j]=rbuf[j]=float(.3*std::sin(6.283185307179586*750*t));}inAudio=true;const bool ok=c->processFloat(ptr,ch,int(len),[](int,unsigned)noexcept{return KeyPair{};});inAudio=false;ck(ok);for(unsigned j=0;j<len;++j)ck(std::isfinite(lbuf[j])&&(ch==1||lbuf[j]==rbuf[j]));off+=len;}};
     feed(16384);auto display=std::make_unique<EQDisplaySnapshot>();ck(c->tryReadDisplay(*display)&&display->spectral.frames>0);auto before=display->spectral.frames;
     c->observe(edit);c->observe(edit);ck(c->acceptedRevision()==2&&c->activeBank().revision==1&&c->requestedBank().revision==1);
     edit.fixed.base.bands[7][attack]=10.;c->observe(edit);c->observe(edit);ck(c->acceptedRevision()==3&&c->requestedBank().revision==1);
     feed(unsigned(fs*.07)+2048);ck(c->tryReadDisplay(*display)&&display->incrementalRevision==2&&display->spectral.frames>before&&display->spectralNodeActive[7]);ck(c->latencySamples()==12000);
-    c->observe(structural);c->observe(structural);ck(c->acceptedRevision()==4&&c->requestedBank().revision==2); // Q still structural
+    c->observe(structural);c->observe(structural);ck(c->acceptedRevision()==4&&c->requestedBank().revision==2); // non-neutral gain edit still structural
  }
  // Actual SPSC contention: coalescing is allowed, but revisions must be
  // monotonic and the final complete snapshot must always be adopted.

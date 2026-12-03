@@ -73,7 +73,7 @@ public:
     StagedSpectralEngine& operator=(const StagedSpectralEngine&)=delete;
     bool prepare(double fs,unsigned fftSize,unsigned overlap,unsigned channels,const SpectralBandConfiguration& cfg){
         StagedSpectralEngine next;if(!next.dynamics.prepare(fs,fftSize,overlap,channels,cfg))return false;
-        next.timing=std::make_unique<SpectralTimingMailbox>(fs,fftSize/overlap,cfg,next.dynamics.timingLeaders());
+        next.timing=std::make_unique<SpectralTimingMailbox>(fs,fftSize/overlap,cfg,next.dynamics.timingLeaders(),fftSize);
         next.n=fftSize;next.h=fftSize/overlap;next.rate=fs;next.width=channels;next.used={true,next.dynamics.uses(KeySource::pre),next.dynamics.uses(KeySource::external)};
         constexpr double pi=3.1415926535897932384626433832795;
         next.reverse.resize(fftSize);next.roots.resize(fftSize/2);next.analysis.resize(fftSize);next.synthesis.resize(fftSize);
@@ -86,7 +86,7 @@ public:
         *this=std::move(next);return true;
     }
     // Control producer only; never reads audio-owned mutable state.
-    bool submitTiming(const SpectralBandConfiguration& cfg) noexcept {return timing&&timing->submit(cfg);}
+    bool submitTiming(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {return timing&&timing->submit(cfg,allowEnvelope);}
     std::uint64_t timingRevision() const noexcept {return timing?timing->revision():0;}
     bool usesAuxiliaryKeys() const noexcept {return used[1]||used[2];}
     unsigned latency() const noexcept {return n+h;}

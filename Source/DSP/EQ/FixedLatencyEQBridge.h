@@ -66,7 +66,7 @@ public:
     AdaptiveHybridReading reading(unsigned id) const noexcept {return state&&state->hybrid?state->hybrid->reading(id):AdaptiveHybridReading{};}
     const StagedSpectralEngine* spectralEngine() const noexcept {return state?state->spectral.get():nullptr;}
     // Control producer; the spectral engine pointer is stable until stopped prepare.
-    bool submitSpectralTiming(const SpectralBandConfiguration& cfg) noexcept {return state&&state->spectral&&state->spectral->submitTiming(cfg);}
+    bool submitSpectralTiming(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {return state&&state->spectral&&state->spectral->submitTiming(cfg,allowEnvelope);}
     void reset() noexcept {
         if(!state)return;
         if(state->hybrid)state->hybrid->reset();

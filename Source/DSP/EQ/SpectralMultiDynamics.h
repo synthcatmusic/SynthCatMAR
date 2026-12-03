@@ -74,6 +74,7 @@ class SpectralMultiDynamicsT {
         std::array<std::vector<double>,2> smoothed; // shared pre-envelope goal
         std::vector<Geometry> geometry;
         std::vector<double> envelope; // immutable prepare-time depth per bin
+        const double* liveEnvelope=nullptr; // audio-owned mailbox slot until next adoption
     };
     struct Levels {std::array<std::vector<double>,2> db,prefix;};
     unsigned n=0,h=0,width=0,bins=0;double fs=0.,scale=0.;
@@ -107,7 +108,7 @@ class SpectralMultiDynamicsT {
             x.gateDb==y.gateDb&&x.link==y.link&&x.radius==y.radius&&x.guard==y.guard&&x.smooth==y.smooth;
     }
     void applyGoal(Band& b,unsigned c,unsigned k,double goal) noexcept {
-        if(!b.envelope.empty())goal*=b.envelope[k];
+        if(!b.envelope.empty())goal*=b.liveEnvelope?b.liveEnvelope[k]:b.envelope[k];
         auto& a=b.state[c][k];a+=(goal-a)*(goal>a?b.attack:b.release);
         if(a<1e-12)a=0.;
         b.peak=std::max(b.peak,a);auto& out=combined[c][b.lo+k];out=std::max(out,a);
@@ -198,14 +199,19 @@ public:
         std::array<unsigned,24> result{};for(unsigned i=0;i<24;++i)result[i]=bands[i].leader;return result;
     }
     // Audio owner, between frames only. Preserve every per-bin state.
-    bool adoptTiming(const SpectralTimingFrame& f) noexcept {
+    bool canAdoptTiming() const noexcept {return n&&!frameActive;}
+    // Detach before returning the previous reader slot to the producer.
+    void detachLiveEnvelopes() noexcept {for(auto& b:bands)b.liveEnvelope=nullptr;}
+    // The caller retains ownership of immutable mask storage until detachment.
+    bool adoptTiming(const SpectralTimingFrame& f,const std::array<std::vector<double>,24>* masks=nullptr) noexcept {
         if(!n||frameActive)return false;
         for(unsigned i=0;i<24;++i){
             if(!std::isfinite(f.attack[i])||f.attack[i]<=0.||f.attack[i]>1.||!std::isfinite(f.release[i])||f.release[i]<=0.||f.release[i]>1.)return false;
+            if(masks&&(*masks)[i].size()!=bands[i].envelope.size())return false;
             const auto leader=bands[i].leader;
             if(leader<24&&(f.attack[i]!=f.attack[leader]||f.release[i]!=f.release[leader]))return false;
         }
-        for(unsigned i=0;i<24;++i){bands[i].attack=f.attack[i];bands[i].release=f.release[i];}
+        for(unsigned i=0;i<24;++i){bands[i].attack=f.attack[i];bands[i].release=f.release[i];if(masks)bands[i].liveEnvelope=(*masks)[i].empty()?nullptr:(*masks)[i].data();}
         return true;
     }
     bool uses(KeySource s) const noexcept {return validKeySource(s)&&used[static_cast<unsigned>(s)];}
