@@ -126,7 +126,11 @@ public:
         spectrumChoice.addItemList({"In - Broad","Out - Broad","Both - Broad"},8);
         spectrumChoice.setSelectedId(7,juce::dontSendNotification);spectrumChoice.setComponentID("eq_spectrum_view");spectrumChoice.setTitle("Programme spectrum (wet, dBFS)");
         spectrumChoice.setTooltip("Input / output spectrum, with optional visual frequency smoothing. Measurements and audio are unchanged.");
-        spectrumChoice.onChange=[this]{refreshNow();};addAndMakeVisible(spectrumChoice);
+        spectrumChoice.onChange=[this]{cancelSpectrumGrab();refreshNow();};addAndMakeVisible(spectrumChoice);
+        grab.setComponentID("eq_spectrum_grab");grab.setTitle("Freeze spectrum and pick a peak");
+        grab.setTooltip("Freeze the measured spectrum, then click a marked peak to create a neutral Bell. Output is used when both traces are shown. Click Grab again or press Escape to cancel.");
+        grab.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));
+        grab.onClick=[this]{if(grabFrame)cancelSpectrumGrab();else beginSpectrumGrab();};addAndMakeVisible(grab);
         verticalRange.addItemList({juce::String::fromUTF8("\xc2\xb1")+"3 dB",juce::String::fromUTF8("\xc2\xb1")+"6 dB",juce::String::fromUTF8("\xc2\xb1")+"12 dB",juce::String::fromUTF8("\xc2\xb1")+"30 dB"},1);
         verticalRange.setComponentID("eq_vertical_range");verticalRange.setTitle("Graph gain scale");verticalRange.setTooltip("Visual gain range only; stored gains and host latency are unchanged.");
         verticalRange.setSelectedId(4,juce::dontSendNotification);verticalRange.onChange=[this]{const int i=verticalRange.getSelectedId();if(i>=1&&i<=4)setVerticalRange(verticalChoices[unsigned(i-1)]);};addAndMakeVisible(verticalRange);
@@ -160,7 +164,7 @@ public:
         setWantsKeyboardFocus(true);refreshNow();
     }
     ~EQPanel() override {processor.stopBandSolo();stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
-    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
     bool hasEffectiveResponse() const noexcept {
@@ -223,6 +227,8 @@ public:
                 validRequest=true;
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
+        if(grabFrame&&!grabFrameCurrent())cancelSpectrumGrab();
+        grab.setEnabled(grabFrame.has_value()||(spectrumValid&&spectrum.rate==rate&&spectrum.channels==channels));
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;}}
         // Intermediate visual ticks still accept worker results and host edits.
         // Explicit refreshes retain the complete control synchronisation contract.
@@ -293,7 +299,7 @@ public:
         const auto l=fineq::bandControlLayout(getWidth(),getHeight(),inspector.isVisible(),floatingRequested);
         const auto rect=[](fineq::LayoutRect v){return juce::Rectangle<int>(v.x,v.y,v.w,v.h);};
         auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));floatControls.setBounds(top.removeFromRight(std::min(60,std::max(0,top.getWidth()-110))).reduced(1,1));
-        auto presetRow=rect(l.presets);solo.setBounds(presetRow.removeFromRight(52).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
+        auto presetRow=rect(l.presets);grab.setBounds(presetRow.removeFromRight(52).reduced(1,1));solo.setBounds(presetRow.removeFromRight(52).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);verticalRange.setBounds(spectrumRow.removeFromRight(std::min(86,spectrumRow.getWidth()/4)).reduced(1,1));spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(122,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(128,std::max(0,spectrumRow.getWidth()-144))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));
         auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
         inspector.setBounds(rect(l.inspector));graph=rect(l.graph).toFloat();
@@ -325,7 +331,10 @@ public:
         for(const auto& tick:gridTicks){g.setColour(tick.axis?theme::textDim:theme::panelEdge);if(tick.vertical)g.drawVerticalLine(tick.position,graph.getY(),graph.getBottom());else g.drawHorizontalLine(tick.position,graph.getX(),graph.getRight());
             if(tick.label.isNotEmpty()){g.setColour(theme::textDim);g.drawText(tick.label,tick.labelBounds,tick.vertical?juce::Justification::centred:juce::Justification::centredRight);}}
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
-         if(spectrumValid&&analyzerMotion.valid&&spectrum.rate==rate&&spectrum.channels==channels){
+         if(grabFrame){
+             const auto& data=grabOutput?grabFrame->output:grabFrame->input;
+             drawSpectrum(g,data,grabOutput?theme::cyan:theme::textDim,.17f,.85f);
+          }else if(spectrumValid&&analyzerMotion.valid&&spectrum.rate==rate&&spectrum.channels==channels){
             const auto view=fineq::analyzerView(spectrumChoice.getSelectedId());
             if(view.input)drawSpectrum(g,analyzerMotion.result.input,theme::textDim,.17f,.65f);
             if(view.output)drawSpectrum(g,analyzerMotion.result.output,theme::cyan,.13f,.8f);
@@ -359,7 +368,16 @@ public:
                 const float sign=b[eq::gain]>0.f?1.f:-1.f;
                 juce::Path arrow;arrow.addTriangle(pt.x,pt.y+sign*10.f,pt.x-4.f,pt.y+sign*17.f,pt.x+4.f,pt.y+sign*17.f);g.setColour(c);g.fillPath(arrow);
             }}
-         if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
+         if(grabFrame){
+             const auto& peaks=grabOutput?grabFrame->outputPeaks:grabFrame->inputPeaks;
+             for(std::size_t i=0;i<peaks.count;++i){
+                 const auto& peak=peaks.points[i];if(!viewport.contains(EQGraphScale(rate).x(peak.hz)))continue;
+                 const auto pt=grabMarker(peak);
+                 g.setColour(juce::Colours::orange);g.fillEllipse(pt.x-4.f,pt.y-4.f,8.f,8.f);
+                 g.setColour(theme::text);g.drawEllipse(pt.x-5.f,pt.y-5.f,10.f,10.f,1.f);
+             }
+          }
+          if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String(hasEffectiveResponse()?"Base dim | Effective estimate L gold / R lavender | row power":hasCurrentCurve()?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid)legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
@@ -369,7 +387,7 @@ public:
         if(hasSelectedSpectralDetail())legend+=" | Selected spectral cuts (max ch)";
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
         g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
-        if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(spectrumValid?(hasSelectedSpectralDetail()?"Pre grey / Wet post cyan (dBFS) | Selected cut in band colour":"Pre grey / Wet post cyan (dBFS) | Combined cuts orange"):"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
+        if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(grabFrame?(grabOutput?"Frozen output | Click a marked peak":"Frozen input | Click a marked peak"):spectrumValid?(hasSelectedSpectralDetail()?"Pre grey / Wet post cyan (dBFS) | Selected cut in band colour":"Pre grey / Wet post cyan (dBFS) | Combined cuts orange"):"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
         if(!floatingActive){g.setColour(theme::textDim);g.drawText("Frequency",frequency.getX(),frequency.getY()-12,frequency.getWidth(),12,juce::Justification::centred);g.drawText("Gain",gain.getX(),gain.getY()-12,gain.getWidth(),12,juce::Justification::centred);g.drawText("Q",quality.getX(),quality.getY()-12,quality.getWidth(),12,juce::Justification::centred);}
     }
     // View-only controls; do not write APVTS or request a new DSP topology.
@@ -380,7 +398,7 @@ public:
     double frequencyAtView(double x) const noexcept{return EQGraphScale(rate).frequency(viewport.toFull(x));}
     // Shared message-thread entry point for graph clicks and native integration tests.
     // No implicit bypass, phase, reservation or independent spectral-region changes.
-    bool createBandAt(double x,double y,fineq::Mode mode){
+    bool createBandAt(double x,double y,fineq::Mode mode,bool forceBell=false){
         endGestures();
         eq::EQPresetState before;
         if(!eq::captureEQPreset(processor.apvts,before)){showPresetMessage("Cannot capture EQ state");return false;}
@@ -397,6 +415,7 @@ public:
             showPresetMessage(result==fineq::Result::full?"No free EQ bands or spectral lanes":result==fineq::Result::unsupported?"Spectral mode requires Bell/Shelf, stereo and nonpositive range":"Band incompatible with current EQ mode");
             return false;
         }
+        if(forceBell){auto& b=edit.after.base.bands[edit.slot];b[eq::shape]=0.f;b[eq::gain]=0.f;}
         const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
@@ -469,6 +488,42 @@ public:
     void finishGroupDrag(){endGestures();refreshFloating();repaint();}
     bool undoEdit(){endGestures();const bool ok=processor.replayParameterEdit(false);refreshNow();return ok;}
     bool redoEdit(){endGestures();const bool ok=processor.replayParameterEdit(true);refreshNow();return ok;}
+    bool beginSpectrumGrab(){
+        refreshNow();
+        if(!spectrumValid||spectrum.rate!=rate||spectrum.channels!=channels||!isVisible())return false;
+        const auto view=fineq::analyzerView(spectrumChoice.getSelectedId());
+        const auto& peaks=view.output?spectrum.outputPeaks:spectrum.inputPeaks;
+        if(!peaks.count){showPresetMessage("No prominent spectrum peaks");return false;}
+        const auto frozen=spectrum;
+        clearGraphSelection();grabFrame=frozen;grabOutput=view.output;
+        grab.setToggleState(true,juce::dontSendNotification);
+        if(isShowing())grabKeyboardFocus();
+        repaint();return true;
+    }
+    void cancelSpectrumGrab(){
+        grabClick=false;
+        if(!grabFrame)return;
+        grabFrame.reset();grab.setToggleState(false,juce::dontSendNotification);repaint();
+    }
+    const fineq::SpectrumPeaks* spectrumGrabPeaks() const noexcept {
+        return grabFrame?&(grabOutput?grabFrame->outputPeaks:grabFrame->inputPeaks):nullptr;
+    }
+    bool grabSpectrumPeak(std::size_t i){
+        if(!grabFrameCurrent()){cancelSpectrumGrab();return false;}
+        const auto* peaks=spectrumGrabPeaks();
+        if(!peaks||i>=peaks->count)return false;
+        const auto hz=peaks->points[i].hz;
+        const auto full=EQGraphScale(rate).x(hz);
+        if(!viewport.contains(full))return false;
+        // The spectrum uses a dBFS axis, not the EQ gain axis. Never turn
+        // measured peak level into gain; a new Bell starts at exactly 0 dB.
+        if(!createBandAt(viewport.toView(full),.5,fineq::Mode::stationary,true))return false;
+        cancelSpectrumGrab();return true;
+    }
+    bool keyPressed(const juce::KeyPress& key) override {
+        if(grabFrame&&key.getKeyCode()==juce::KeyPress::escapeKey){cancelSpectrumGrab();return true;}
+        return false; // allow MAR's global shortcuts to propagate
+    }
     void mouseDown(const juce::MouseEvent& e) override {
         endGestures();
         if(!e.mods.isLeftButtonDown())return;
@@ -478,6 +533,7 @@ public:
         }
         if(!graph.contains(e.position))return;
         grabKeyboardFocus();
+        if(grabFrame){grabClick=true;return;}
         // Avoid creating twice when the first click of a double click created a
         // cut/notch whose displayed node is vertically offset from the click.
         if(e.getNumberOfClicks()>1&&lastClickCreated&&e.position.getDistanceFrom(lastCreatePosition)<13.f){lastClickCreated=false;return;}
@@ -490,6 +546,7 @@ public:
         pendingNode=pick;clickPosition=e.position;clickModifiers={e.mods.isCtrlDown(),e.mods.isAltDown(),e.mods.isShiftDown()};
     }
     void mouseDrag(const juce::MouseEvent& e) override {
+        if(grabClick)return;
         if(rulerActive){updateRuler(e.position);return;}
         if(pendingClick&&e.mouseWasDraggedSinceMouseDown()){pendingClick=false;rectangleActive=true;}
         if(rectangleActive){rectangleEnd={std::clamp(e.position.x,graph.getX(),graph.getRight()),std::clamp(e.position.y,graph.getY(),graph.getBottom())};repaint();return;}
@@ -501,6 +558,19 @@ public:
         if(groupDrag)updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight());
     }
     void mouseUp(const juce::MouseEvent& e) override{
+        if(grabClick){
+            grabClick=false;
+            if(!e.mouseWasDraggedSinceMouseDown()&&grabFrameCurrent()&&graph.contains(e.position)){
+                const auto* peaks=spectrumGrabPeaks();std::size_t best=peaks->count;float distance=14.f;
+                for(std::size_t i=0;i<peaks->count;++i){
+                    if(!viewport.contains(EQGraphScale(rate).x(peaks->points[i].hz)))continue;
+                    const auto d=grabMarker(peaks->points[i]).getDistanceFrom(e.position);
+                    if(d<distance){distance=d;best=i;}
+                }
+                if(best<peaks->count&&grabSpectrumPeak(best)){lastClickCreated=true;lastCreatePosition=e.position;}
+            }
+            return;
+        }
         if(rulerActive){updateRuler(e.position);endGestures();refreshFloating();return;}
         if(groupDrag){if(!graph.isEmpty())updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight(),true);finishGroupDrag();return;}
         if(pendingNode!=fineq::noSlot){
@@ -528,6 +598,13 @@ public:
         lastCreatePosition=position;
     }
 private:
+    bool grabFrameCurrent() const noexcept {
+        return grabFrame&&isVisible()&&processor.eqStreamActive()&&grabFrame->epoch==processor.eqProgrammeEpoch()&&
+            grabFrame->captureToken==processor.eqProgrammeToken()&&grabFrame->rate==rate&&grabFrame->channels==channels&&spectrumChoice.getSelectedId()!=1;
+    }
+    juce::Point<float> grabMarker(const fineq::SpectrumPeak& peak) const noexcept {
+        return {graphX(EQGraphScale(rate).x(peak.hz)),graph.getY()+graph.getHeight()*static_cast<float>(fineq::analyzerY(peak.db))};
+    }
     bool hasRangeControl() const noexcept {
         const auto m=fineq::mode(controls.fixed,selected);
         return m!=fineq::Mode::stationary&&controls.fixed.base.bands[selected][eq::shape]<=2.f;
@@ -635,7 +712,7 @@ private:
                     else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
             }safe->presetChooser.reset();});
     }
-    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
@@ -675,7 +752,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);refreshFloating();};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::range){if(!hasRangeControl()){syncControls();return;}if(controls.fixed.nodeModes[selected]!=0.f)v=std::min(v,0.f);}if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){processor.stopBandSolo();inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
+    void endGestures(){grabClick=false;processor.stopBandSolo();inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Rectangle<float> frequencyRuler() const noexcept {return graph.isEmpty()?juce::Rectangle<float>{}:juce::Rectangle<float>(graph.getX(),graph.getBottom(),graph.getWidth(),14.f);}
@@ -849,7 +926,8 @@ private:
     std::optional<juce::Point<int>> islandPosition;
     bool floatingRequested=true,floatingActive=false;
     bool telemetryNextTick=true;
-    juce::TextButton advanced{"Advanced"},floatControls{"Float"},solo{"Solo"};
+    juce::TextButton advanced{"Advanced"},floatControls{"Float"},solo{"Solo"},grab{"Grab"};
+    std::optional<EQSpectrumResult> grabFrame;bool grabOutput=false,grabClick=false;
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
