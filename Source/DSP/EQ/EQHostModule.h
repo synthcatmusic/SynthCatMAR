@@ -117,10 +117,12 @@ public:
     bool readAutoGain(eq::EQAutoGain::Result& out) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return false;
         autoGainMailbox.read(out);
-        return out.token==autoGainCommand.load(std::memory_order_acquire)&&autoGainAvailable.load(std::memory_order_acquire);
+        if(out.token!=autoGainCommand.load(std::memory_order_acquire)||!autoGainAvailable.load(std::memory_order_acquire))return false;
+        if(out.status==eq::EQAutoGain::Status::complete&&!autoGainEligible(autoGainResultRevision.load(std::memory_order_acquire)))out.status=eq::EQAutoGain::Status::invalid;
+        return true;
     }
 private:
-    void publishAutoGain() noexcept{autoGainMailbox.beginWrite()=autoGain->read();autoGainMailbox.publish();}
+    void publishAutoGain() noexcept{autoGainResultRevision.store(autoGainRevision,std::memory_order_release);autoGainMailbox.beginWrite()=autoGain->read();autoGainMailbox.publish();}
     bool autoGainEligible(unsigned revision) const noexcept {
         return revision!=0&&revision==automaticController.acceptedRevision()&&getStatus()==Status::ready&&
             automaticController.activeBank().revision==automaticController.requestedBank().revision&&
@@ -129,8 +131,10 @@ private:
     void beginAutoGain(float* const* ch,int count,int n) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return;
         const auto token=autoGainCommand.load(std::memory_order_acquire);
-        if(token!=autoGain->read().token)autoGainRevision=automaticController.acceptedRevision();
-        autoGain->before(ch,count,n,token,(token&1u)&&autoGainEligible(autoGainRevision));
+        const bool changed=token!=autoGain->read().token;
+        if(changed)autoGainRevision=automaticController.acceptedRevision();
+        const bool measuring=changed||autoGain->read().status==eq::EQAutoGain::Status::measuring;
+        autoGain->before(ch,count,n,token,measuring&&(token&1u)&&autoGainEligible(autoGainRevision));
     }
     void endAutoGain(float* const* ch,int count,int n) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return;
@@ -186,6 +190,7 @@ private:
     std::atomic<std::uint64_t> autoGainCommand{0};
     static_assert(std::atomic<float>::is_always_lock_free&&std::atomic<std::uint64_t>::is_always_lock_free);
     unsigned autoGainRevision=0;
+    std::atomic<unsigned> autoGainResultRevision{0};
     eq::EQAutoGain::Result publishedAutoGain{};
     TripleBuffer<eq::EQAutoGain::Result> autoGainMailbox;
     eq::HostRestoreGate restoreGate;
