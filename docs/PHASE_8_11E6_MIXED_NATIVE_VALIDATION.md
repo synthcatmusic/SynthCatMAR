@@ -11,3 +11,7 @@ Native shared-code archive and EQPanelRenderTests compiled from scratch. Focused
 | 3 | 7.750 | 10.266 | 19.631 | 27.609 | 0.164 | 2/120 |
 
 355/360 measured mixed paint calls within budget (98.61%). This is not a displayed-frame rate or end-to-end render budget: offscreen snapshots with deterministic audio feed and explicit refresh calls, not real DAW scheduling or presentation. Occasional outliers persist. No performance threshold relaxed; timings remain informational. Native functional mixed validation passes; sustained 60 FPS not established. Windows preview, full native suite and real-host validation remain pending. No new Actions requested, no product source changes, no merge or release.
+
+## Windows preview request
+
+2026-12-04: request the existing focused Windows Release workflow using the `[fineq-preview]` push marker. Run native tests before packaging the VST3; keep the debug CRT and unrelated jobs deferred. This is a preview gate, not a release or a merge. Official external EBU corpus validation remains separate.
