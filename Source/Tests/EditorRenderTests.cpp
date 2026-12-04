@@ -439,6 +439,26 @@ public:
                 if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
             }
         }
+        begin ("Compressor transfer follows requested Makeup and Mix without altering audio parameters");
+        auto* makeupControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMakeup));
+        auto* mixControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMix));
+        expect(makeupControl&&mixControl);
+        if(makeupControl&&mixControl){
+            comp->refreshNow();
+            auto point=comp->displayedTransfer(-12.);
+            expectWithinAbsoluteError(point.wetDb,-21.,.001);
+            expectWithinAbsoluteError(point.mixedDb,-21.,.001);
+            makeupControl->setValue(6.,juce::sendNotificationSync);
+            mixControl->setValue(50.,juce::sendNotificationSync);
+            comp->refreshNow();point=comp->displayedTransfer(-12.);
+            expectWithinAbsoluteError(point.wetDb,-21.,.001);
+            expectWithinAbsoluteError(point.mixedDb,-12.+20.*std::log10(.5+.5*std::pow(10.,-3./20.)),.001);
+            mixControl->setValue(0.,juce::sendNotificationSync);comp->refreshNow();
+            expectWithinAbsoluteError(comp->displayedTransfer(-12.).mixedDb,-12.,.001);
+            makeupControl->setValue(0.,juce::sendNotificationSync);
+            mixControl->setValue(100.,juce::sendNotificationSync);comp->refreshNow();
+            expectWithinAbsoluteError(comp->displayedTransfer(-12.).mixedDb,-21.,.001);
+        }
         begin ("Compressor history: real signal, view switch and offscreen rendering");
         auto* historyView=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_view"));
         expect(historyView!=nullptr);

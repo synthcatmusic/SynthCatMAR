@@ -5,6 +5,7 @@
 #include "../../DSP/Dynamics/CompressorPresets.h"
 #include "CompressorHistoryView.h"
 #include "CompressorPlotCache.h"
+#include "CompressorTransferModel.h"
 #include <array>
 #include <limits>
 
@@ -82,6 +83,7 @@ public:
     std::uint64_t displayedHistoryEnd() const noexcept {return historyView.display(history).end;}
     std::uint64_t liveHistoryEnd() const noexcept {return history.end;}
     int historySeconds() const noexcept {return historyView.getSeconds();}
+    CompressorTransferModel::Point displayedTransfer(double inputDb) const noexcept {return transfer.at(inputDb);}
     void refreshNow()
     {
         const auto now=juce::Time::getMillisecondCounterHiRes();
@@ -99,10 +101,10 @@ public:
         processor.readCompressorHistory(history,true);
         freezeButton.setEnabled(historyView.isFrozen() || (valid && history.count>0));
         refreshPreset(false);
-        const std::array<double,3> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6)};
+        const std::array<double,5> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6),read(ids[3],0),read(ids[6],100)};
         if(target!=curveTarget) {
             curveTarget=target;
-            curve.configure(48000.,{target[0],target[1],target[2],10,100});
+            transfer.configure({target[0],target[1],target[2],10,100},target[3],target[4]/100.);
         }
         repaint();
     }
@@ -143,7 +145,7 @@ public:
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("IN / OUT are module sample peaks before chain bypass; GR is internal wet attenuation.",noteArea,juce::Justification::centredLeft,1);
+        g.drawFittedText(showHistory?"IN / OUT: module peaks; GR: internal wet attenuation.":"Static equal-key transfer: wet before makeup; mix+gain before bypass.",noteArea,juce::Justification::centredLeft,1);
     }
 private:
     using State=juce::AudioProcessorValueTreeState;
@@ -193,26 +195,47 @@ private:
         g.setColour(t::background);g.fillRoundedRectangle(plotArea.toFloat(),4.f);
         auto a=plotArea.reduced(8);auto title=a.removeFromTop(19);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText("DETECTOR CURVE / dBFS",title.withTrimmedRight(65),juce::Justification::centredLeft,1);
+        title.removeFromRight(65); // history switch
+        auto mixedLegend=title.removeFromRight(73);
+        auto wetLegend=title.removeFromRight(37);
+        g.setColour(t::electricBlue);g.drawFittedText("WET",wetLegend,juce::Justification::centred,1);
+        g.setColour(t::cyan);g.drawFittedText("MIX+GAIN",mixedLegend,juce::Justification::centred,1);
+        g.setColour(t::textDim);g.drawFittedText("STATIC / dBFS",title,juce::Justification::centredLeft,1);
         auto graph=a.withTrimmedLeft(30).withTrimmedBottom(17).withTrimmedRight(10).toFloat();
+        if(graph.isEmpty())return;
         const auto px=[&](double db){return graph.getX()+graph.getWidth()*static_cast<float>((db+80.)/80.);};
-        const auto py=[&](double db){return graph.getBottom()-graph.getHeight()*static_cast<float>((db+80.)/80.);};
+        const auto py=[&](double db){return graph.getBottom()-graph.getHeight()*static_cast<float>((db+104.)/128.);};
         for(int db=-80;db<=0;db+=20)
         {
-            const float x=px(db),y=py(db);
-            g.setColour(t::panelEdge);g.drawVerticalLine(juce::roundToInt(x),graph.getY(),graph.getBottom());g.drawHorizontalLine(juce::roundToInt(y),graph.getX(),graph.getRight());
-            g.setColour(t::textDim);g.drawText(juce::String(db),juce::roundToInt(graph.getX())-29,juce::roundToInt(y)-5,25,11,juce::Justification::centredRight);
-            g.drawText(juce::String(db),juce::roundToInt(x)-12,juce::roundToInt(graph.getBottom())+3,24,12,juce::Justification::centred);
+            const float x=px(db);
+            g.setColour(t::panelEdge);g.drawVerticalLine(juce::roundToInt(x),graph.getY(),graph.getBottom());
+            g.setColour(t::textDim);g.drawText(juce::String(db),juce::roundToInt(x)-12,juce::roundToInt(graph.getBottom())+3,24,12,juce::Justification::centred);
         }
-        g.setColour(t::textDim.withAlpha(.6f));g.drawLine(px(-80),py(-80),px(0),py(0));
-        juce::Path path;
-        for(int i=0;i<=160;++i)
+        for(int db=-100;db<=20;db+=20)
         {
-            const double in=-80.+.5*i, out=in+curve.targetGainDb(in);
-            if(i==0)path.startNewSubPath(px(in),py(out));else path.lineTo(px(in),py(out));
+            const float y=py(db);
+            g.setColour(db==0?t::textDim.withAlpha(.6f):t::panelEdge);
+            g.drawHorizontalLine(juce::roundToInt(y),graph.getX(),graph.getRight());
+            g.setColour(t::textDim);g.drawText(juce::String(db),juce::roundToInt(graph.getX())-29,juce::roundToInt(y)-5,25,11,juce::Justification::centredRight);
         }
         juce::Graphics::ScopedSaveState save(g);g.reduceClipRegion(graph.toNearestInt());
-        g.setColour(t::cyan);g.strokePath(path,juce::PathStrokeType(2.f));
+        g.setColour(t::textDim.withAlpha(.6f));g.drawLine(px(-80),py(-80),px(0),py(0));
+        const auto threshold=std::clamp(curveTarget[0],-80.,0.);
+        const auto halfKnee=std::clamp(curveTarget[2],0.,24.)*.5;
+        const auto kneeLeft=px(std::max(-80.,threshold-halfKnee));
+        const auto kneeRight=px(std::min(0.,threshold+halfKnee));
+        g.setColour(t::warning.withAlpha(.08f));
+        if(kneeRight>kneeLeft)g.fillRect(juce::Rectangle<float>(kneeLeft,graph.getY(),kneeRight-kneeLeft,graph.getHeight()));
+        g.setColour(t::warning.withAlpha(.65f));g.drawVerticalLine(juce::roundToInt(px(threshold)),graph.getY(),graph.getBottom());
+        juce::Path wet,mixed;
+        for(int i=0;i<=160;++i)
+        {
+            const double in=-80.+.5*i;const auto point=transfer.at(in);
+            if(i==0){wet.startNewSubPath(px(in),py(point.wetDb));mixed.startNewSubPath(px(in),py(point.mixedDb));}
+            else {wet.lineTo(px(in),py(point.wetDb));mixed.lineTo(px(in),py(point.mixedDb));}
+        }
+        g.setColour(t::electricBlue);g.strokePath(wet,juce::PathStrokeType(2.f));
+        g.setColour(t::cyan);g.strokePath(mixed,juce::PathStrokeType(1.5f));
     }
     void drawHistory(juce::Graphics& g)
     {
@@ -293,14 +316,14 @@ private:
     juce::TextButton historyButton{"HISTORY"}, freezeButton{"FREEZE"};
     juce::ComboBox presetSelector,timeScale;
     int lastReflectedPreset=0;
-    std::array<double,3> curveTarget{1.,0.,-1.};
+    std::array<double,5> curveTarget{1.,0.,-1.,0.,0.};
     bool showHistory=false;
     HostToggleButton bypass{"BYPASS"};HostComboBox detector,sourceSelector;
     std::array<HostSlider,8> knobs;std::array<juce::Label,8> labels;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;
-    dynamics::CompressorCore curve;
+    CompressorTransferModel transfer;
     dynamics::CompressorTelemetry::Snapshot snapshot;
     std::uint32_t lastSequence=0;double lastUpdate=0.;bool valid=false,sawAdvance=false;
     juce::Rectangle<int> titleArea,statusArea,noteArea,plotArea,grArea;

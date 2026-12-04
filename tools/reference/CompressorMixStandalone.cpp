@@ -1,4 +1,5 @@
 #include "Source/DSP/Dynamics/CompressorMixCore.h"
+#include "Source/GUI/Modules/CompressorTransferModel.h"
 #include <cstdlib>
 #include <iostream>
 #include <random>
@@ -42,5 +43,28 @@ int main() {
             near(x.left,y.right,0); near(x.right,y.left,0);
         }
     }
+    // Independent hard/soft-knee oracle plus the actual steady audio path.
+    synthcat::gui::CompressorTransferModel transfer;
+    for(double knee:{0.,6.,24.})for(double ratio:{1.,2.,4.,40.})
+    for(double makeup:{-24.,0.,6.,24.})for(double mix:{0.,.25,.5,1.}){
+        const CompressorSettings s{-24.,ratio,knee,.01,1.};
+        transfer.configure(s,makeup,mix);
+        CompressorMixCore actual;actual.prepare(48000.,s,30.,{makeup,mix,1.,DetectorMode::Peak});
+        for(double input:{-80.,-36.,-27.,-24.,-21.,-12.,0.}){
+            const auto p=transfer.at(input);
+            const double x=input+24.,slope=1./ratio-1.;
+            const double gr=knee>0.&&std::abs(x)<knee*.5
+                ?slope*std::pow(x+knee*.5,2.)/(2.*knee):slope*std::max(x,0.);
+            near(p.wetDb,input+gr,1.e-10);
+            const double expected=input+20.*std::log10(1.-mix+mix*std::pow(10.,(gr+makeup)/20.));
+            near(p.mixedDb,expected,1.e-10);
+            const float signal=static_cast<float>(std::pow(10.,input/20.));
+            CompressorFrame result{};
+            for(int i=0;i<2048;++i)result=actual.process(signal,signal);
+            near(20.*std::log10(double(result.left)),p.mixedDb,2.e-5);
+        }
+    }
+    transfer.configure({},std::numeric_limits<double>::quiet_NaN(),std::numeric_limits<double>::infinity());
+    check(std::isfinite(transfer.at(std::numeric_limits<double>::quiet_NaN()).mixedDb));
     std::cout<<checks<<" checks passed\n";
 }
