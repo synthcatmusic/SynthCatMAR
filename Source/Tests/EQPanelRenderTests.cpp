@@ -116,12 +116,13 @@ void runTest() override {
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass&&after.controls.base.phase==before.controls.base.phase);
  for(unsigned i=1;i<slotCount;++i)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
  // Undo/redo must restore exact parameter snapshots, not only graph geometry.
- auto* undoButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_undo"));
- auto* redoButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_redo"));
+ e->refreshHistoryButtons();
+ auto* undoButton=dynamic_cast<juce::TextButton*>(e->findChildWithID("mar_undo"));
+ auto* redoButton=dynamic_cast<juce::TextButton*>(e->findChildWithID("mar_redo"));
  expect(undoButton&&redoButton);if(undoButton&&redoButton){expect(undoButton->isEnabled());expect(!redoButton->isEnabled());}
  EQPresetState historyState;
  expect(panel->undoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(before));
- if(undoButton&&redoButton)expect(redoButton->isEnabled());
+ e->refreshHistoryButtons();if(undoButton&&redoButton)expect(redoButton->isEnabled());
  expect(panel->redoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(after));
  // A disabled, non-default slot is not free.
  auto* used=p->apvts.getParameter(bandParameterId(1,gain));used->setValueNotifyingHost(used->convertTo0to1(2.f));
@@ -359,6 +360,24 @@ void runTest() override {
         logMessage("FineQ mixed refresh mean ms: "+juce::String(m.refresh.meanMs,3));
         panel->enableRenderProfiling(false);
     }
+ }
+ begin("MAR global parameter history across module views");
+ auto* input=p->apvts.getParameter(synthcat::params::id::inputGain);
+ auto* drive=p->apvts.getParameter(synthcat::params::id::limiterDrive);
+ expect(input&&drive);
+ if(input&&drive){
+    const float i0=input->getValue(),d0=drive->getValue();
+    const float i1=input->convertTo0to1(3.f),d1=drive->convertTo0to1(6.f);
+    input->beginChangeGesture();input->setValueNotifyingHost(input->convertTo0to1(1.f));input->setValueNotifyingHost(i1);input->endChangeGesture();
+    e->setLimiterVisible(true);
+    drive->beginChangeGesture();drive->setValueNotifyingHost(d1);drive->endChangeGesture();
+    e->refreshHistoryButtons();expect(undoButton&&undoButton->isVisible()&&undoButton->isEnabled());
+    expect(e->replayEdit(false));expectWithinAbsoluteError(drive->getValue(),d0,1.e-6f);expectWithinAbsoluteError(input->getValue(),i1,1.e-6f);
+    expect(e->replayEdit(false));expectWithinAbsoluteError(input->getValue(),i0,1.e-6f);
+    expect(e->replayEdit(true));expectWithinAbsoluteError(input->getValue(),i1,1.e-6f);
+    expect(e->replayEdit(true));expectWithinAbsoluteError(drive->getValue(),d1,1.e-6f);
+    input->setValueNotifyingHost(input->convertTo0to1(-3.f));
+    expect(!e->replayEdit(false));
  }
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }

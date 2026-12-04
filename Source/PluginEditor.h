@@ -26,9 +26,12 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed(const juce::KeyPress&) override;
+    bool replayEdit(bool redo);
+    void refreshHistoryButtons();
 
     /** For tests / screenshots. */
-    void refreshMetersNow() { refreshLatencyLabel(); refreshNavigation(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); if (eqPanel && eqPanel->isVisible()) eqPanel->refreshNow(); }
+    void refreshMetersNow() { refreshHistoryButtons(); refreshLatencyLabel(); refreshNavigation(); loudnessPanel.refreshNow(); if (analysisPanel.isVisible()) analysisPanel.refreshNow(); if (saturationPanel.isVisible()) saturationPanel.refreshNow(); if (limiterPanel.isVisible()) limiterPanel.refreshNow(); if (compressorPanel.isVisible()) compressorPanel.refreshNow(); if (transientPanel.isVisible()) transientPanel.refreshNow(); if (multibandPanel && multibandPanel->isVisible()) multibandPanel->refreshNow(); if (eqPanel && eqPanel->isVisible()) eqPanel->refreshNow(); }
     void setSaturationVisible (bool visible);
     void setLimiterVisible (bool visible);
     void setCompressorVisible (bool visible);
@@ -93,6 +96,7 @@ private:
     juce::Label routingStatus;
     juce::TextButton resetOrderButton { "RESET ORDER" };
 
+    juce::TextButton undoButton { juce::String::fromUTF8("\xe2\x86\xb6") }, redoButton { juce::String::fromUTF8("\xe2\x86\xb7") };
     juce::ToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
 

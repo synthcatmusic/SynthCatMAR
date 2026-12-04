@@ -1,5 +1,7 @@
 #include "PluginProcessor.h"
 #include "SynthCatTest.h"
+#include "DSP/EQ/EQHostControls.h"
+#include "DSP/EQ/EQHostParameters.h"
 #include <set>
 #include <cstdint>
 
@@ -46,7 +48,11 @@ public:
                         expect(a.start==b.start&&a.end==b.end&&a.interval==b.interval&&a.skew==b.skew&&a.symmetricSkew==b.symmetricSkew);
                     } else {
                         expect(q->paramID.startsWith("eq_"));
-                        expect(q->isAutomatable()==(q->paramID=="eq_bypass"));
+                        bool live=q->paramID=="eq_bypass";
+                        if(v==3)for(unsigned b=0;b<synthcat::eq::slotCount;++b)
+                            for(unsigned f:{synthcat::eq::hz,synthcat::eq::gain,synthcat::eq::q,synthcat::eq::threshold,synthcat::eq::ratio,synthcat::eq::knee,synthcat::eq::attack,synthcat::eq::release,synthcat::eq::rms})
+                                live|=q->paramID==synthcat::eq::bandParameterId(b,f);
+                        expect(q->isAutomatable()==live);
                     }
                 }
                 expect(p->getBypassParameter()!=nullptr);

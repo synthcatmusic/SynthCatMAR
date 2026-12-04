@@ -2,8 +2,8 @@
 #include "AutomaticEQHostControls.h"
 namespace synthcat::eq {
 juce::String bandParameterId(unsigned i,unsigned f){return "eq_band_"+juce::String(static_cast<int>(i+1)).paddedLeft('0',2)+"_"+hostFields[f].id;}
-// All control changes except chain bypass are intentionally non-automatable in
-// this first host candidate: worker snapshots, NOT sample-accurate automation.
+// The automatic worker accepts coalesced live parameter changes, not sample-accurate automation.
+// Keep topology, routing, mode, range (spectral sign constraint) and reserve non-automatable.
 juce::String spectralParameterId(unsigned i,unsigned f){return "eq_spectral_band_"+juce::String(static_cast<int>(i+1)).paddedLeft('0',2)+"_"+spFields[f].id;}
 juce::String spectralNodeModeId(unsigned i){return "eq_band_"+juce::String(static_cast<int>(i+1)).paddedLeft('0',2)+"_spectral_mode";}
 void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& layout,bool fixedTopology,bool automatic,int defaultBudgetChoice){
@@ -23,7 +23,8 @@ void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& l
         if(!choices.isEmpty()){layout.add(std::make_unique<AudioParameterChoice>(id,name,choices,static_cast<int>(f.initial),AudioParameterChoiceAttributes().withAutomatable(false)));continue;}
         NormalisableRange<float> r(f.lo,f.hi,f.step);
         if(j==hz||j==q||j==attack||j==release||j==rms)r.setSkewForCentre(f.initial);
-        auto attrs=AudioParameterFloatAttributes().withLabel(j==ratio?"":f.unit).withAutomatable(false);
+        const bool live=automatic&&(j==hz||j==gain||j==q||j==threshold||j==ratio||j==knee||j==attack||j==release||j==rms);
+        auto attrs=AudioParameterFloatAttributes().withLabel(j==ratio?"":f.unit).withAutomatable(live);
         if(j==ratio)attrs=attrs.withStringFromValueFunction([](float v,int){return String(v,1)+":1";}).withValueFromStringFunction([](const String& s){return s.upToFirstOccurrenceOf(":",false,false).getFloatValue();});
         layout.add(std::make_unique<AudioParameterFloat>(id,name,r,f.initial,attrs));
     }

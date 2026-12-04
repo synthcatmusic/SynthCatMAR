@@ -19,6 +19,7 @@ namespace synthcat::dsp { class LimiterModule; class CompressorModule; class Tra
 #include "Parameters.h"
 namespace synthcat::eq { struct EQDisplaySnapshot; struct EQProgrammeFrame; struct EQPresetState; }
 #include "State/AnalysisPreferences.h"
+#include "State/ParameterEditHistory.h"
 
 class SynthCatProcessor final : public juce::AudioProcessor
 {
@@ -60,6 +61,8 @@ public:
 
     // Shared state --------------------------------------------------------------
     juce::AudioProcessorValueTreeState apvts;
+    synthcat::state::ParameterEditHistory parameterHistory;
+    bool replayParameterEdit(bool redo);
 
     /** Sample-peak mailboxes read by the GUI (lock-free). */
     synthcat::dsp::AtomicPeak inputPeak, outputPeak;
@@ -101,7 +104,8 @@ public:
     // 0: Minimum Phase; 1: Linear Phase; 2: transitioning. Policy: -1 inactive, 0 minimum, 1 live.
     // -1 absent; 0 stopped, 1 accepted/ready, 2 rejected, 3 unavailable, 4 needs prepare, 5 busy.
     // Message-thread-only EQ preset loading; the rest of the chain is untouched.
-    juce::Result applyEQPreset(const synthcat::eq::EQPresetState&,const synthcat::eq::EQPresetState* expected=nullptr);
+    juce::Result applyEQPreset(const synthcat::eq::EQPresetState&,const synthcat::eq::EQPresetState* expected=nullptr,
+                               std::vector<juce::RangedAudioParameter*>* ongoingGestures=nullptr);
     bool readEQDisplay(synthcat::eq::EQDisplaySnapshot&) noexcept;
     void selectEQSpectralDetail(unsigned slot) noexcept;
     bool readEQProgramme(synthcat::eq::EQProgrammeFrame&) noexcept;

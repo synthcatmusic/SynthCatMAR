@@ -164,6 +164,7 @@ private:
             parameters[i]=processor.apvts.getParameter(presetIds[i]);
             if(!parameters[i]){refreshPreset(true);return;}
         }
+        auto batch=processor.parameterHistory.batch();
         for(std::size_t i=0;i<parameters.size();++i) {
             auto* p=parameters[i]; const auto v=p->convertTo0to1(preset->values[i]);
             if(std::abs(p->getValue()-v)<1.e-7f)continue;

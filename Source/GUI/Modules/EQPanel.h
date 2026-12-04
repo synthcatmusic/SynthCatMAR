@@ -13,7 +13,6 @@
 #include "EQSpectrumModel.h"
 #include "FineQAnalyzerView.h"
 #include "FineQRenderProfiler.h"
-#include "FineQEditHistory.h"
 #include <chrono>
 #include <vector>
 #include "EQInspector.h"
@@ -29,7 +28,6 @@ class EQPanel final : public juce::Component, private juce::Timer {
     using Param=juce::RangedAudioParameter;
     using APVTS=juce::AudioProcessorValueTreeState;
     using Controls=eq::AutomaticHostControls;
-    struct HistoryEqual {bool operator()(const eq::EQPresetState& a,const eq::EQPresetState& b)const noexcept {return a.bypass==b.bypass&&a.controls.base==b.controls.base&&a.controls.global==b.controls.global&&a.controls.spectral==b.controls.spectral&&a.controls.nodeModes==b.controls.nodeModes;}};
     // The background consumes clicks within the island; the controls remain
     // siblings above it, preserving their IDs and existing parameter bindings.
     class IslandSurface final : public juce::Component {
@@ -72,7 +70,7 @@ public:
     explicit EQPanel(SynthCatProcessor& p,juce::Image brandLogo):processor(p),fineqLogo(std::move(brandLogo)),inspector(p.apvts,[this]{refreshNow();}) {
         setComponentID("eq_panel");setTitle("Equalizer");
         auto& state=p.apvts;
-        phaseRaw=state.getRawParameterValue(eq::hostPhaseId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);historyBypass=state.getRawParameterValue(eq::hostBypassId);
+        phaseRaw=state.getRawParameterValue(eq::hostPhaseId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);
         for(unsigned b=0;b<eq::slotCount;++b){
             band.addItem("Band "+juce::String(b+1),static_cast<int>(b+1));
             for(unsigned f=0;f<eq::fieldCount;++f){auto id=eq::bandParameterId(b,f);raw[b][f]=state.getRawParameterValue(id);params[b][f]=state.getParameter(id);}
@@ -101,8 +99,6 @@ public:
         floatControls.setClickingTogglesState(true);floatControls.setToggleState(floatingRequested,juce::dontSendNotification);floatControls.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));floatControls.onClick=[this]{setFloatingControls(floatControls.getToggleState());};addAndMakeVisible(floatControls);
         presetSearch.setComponentID("eq_preset_search");presetSearch.setTextToShowWhenEmpty("Search presets",theme::textDim);presetSearch.setTitle("Search factory EQ presets");
         presetChoice.setComponentID("eq_factory_presets");presetChoice.setTextWhenNothingSelected("Factory presets");presetChoice.setTitle("Factory EQ presets");
-        undoButton.setComponentID("eq_undo");redoButton.setComponentID("eq_redo");undoButton.setTooltip("Undo graph edit (Ctrl/Cmd+Z)");redoButton.setTooltip("Redo graph edit (Ctrl/Cmd+Shift+Z)");
-        undoButton.onClick=[this]{undoEdit();};redoButton.onClick=[this]{redoEdit();};addAndMakeVisible(undoButton);addAndMakeVisible(redoButton);refreshHistoryButtons();
         presetSearch.onTextChange=[this]{rebuildPresetList();};favourites.reload();rebuildPresetList();
         presetChoice.onChange=[this]{const int id=presetChoice.getSelectedId();if(id>0)loadFactory(id);};
         savePreset.setComponentID("eq_preset_save");openPreset.setComponentID("eq_preset_open");
@@ -209,7 +205,6 @@ public:
         analyzerMotion.update(analyzerDisplay,std::chrono::duration<double>(now.time_since_epoch()).count());
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
-        if(!groupDrag&&history.size()&&historyBypass){history.synchronize({controls.fixed,historyBypass->load()});refreshHistoryButtons();}
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
         const bool changed=!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels;
         if(changed){
@@ -292,7 +287,7 @@ public:
         const auto l=fineq::bandControlLayout(getWidth(),getHeight(),inspector.isVisible(),floatingRequested);
         const auto rect=[](fineq::LayoutRect v){return juce::Rectangle<int>(v.x,v.y,v.w,v.h);};
         auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));floatControls.setBounds(top.removeFromRight(std::min(60,std::max(0,top.getWidth()-110))).reduced(1,1));
-        auto presetRow=rect(l.presets);redoButton.setBounds(presetRow.removeFromRight(44).reduced(1,1));undoButton.setBounds(presetRow.removeFromRight(44).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
+        auto presetRow=rect(l.presets);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);verticalRange.setBounds(spectrumRow.removeFromRight(std::min(86,spectrumRow.getWidth()/4)).reduced(1,1));spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(122,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(128,std::max(0,spectrumRow.getWidth()-144))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));
         auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
         inspector.setBounds(rect(l.inspector));graph=rect(l.graph).toFloat();
@@ -398,7 +393,7 @@ public:
         }
         const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
-        rememberEdit(before);select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
+        select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
     }
     bool setBandMode(unsigned i,fineq::Mode mode){
         endGestures();eq::EQPresetState before;
@@ -408,7 +403,7 @@ public:
         if(result!=fineq::Result::ok){showPresetMessage(result==fineq::Result::full?"No free spectral lanes":"Mode incompatible with band settings or phase");return false;}
         const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
-        rememberEdit(before);showPresetMessage("Band mode requested");return true;
+        showPresetMessage("Band mode requested");return true;
     }
     fineq::Selection selectedGraphBands() const noexcept {return graphSelection;}
     void selectGraphNode(unsigned hit,fineq::Action action){
@@ -431,7 +426,7 @@ public:
         if(result!=fineq::Result::ok){showPresetMessage("Wheel adjustment incompatible with selected bands");return false;}
         const auto applied=processor.applyEQPreset({next,before.bypass},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
-        rememberEdit(before);graphSelection=targets;selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);refreshNow();return true;
+        graphSelection=targets;selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);refreshNow();return true;
     }
     void mouseWheelMove(const juce::MouseEvent& e,const juce::MouseWheelDetails& wheel) override{
         if(wheel.deltaY==0.f)return;
@@ -460,21 +455,14 @@ public:
         if(sr!=d.rate||unsigned(processor.getMainBusNumInputChannels())!=d.channels){endGestures();return false;}
         eq::FixedHostControls next;const auto result=fineq::proposeGroupDrag(d.base.controls,d.targets,dx*d.viewSpan,dy,d.axis,d.modifiers.shift,d.rate,d.channels,next,d.verticalDb);
         if(result!=fineq::Result::ok){endGestures();showPresetMessage("Group drag incompatible with selected bands");return false;}
-        const auto applied=processor.applyEQPreset({next,d.base.bypass},&d.expected);
+        const auto applied=processor.applyEQPreset({next,d.base.bypass},&d.expected,&d.hostGestures);
         if(applied.failed()){endGestures();showPresetMessage(applied.getErrorMessage());return false;}
         if(!eq::captureEQPreset(processor.apvts,d.expected)){endGestures();return false;}
         d.lastWrite=now;refreshNow(false);return true;
     }
     void finishGroupDrag(){endGestures();refreshFloating();repaint();}
-    bool undoEdit(){return replayEdit(false);}
-    bool redoEdit(){return replayEdit(true);}
-    bool keyPressed(const juce::KeyPress& key) override {
-        if(!hasKeyboardFocus(false)||!key.getModifiers().isCommandDown()||key.getModifiers().isAltDown())return false;
-        const auto code=key.getKeyCode();
-        if(code=='Z'||code=='z'){replayEdit(key.getModifiers().isShiftDown());return true;}
-        if((code=='Y'||code=='y')&&!key.getModifiers().isShiftDown()){redoEdit();return true;}
-        return false;
-    }
+    bool undoEdit(){endGestures();const bool ok=processor.replayParameterEdit(false);refreshNow();return ok;}
+    bool redoEdit(){endGestures();const bool ok=processor.replayParameterEdit(true);refreshNow();return ok;}
     void mouseDown(const juce::MouseEvent& e) override {
         endGestures();
         if(!e.mods.isLeftButtonDown())return;
@@ -534,37 +522,6 @@ public:
         lastCreatePosition=position;
     }
 private:
-    void refreshHistoryButtons(){undoButton.setEnabled(history.canUndo());redoButton.setEnabled(history.canRedo());}
-    void rememberEdit(const eq::EQPresetState& before){
-        eq::EQPresetState after;
-        if(eq::captureEQPreset(processor.apvts,after))history.record(before,after);else history.clear();
-        refreshHistoryButtons();
-    }
-    void commitGroupHistory(){
-        if(!groupDrag)return;
-        eq::EQPresetState current;
-        if(eq::captureEQPreset(processor.apvts,current)&&HistoryEqual{}(current,groupDrag->expected))
-            history.record(groupDrag->base,current);
-        else history.clear();
-        refreshHistoryButtons();
-    }
-    bool replayEdit(bool redo){
-        endGestures();eq::EQPresetState current;
-        if(!eq::captureEQPreset(processor.apvts,current)){history.clear();refreshHistoryButtons();return false;}
-        bool exact=true;juce::String error;
-        const auto result=history.replay(redo,current,[&](const auto& target,const auto& expected){
-            const auto applied=processor.applyEQPreset(target,&expected);
-            if(applied.failed()){error=applied.getErrorMessage();return false;}
-            eq::EQPresetState after;exact=eq::captureEQPreset(processor.apvts,after)&&HistoryEqual{}(after,target);
-            return true;
-        });
-        if(!exact)history.clear();
-        refreshHistoryButtons();
-        if(result==fineq::HistoryResult::applied){currentFactoryId=0;factoryReference.reset();showPresetMessage(exact?(redo?"Redo requested":"Undo requested"):"EQ changed during history replay");return exact;}
-        if(result==fineq::HistoryResult::stale)showPresetMessage("EQ changed; history cleared");
-        else if(result==fineq::HistoryResult::rejected)showPresetMessage(error);
-        return false;
-    }
     bool hasRangeControl() const noexcept {
         const auto m=fineq::mode(controls.fixed,selected);
         return m!=fineq::Mode::stationary&&controls.fixed.base.bands[selected][eq::shape]<=2.f;
@@ -712,7 +669,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);refreshFloating();};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::range){if(!hasRangeControl()){syncControls();return;}if(controls.fixed.nodeModes[selected]!=0.f)v=std::min(v,0.f);}if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;commitGroupHistory();groupDrag.reset();rulerActive=false;}
+    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Rectangle<float> frequencyRuler() const noexcept {return graph.isEmpty()?juce::Rectangle<float>{}:juce::Rectangle<float>(graph.getX(),graph.getBottom(),graph.getWidth(),14.f);}
@@ -895,9 +852,6 @@ private:
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     fineq::RenderProfiler renderProfiler;
-    fineq::EditHistory<eq::EQPresetState,HistoryEqual> history;
-    std::atomic<float>* historyBypass=nullptr;
-    juce::TextButton undoButton{"Undo"},redoButton{"Redo"};
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     juce::Rectangle<float> cacheGraph;
@@ -915,6 +869,7 @@ private:
     std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false;
     struct GroupDrag {
         eq::EQPresetState base,expected;fineq::Selection targets;fineq::Modifiers modifiers;
+        std::vector<juce::RangedAudioParameter*> hostGestures;
         fineq::DragAxis axis=fineq::DragAxis::both;bool axisLocked=false;
         double rate=48000.,viewSpan=1.,verticalDb=30.;unsigned channels=2;std::chrono::steady_clock::time_point lastWrite{};
     };

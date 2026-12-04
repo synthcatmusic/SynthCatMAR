@@ -329,7 +329,8 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
     setAnalysisVisible (a.analysisVisible);
 }
 
-juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset,const synthcat::eq::EQPresetState* expected)
+juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset,const synthcat::eq::EQPresetState* expected,
+                                               std::vector<juce::RangedAudioParameter*>* ongoingGestures)
 {
     using namespace synthcat::eq;
     auto* budget=apvts.getRawParameterValue(hostBudgetId);
@@ -353,8 +354,57 @@ juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState&
     if(result.failed())return result;
     synthcat::dsp::EQHostModule::StateRestoreScope restoring(eqModule);
     if(!stillCurrent())return juce::Result::fail("EQ changed; retry edit");
-    for(const auto& w:writes){w.parameter->beginChangeGesture();w.parameter->setValueNotifyingHost(w.normalised);w.parameter->endChangeGesture();}
+    auto batch=parameterHistory.batch();
+    if(ongoingGestures)ongoingGestures->reserve(ongoingGestures->size()+writes.size());
+    for(const auto& w:writes){
+        if(ongoingGestures){
+            if(std::find(ongoingGestures->begin(),ongoingGestures->end(),w.parameter)!=ongoingGestures->end())continue;
+            ongoingGestures->push_back(w.parameter);
+        }
+        w.parameter->beginChangeGesture();
+    }
+    for(const auto& w:writes)w.parameter->setValueNotifyingHost(w.normalised);
+    if(!ongoingGestures)for(const auto& w:writes)w.parameter->endChangeGesture();
     return juce::Result::ok();
+}
+
+bool SynthCatProcessor::replayParameterEdit(bool redo)
+{
+    using namespace synthcat::eq;
+    using Snapshot=synthcat::state::ParameterEditHistory::Snapshot;
+    const auto result=parameterHistory.replay(redo,[&](const Snapshot& target,const Snapshot& expected){
+        const auto& parameters=getParameters();
+        if(target.size()!=std::size_t(parameters.size())||!parameterHistory.matches(expected))return false;
+        EQPresetState currentEQ,nextEQ;
+        std::vector<bool> eqFields(target.size(),false);
+        bool eqChanged=false;
+        if(apvts.getParameter(hostBudgetId)){
+            if(!captureEQPreset(apvts,currentEQ))return false;
+            nextEQ=currentEQ;
+            if(!visitEQPreset(nextEQ,[&](const juce::String& id,float& value){
+                auto* param=apvts.getParameter(id);if(!param)return false;
+                const auto i=std::size_t(param->getParameterIndex());if(i>=target.size()||value!=expected[i])return false;
+                eqFields[i]=true;eqChanged|=value!=target[i];value=target[i];return true;
+            }))return false;
+        }
+        std::vector<EQPresetWrite> other;
+        for(std::size_t i=0;i<target.size();++i){
+            if(eqFields[i]||target[i]==expected[i])continue;
+            auto* p=dynamic_cast<juce::RangedAudioParameter*>(parameters[int(i)]);if(!p)return false;
+            const auto v=p->convertTo0to1(target[i]);
+            if(!std::isfinite(v)||v<0.f||v>1.f)return false;
+            other.push_back({p,v});
+        }
+        if(!parameterHistory.matches(expected))return false;
+        // Don't partially replay a compound EQ/other edit if the EQ reserve
+        // or channel topology could reject it. Normal GUI gestures are local.
+        if(eqChanged)return other.empty()&&applyEQPreset(nextEQ,&currentEQ).wasOk();
+        for(const auto& w:other)w.parameter->beginChangeGesture();
+        for(const auto& w:other)w.parameter->setValueNotifyingHost(w.normalised);
+        for(const auto& w:other)w.parameter->endChangeGesture();
+        return true;
+    });
+    return result==synthcat::state::ParameterEditHistory::Result::applied;
 }
 
 void SynthCatProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -373,6 +423,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (! parsed.has_value())
         return;
 
+    parameterHistory.invalidate();
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
     resetAnalysisPeaks();
@@ -395,6 +446,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
     // A missing CHAIN node (state from 0.1.0) restores the default order. Unknown, duplicate or
     // missing ids and anchor violations are repaired inside restoreOrder().
     chain.restoreOrder (parsed->hasChainOrder ? parsed->chainOrder : juce::StringArray());
+    parameterHistory.invalidate();
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

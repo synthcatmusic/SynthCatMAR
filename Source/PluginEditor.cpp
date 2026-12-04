@@ -25,6 +25,12 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 
     logo = juce::ImageCache::getFromMemory (BinaryData::synthcat_logo_png, BinaryData::synthcat_logo_pngSize);
 
+    undoButton.setComponentID("mar_undo");redoButton.setComponentID("mar_redo");
+    undoButton.setTitle("Undo");redoButton.setTitle("Redo");
+    undoButton.setTooltip("Undo MAR edit (Ctrl/Cmd+Z)");redoButton.setTooltip("Redo MAR edit (Ctrl/Cmd+Shift+Z)");
+    undoButton.onClick=[this]{replayEdit(false);};redoButton.onClick=[this]{replayEdit(true);};
+    addAndMakeVisible(undoButton);addAndMakeVisible(redoButton);
+    setWantsKeyboardFocus(true);
     bypassButton.setTooltip ("Global bypass. Crossfades to the unprocessed (latency-aligned) signal over 20 ms so it never clicks.");
 
     latencyLabel.setComponentID("processor_latency");
@@ -135,6 +141,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     setSize (1000, 580);
 
     updateViews();
+    processor.parameterHistory.startSession(processor,processor.apvts);
     timerCallback();
     startTimerHz (4);
 }
@@ -142,6 +149,8 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
 SynthCatEditor::~SynthCatEditor()
 {
     stopTimer();
+    if(eqPanel)eqPanel->finishGroupDrag();
+    processor.parameterHistory.stopSession();
     processor.setMonitorMode (SynthCatProcessor::MonitorMode::Stereo);
     setLookAndFeel (nullptr);
 }
@@ -413,8 +422,33 @@ void SynthCatEditor::resetOrder()
     if (changed) processor.updateHostDisplay (juce::AudioProcessorListener::ChangeDetails{}.withNonParameterStateChanged (true));
 }
 
+void SynthCatEditor::refreshHistoryButtons()
+{
+    undoButton.setEnabled(processor.parameterHistory.canUndo());
+    redoButton.setEnabled(processor.parameterHistory.canRedo());
+}
+
+bool SynthCatEditor::replayEdit(bool redo)
+{
+    if(eqPanel)eqPanel->finishGroupDrag();
+    const bool ok=processor.replayParameterEdit(redo);
+    refreshMetersNow();
+    return ok;
+}
+
+bool SynthCatEditor::keyPressed(const juce::KeyPress& key)
+{
+    if(!hasKeyboardFocus(true)||!key.getModifiers().isCommandDown()||key.getModifiers().isAltDown())return false;
+    if(dynamic_cast<juce::TextEditor*>(juce::Component::getCurrentlyFocusedComponent()))return false;
+    const auto code=key.getKeyCode();
+    if(code=='Z'||code=='z'){replayEdit(key.getModifiers().isShiftDown());return true;}
+    if((code=='Y'||code=='y')&&!key.getModifiers().isShiftDown()){replayEdit(true);return true;}
+    return false;
+}
+
 void SynthCatEditor::timerCallback()
 {
+    refreshHistoryButtons();
     refreshNavigation();
     if (!processingMode && analysisPanel.isVisible() != processor.getAnalysisVisible()) updateViews();
     const auto mode = processor.getMonitorMode();
@@ -468,7 +502,7 @@ void SynthCatEditor::paint (juce::Graphics& g)
                 juce::Justification::centredLeft);
 
     // Build provenance is derived at configure time, not hardcoded to a past commit.
-    auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (120).reduced (8, 0);
+    auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (214).reduced (8, 0);
     g.setColour (t::textDim);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
     g.drawFittedText (juce::String ("v") + JucePlugin_VersionString + SYNTHCAT_RELEASE_SUFFIX + " / " + SYNTHCAT_BUILD_REVISION,
@@ -502,6 +536,8 @@ void SynthCatEditor::resized()
 
     auto header = l.header;
     bypassButton.setBounds (header.removeFromRight (110).reduced (10, header.getHeight() / 4));
+    redoButton.setBounds(header.removeFromRight(42).reduced(3,header.getHeight()/4));
+    undoButton.setBounds(header.removeFromRight(42).reduced(3,header.getHeight()/4));
     auto footer = l.footer.reduced (20, 0);
     auto nav = footer.removeFromTop (footer.getHeight()-24);
     analysisModeButton.setBounds (nav.removeFromLeft (nav.getWidth()/2).reduced (2,1));

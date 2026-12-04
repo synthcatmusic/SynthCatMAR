@@ -102,6 +102,7 @@ namespace synthcat::gui
             params[i]=processor.apvts.getParameter(presetIds[i]);
             if(params[i]==nullptr){refreshPreset(true);return;}
         }
+        auto batch=processor.parameterHistory.batch();
         for(std::size_t i=0;i<params.size();++i)
         {
             auto* p=params[i];
