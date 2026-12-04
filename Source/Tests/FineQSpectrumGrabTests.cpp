@@ -59,6 +59,40 @@ void runTest() override {
     expect(panel->beginSpectrumGrab());expect(panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));expect(!panel->spectrumGrabPeaks());
     expect(panel->beginSpectrumGrab());view->setSelectedId(1,juce::sendNotificationSync);expect(!panel->spectrumGrabPeaks());expect(!panel->beginSpectrumGrab());
     expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(after));
+    begin("Relative peak drag commits exactly one history operation");
+    view->setSelectedId(3,juce::sendNotificationSync);
+    const auto nextDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(6);
+    frozen=false;
+    while(!frozen&&std::chrono::steady_clock::now()<nextDeadline){
+        feed();if(panel->hasProgrammeSpectrum())frozen=panel->beginSpectrumGrab();
+        if(!frozen)std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    expect(frozen);if(!frozen)return;
+    expect(panel->setVerticalRange(12.));
+    expect(panel->beginSpectrumPeakDrag(0));
+    const auto dy=double(panel->graphBounds().getHeight())*.25;
+    expect(panel->updateSpectrumPeakDrag(dy*.5));
+    expect(panel->updateSpectrumPeakDrag(dy));
+    expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(after));
+    expect(panel->finishSpectrumPeakDrag(dy));
+    EQPresetState dragged;expect(captureEQPreset(p->apvts,dragged));
+    expectEquals(dragged.controls.base.bands[1][enabled],1.f);
+    expectEquals(dragged.controls.base.bands[1][shape],0.f);
+    expectWithinAbsoluteError(dragged.controls.base.bands[1][gain],-6.f,.001f);
+    auto unchanged=dragged;unchanged.controls.base.bands[1]=after.controls.base.bands[1];expectEquals(encodeEQPreset(unchanged),encodeEQPreset(after));
+    expect(e->replayEdit(false));expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(after));
+    expect(e->replayEdit(true));expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(dragged));
+    begin("Escape and stale EQ state cancel a pending drag");
+    expect(panel->beginSpectrumGrab());expect(panel->beginSpectrumPeakDrag(0));expect(panel->updateSpectrumPeakDrag(dy));
+    expect(panel->keyPressed(juce::KeyPress(juce::KeyPress::escapeKey)));expect(!panel->finishSpectrumPeakDrag(dy));
+    expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(dragged));
+    expect(panel->beginSpectrumGrab());expect(panel->beginSpectrumPeakDrag(0));
+    auto* existing=p->apvts.getParameter(bandParameterId(0,gain));expect(existing!=nullptr);if(!existing)return;
+    existing->setValueNotifyingHost(existing->convertTo0to1(-2.f));
+    EQPresetState external;expect(captureEQPreset(p->apvts,external));
+    expect(!panel->finishSpectrumPeakDrag(dy));expect(!panel->spectrumGrabPeaks());
+    expect(captureEQPreset(p->apvts,restored));expectEquals(encodeEQPreset(restored),encodeEQPreset(external));
+    expectEquals(p->getLatencySamples(),latency);
     editor.reset();p->releaseResources();
 }
 };static FineQSpectrumGrabTests instance;
