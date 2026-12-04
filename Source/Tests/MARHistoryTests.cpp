@@ -143,6 +143,31 @@ void runTest() override {
  auto* processing=dynamic_cast<juce::TextButton*>(e->findChildWithID("processing_mode"));expect(processing!=nullptr);
  if(processing){processing->onClick();reopened=e->findChildWithID("compressor_panel");expect(reopened&&reopened->isVisible());}
  auto independent=std::make_unique<SynthCatProcessor>(M::selectable,false,false,true,2);expect(!independent->getEditorNavigation().processing);
+
+ begin("Editor recreation remembers logical size per instance without parameter changes");
+ expectEquals(e->getWidth(),1000);expectEquals(e->getHeight(),580);
+ const auto gainBeforeResize=input->getValue();
+ for(const auto size:{juce::Point<int>(1240,760),juce::Point<int>(880,560),juce::Point<int>(1800,1100),juce::Point<int>(1370,845)}){
+     e->setSize(size.x,size.y);
+     expectEquals(p->getEditorSize().width,size.x);expectEquals(p->getEditorSize().height,size.y);
+     editor.reset();editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());
+     expect(e!=nullptr);if(!e)return;
+     expectEquals(e->getWidth(),size.x);expectEquals(e->getHeight(),size.y);
+     expectEquals(input->getValue(),gainBeforeResize);
+     auto* active=e->findChildWithID("compressor_panel");expect(active&&active->isVisible());
+ }
+ expectEquals(independent->getEditorSize().width,1000);expectEquals(independent->getEditorSize().height,580);
+ {
+     auto otherEditor=std::unique_ptr<juce::AudioProcessorEditor>(independent->createEditor());
+     expect(otherEditor!=nullptr);
+     if(otherEditor){expectEquals(otherEditor->getWidth(),1000);expectEquals(otherEditor->getHeight(),580);otherEditor->setSize(1100,650);}
+ }
+ expectEquals(p->getEditorSize().width,1370);expectEquals(p->getEditorSize().height,845);
+ expectEquals(independent->getEditorSize().width,1100);expectEquals(independent->getEditorSize().height,650);
+ editor.reset();
+ p->setEditorSize({-1,99999});
+ expectEquals(p->getEditorSize().width,880);expectEquals(p->getEditorSize().height,1100);
+ editor.reset(p->createEditor());expectEquals(editor->getWidth(),880);expectEquals(editor->getHeight(),1100);
  editor.reset();p->releaseResources();
 }
 };static MARHistoryTests instance;

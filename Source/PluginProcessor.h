@@ -2,6 +2,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <memory>
+#include <algorithm>
+#include <cstdint>
 
 #include "DSP/Analysis/AnalysisWorker.h"
 #include "DSP/EQ/EQAutoGain.h"
@@ -113,6 +115,23 @@ public:
     { const auto bits=editorNavigation.load(std::memory_order_acquire);return {(bits&1u)!=0u,bits>>1}; }
     void setEditorNavigation(EditorNavigation view) noexcept
     { editorNavigation.store((std::min(view.module,5u)<<1)|(view.processing?1u:0u),std::memory_order_release); }
+    // Logical editor dimensions are per live instance, just like navigation.
+    // Pack both coordinates atomically; neither APVTS nor DSP state is changed.
+    static constexpr int editorMinWidth=880, editorMinHeight=560;
+    static constexpr int editorMaxWidth=1800, editorMaxHeight=1100;
+    static constexpr int editorDefaultWidth=1000, editorDefaultHeight=580;
+    struct EditorSize { int width=editorDefaultWidth, height=editorDefaultHeight; };
+    EditorSize getEditorSize() const noexcept
+    {
+        const auto bits=editorSize.load(std::memory_order_relaxed);
+        return {static_cast<int>(bits>>16),static_cast<int>(bits&0xffffu)};
+    }
+    void setEditorSize(EditorSize size) noexcept
+    {
+        const auto w=static_cast<std::uint32_t>(std::clamp(size.width,editorMinWidth,editorMaxWidth));
+        const auto h=static_cast<std::uint32_t>(std::clamp(size.height,editorMinHeight,editorMaxHeight));
+        editorSize.store((w<<16)|h,std::memory_order_relaxed);
+    }
     bool getAnalysisVisible() const noexcept { return analysisVisible.load (std::memory_order_acquire); }
     void setAnalysisVisible (bool visible) noexcept { analysisVisible.store (visible, std::memory_order_release); }
     synthcat::state::AnalysisSettings getAnalysisSettings() const noexcept;
@@ -199,6 +218,7 @@ private:
     std::atomic<std::uint32_t> displayPreferences { synthcat::state::DisplayPreferences{}.pack() };
     std::atomic<bool> analysisVisible { false };
     std::atomic<unsigned> editorNavigation{0};
+    std::atomic<std::uint32_t> editorSize{(std::uint32_t(editorDefaultWidth)<<16)|std::uint32_t(editorDefaultHeight)};
     synthcat::dsp::MonitorMatrix monitor;
     synthcat::dsp::BandAudition bandAudition;
     static constexpr unsigned soloNone=24;

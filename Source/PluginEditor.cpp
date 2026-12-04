@@ -142,9 +142,11 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     const auto restoredId=juce::String(processingIds[std::min(previousView.module,5u)]);
     if(tabFor(restoredId)!=nullptr)selectedProcessing=restoredId;
     processingMode=previousView.processing;
-    setResizeLimits (880, 560, 1800, 1100);
+    const auto previousSize=processor.getEditorSize();
+    setResizeLimits (SynthCatProcessor::editorMinWidth, SynthCatProcessor::editorMinHeight,
+                     SynthCatProcessor::editorMaxWidth, SynthCatProcessor::editorMaxHeight);
     setResizable (true, true);
-    setSize (1000, 580);
+    setSize (previousSize.width, previousSize.height);
 
     updateViews();
     processor.parameterHistory.startSession(processor,processor.apvts);
@@ -552,6 +554,9 @@ void SynthCatEditor::paintOverChildren (juce::Graphics& g)
 
 void SynthCatEditor::resized()
 {
+    // Do not remember temporary zero-sized bounds during host/editor lifecycle.
+    if (getWidth()>0 && getHeight()>0)
+        processor.setEditorSize({getWidth(),getHeight()});
     if (draggedId.isNotEmpty()) cancelTabDrag();
     const auto l = computeLayout();
 
