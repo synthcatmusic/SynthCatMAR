@@ -214,7 +214,7 @@ public:
                 validRequest=true;
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
-        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);for(auto& entry:bandPaths)entry.ready=false;}}
+        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;}}
         // Intermediate visual ticks still accept worker results and host edits.
         // Explicit refreshes retain the complete control synchronisation contract.
         if(pollTelemetry||changed){syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();}
@@ -330,7 +330,7 @@ public:
             // Suppress stale envelopes while a new graph request is pending.
             for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
                 if(const auto* endpoint=dynamicRangeCurve(i);endpoint&&graphSelection[i]==(pass==1))
-                    drawDynamicArea(g,curve.bands[i],*endpoint,colour(i),pass==1);
+                    drawDynamicArea(g,i,colour(i),pass==1);
             if(liveDynamicValid&&graphSelection[selected]&&hasCurrentCurve())
                 drawCurve(g,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
             if(const auto* range=selectedSpectralRange();range&&range->hasCut)
@@ -453,7 +453,7 @@ public:
         const auto applied=processor.applyEQPreset({next,d.base.bypass},&d.expected);
         if(applied.failed()){endGestures();showPresetMessage(applied.getErrorMessage());return false;}
         if(!eq::captureEQPreset(processor.apvts,d.expected)){endGestures();return false;}
-        d.lastWrite=now;refreshNow();return true;
+        d.lastWrite=now;refreshNow(false);return true;
     }
     void finishGroupDrag(){endGestures();refreshFloating();repaint();}
     void mouseDown(const juce::MouseEvent& e) override {
@@ -535,7 +535,7 @@ private:
         auto heading="Band "+juce::String(selected+1)+" | "+juce::String(spectral?"Spectral":m==fineq::Mode::dynamic?"Dynamic":"Static");
         heading+=islandPosition?" | Pinned (double-click to follow)":" | Drag to pin";
         island.present(heading,accent,gainShape(),extra,spectral);
-        for(auto* slider:{&frequency,&gain,&quality,&rangeControl})slider->setColour(juce::Slider::rotarySliderFillColourId,accent);
+        for(auto* slider:{&frequency,&gain,&quality,&rangeControl})if(slider->findColour(juce::Slider::rotarySliderFillColourId)!=accent)slider->setColour(juce::Slider::rotarySliderFillColourId,accent);
         rangeControl.setVisible(extra);
         const auto bounds=graph.getSmallestIntegerContainer();
         const fineq::LayoutRect g{bounds.getX(),bounds.getY(),bounds.getWidth(),bounds.getHeight()};
@@ -560,8 +560,9 @@ private:
         island.setBounds(p.x,p.y,p.w,p.h);
         const auto l=fineq::islandControlsLayout(p,gainShape(),hasRangeControl());
         const auto rect=[](fineq::LayoutRect v){return juce::Rectangle<int>(v.x,v.y,v.w,v.h);};
-        band.setBounds(rect(l.band));enabled.setBounds(rect(l.enabled));bandMode.setBounds(rect(l.mode));shape.setBounds(rect(l.shape));
-        frequency.setBounds(rect(l.frequency));gain.setBounds(rect(l.gain));quality.setBounds(rect(l.q));rangeControl.setBounds(rect(l.range));
+        const auto place=[&](juce::Component& c,fineq::LayoutRect v){const auto b=rect(v);if(c.getBounds()!=b)c.setBounds(b);};
+        place(band,l.band);place(enabled,l.enabled);place(bandMode,l.mode);place(shape,l.shape);
+        place(frequency,l.frequency);place(gain,l.gain);place(quality,l.q);place(rangeControl,l.range);
     }
     static const decltype(eq::factory::makeBank())& factoryBank(){static const auto bank=eq::factory::makeBank();return bank;}
     void rebuildPresetList(){
@@ -731,7 +732,11 @@ private:
             g.setColour(c.withAlpha(.72f));g.fillPath(dashed);
         }else{g.setColour(c.brighter(.22f));g.strokePath(trace,juce::PathStrokeType(1.5f));}
     }
-    void drawDynamicArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& base,const std::array<float,EQGraphResult::points>& endpoint,juce::Colour c,bool selected){
+    void drawDynamicArea(juce::Graphics& g,unsigned slot,juce::Colour c,bool selected){
+        auto& entry=dynamicPaths[slot];
+        if(!entry.ready){
+        entry.fill.clear();entry.outline.clear();entry.ready=true;
+        const auto& base=curve.bands[slot];const auto& endpoint=curve.dynamicEndpoint[slot];
         std::array<float,EQGraphResult::points> delta{};
         for(unsigned i=0;i<delta.size();++i)delta[i]=endpoint[i]-base[i];
         const auto data=fineq::visibleCurve(delta,viewport);if(!data.valid||!data.nonzero)return;
@@ -741,11 +746,15 @@ private:
         const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
         // Explicit crossings in delta ensure the upper/lower boundaries meet
         // without crossing each other, even with sign changes from rounding.
-        juce::Path fill;
+        auto& fill=entry.fill;
         for(std::size_t i=0;i<data.count;++i){const float px=x(i),py=y(baseAt(i)+std::max(0.,data.points[i].db));if(i==0)fill.startNewSubPath(px,py);else fill.lineTo(px,py);}
         for(std::size_t i=data.count;i-->0;)fill.lineTo(x(i),y(baseAt(i)+std::min(0.,data.points[i].db)));
-        fill.closeSubPath();g.setColour(c.withAlpha(selected?.20f:.08f));g.fillPath(fill);
-        drawCurve(g,endpoint,c.withAlpha(selected?.72f:.34f),1.f);
+        fill.closeSubPath();
+        for(unsigned i=0;i<endpoint.size();++i){const auto px=graphX(double(i)/double(endpoint.size()-1)),py=y(endpoint[i]);if(i==0)entry.outline.startNewSubPath(px,py);else entry.outline.lineTo(px,py);}
+        }
+        if(entry.outline.isEmpty())return;
+        g.setColour(c.withAlpha(selected?.20f:.08f));g.fillPath(entry.fill);
+        g.setColour(c.withAlpha(selected?.72f:.34f));g.strokePath(entry.outline,juce::PathStrokeType(1.f));
     }
     // Message-thread-only vector cache: no raster scaling artefacts on HiDPI.
     struct GridTick {bool vertical,axis;int position;juce::String label;juce::Rectangle<int> labelBounds;};
@@ -753,7 +762,7 @@ private:
     void prepareRenderCache(){
         if(cacheGraph==graph&&cacheRate==rate&&cacheStart==viewport.start()&&cacheSpan==viewport.span()&&cacheVertical==verticalDb)return;
         cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
-        for(auto& entry:bandPaths)entry.ready=false;
+        for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;
         gridTicks.clear();
         const EQGraphScale scale(rate);
         float lastLabel=graph.getX()-100.f;
@@ -832,7 +841,7 @@ private:
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     std::vector<GridTick> gridTicks;
-    std::array<BandPaths,eq::slotCount> bandPaths;
+    std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     juce::Rectangle<float> cacheGraph;
     double cacheRate=0.,cacheStart=-1.,cacheSpan=0.,cacheVertical=0.;
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
