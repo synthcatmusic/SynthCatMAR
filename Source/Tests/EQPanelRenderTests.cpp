@@ -210,6 +210,17 @@ void runTest() override {
     p->processBlock(spectralAudio,midi);panel->refreshNow();
  }
  expect(panel->hasSelectedSpectralDetail());
+ if(panel->hasSelectedSpectralDetail()){
+    if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
+        auto spectralImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+        juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_spectral_selected.png");
+        target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(spectralImage,*out);
+    }
+    expect(captureEQPreset(p->apvts,before));
+    cutsToggle->setToggleState(false,juce::sendNotificationSync);expect(!panel->hasSelectedSpectralDetail());
+    cutsToggle->setToggleState(true,juce::sendNotificationSync);
+    expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+ }
  panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }

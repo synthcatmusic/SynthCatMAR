@@ -108,7 +108,7 @@ public:
         verticalRange.addItemList({juce::String::fromUTF8("\xc2\xb1")+"3 dB",juce::String::fromUTF8("\xc2\xb1")+"6 dB",juce::String::fromUTF8("\xc2\xb1")+"12 dB",juce::String::fromUTF8("\xc2\xb1")+"30 dB"},1);
         verticalRange.setComponentID("eq_vertical_range");verticalRange.setTitle("Graph gain scale");verticalRange.setTooltip("Visual gain range only; stored gains and host latency are unchanged.");
         verticalRange.setSelectedId(4,juce::dontSendNotification);verticalRange.onChange=[this]{const int i=verticalRange.getSelectedId();if(i>=1&&i<=4)setVerticalRange(verticalChoices[unsigned(i-1)]);};addAndMakeVisible(verticalRange);
-        cuts.setToggleState(true,juce::dontSendNotification);cuts.setTitle("Active spectral attenuation (dB)");cuts.setComponentID("eq_spectral_overlay");cuts.onClick=[this]{repaint();};addAndMakeVisible(cuts);
+        cuts.setToggleState(true,juce::dontSendNotification);cuts.setTitle("Active spectral attenuation (dB)");cuts.setComponentID("eq_spectral_overlay");cuts.onClick=[this]{refreshNow();};addAndMakeVisible(cuts);
         phaseAttach=std::make_unique<APVTS::ComboBoxAttachment>(state,eq::hostPhaseId,phase);
         budgetAttach=std::make_unique<APVTS::ComboBoxAttachment>(state,eq::hostBudgetId,budget);
         bypassAttach=std::make_unique<APVTS::ButtonAttachment>(state,eq::hostBypassId,bypass);
@@ -226,7 +226,7 @@ public:
     bool floatingControlsActive() const noexcept {return floatingActive;}
     bool floatingPositionPinned() const noexcept {return islandPosition.has_value();}
     void resetFloatingPosition(){islandPosition.reset();refreshFloating();repaint();}
-    void clearGraphSelection(){endGestures();graphSelection.reset();selectionAnchor=fineq::noSlot;refreshFloating();repaint();}
+    void clearGraphSelection(){endGestures();graphSelection.reset();selectionAnchor=fineq::noSlot;processor.selectEQSpectralDetail(eq::slotCount);refreshFloating();repaint();}
     void setFloatingControls(bool show){
         floatControls.setToggleState(show,juce::dontSendNotification);
         if(floatingRequested==show)return;
