@@ -1,0 +1,15 @@
+# FineQ — live display freshness and control response audit
+
+Baseline 4c1d10a; display correction 2a91066. The combined spectral overlay previously could remain visible with stale or transitioning bank telemetry. A common structural freshness gate is now used for combined and selected spectral overlays, spectral node status, dynamic live curves and effective response. It checks active stream, EQ bypass, freshness (<750 ms), valid geometry and sample clock, accepted control status, matching active/requested structural bank and no target transition. This is not a guarantee of matching every incremental parameter revision, and does not change spectral DSP or the UI sampling rate. New headless gate test: 138/138 strict GCC and ASan/UBSan, no errors. GUI wiring remains uncompiled.
+
+Control-response diagnostic: existing automatic controller polls in the native wrapper every 10 ms and normally accepts two matching snapshots (or fourth changed observation). The structural bridge warms a new bank for 2*reserved latency + 50 ms then crossfades for 20 ms. With reserve 12000 samples, this accounts for roughly 570 ms at 48 kHz, excluding worker scheduling and construction. Incremental routes avoid this bank replacement. New deterministic headless test uses two direct observations and 64-sample blocks, no wall-clock simulation. Times below measure processed audio duration after acceptance, until incremental adoption is visible in telemetry or structural bank becomes active. They do NOT measure end-to-end response to a physical GUI gesture, audible settling, or PDC.
+
+| Rate | Static gain adoption | Structural dynamic enable | Neutral spectral mask adoption |
+| --- | ---: | ---: | ---: |
+| 44100 | 1.45125 ms | 615.329 ms | 33.3787 ms |
+| 48000 | 1.33333 ms | 570.667 ms | 33.3333 ms |
+| 96000 | 0.666667 ms | 320.667 ms | 33.3333 ms |
+
+GCC 14.2 C++17 -O2 strict: 2064 checks passed. Test preserves 12000-sample reserve and confirms static gain / neutral spectral mask remain on the same bank. Exact local source hashes: new test 7b3dad549cd63d61bfa5c693906efa995c0243cb; live display helper ce5830328133614399af734d1e176ea8bbf3214b; freshness test dd69cb06b4de8f24de9e5adc8be14fd996b2958a; AutomaticEQBridge.h 575fc8f26353e6e68ca1402552782bc1f9d66765. Local reconstructed headless registry with both new tests: full CTest -j4 54/54 passed in 15.43 s. Previous joint run timed out at the tool execution boundary; repeated run completed successfully. No claim of full native source reconstruction or native JUCE validation. No Actions requested, no main merge.
+
+Next engineering priorities: identify safe incremental routes for structural-looking continuous edits, quantify bank transition timing under live signal and retain click-free transitions and fixed host PDC. Profile cached spectral target/live path construction under real UI, distinguish requested vs applied incremental revision, and verify Windows/REAPER behavior. Do not shorten warm-up indiscriminately or claim sustained 60 FPS based on these headless results.
