@@ -214,6 +214,8 @@ void runTest() override {
     p->processBlock(spectralAudio,midi);panel->refreshNow();
  }
  expect(panel->hasSelectedSpectralDetail());expect(panel->hasEffectiveResponse());
+ const auto* targetRange=panel->selectedSpectralRange();expect(targetRange&&targetRange->valid&&targetRange->slot==nodeSlot&&targetRange->hasCut);
+ if(targetRange)expectWithinAbsoluteError(targetRange->depth,9.,.001);
  if(panel->hasSelectedSpectralDetail()&&panel->hasEffectiveResponse()){
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
         auto spectralImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
@@ -222,11 +224,11 @@ void runTest() override {
     }
     expect(captureEQPreset(p->apvts,before));
     expect(panel->setVerticalRange(6.));expect(panel->hasEffectiveResponse());expect(panel->setVerticalRange(30.));
-    cutsToggle->setToggleState(false,juce::sendNotificationSync);expect(!panel->hasSelectedSpectralDetail());
+    cutsToggle->setToggleState(false,juce::sendNotificationSync);expect(!panel->hasSelectedSpectralDetail());expect(panel->selectedSpectralRange()!=nullptr);
     cutsToggle->setToggleState(true,juce::sendNotificationSync);
     expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  }
- panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expect(panel->hasEffectiveResponse());expectEquals(p->getLatencySamples(),spectralLatency);
+ panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expect(panel->selectedSpectralRange()==nullptr);expect(panel->hasEffectiveResponse());expectEquals(p->getLatencySamples(),spectralLatency);
  begin("Floating island hides irrelevant gain for cut filters without erasing it");
  panel->selectGraphNode(0,Action::select);const auto storedGain=raw(0,gain);
  shape->setSelectedId(4,juce::sendNotificationSync);

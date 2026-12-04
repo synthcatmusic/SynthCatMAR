@@ -8,6 +8,7 @@
 #include "FineQLayout.h"
 #include "FineQCurveGeometry.h"
 #include "FineQSpectralTrace.h"
+#include "FineQSpectralRange.h"
 #include "FineQEffectiveResponse.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
@@ -154,6 +155,11 @@ public:
             snapshot.sampleClock>=effectiveCurve.sampleClock&&snapshot.sampleClock-effectiveCurve.sampleClock<=static_cast<std::uint64_t>(rate*.25)&&
             std::chrono::steady_clock::now()-lastDisplay<std::chrono::milliseconds(750);
     }
+    const fineq::SpectralRangePreview* selectedSpectralRange() const noexcept {
+        const auto& r=spectralRange.get();
+        return hasCurrentCurve()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&
+            controls.fixed.base.bands[selected][eq::enabled]!=0.f&&r.valid&&r.slot==selected&&r.rate==rate?&r:nullptr;
+    }
     bool hasSelectedSpectralDetail() const noexcept {
         return cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&
             controls.fixed.base.bands[selected][eq::enabled]!=0.f&&hasCurrentCurve()&&hasLive&&
@@ -209,6 +215,7 @@ public:
                 }
             }else liveDynamicValid=true;
         }
+        spectralRange.update(controls,rate,channels,graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
         updateEffective(changed);
         const auto control=processor.eqControlStatus();
         const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
@@ -312,7 +319,9 @@ public:
                     drawDynamicArea(g,curve.bands[i],*endpoint,colour(i),pass==1);
             if(liveDynamicValid&&graphSelection[selected]&&hasCurrentCurve())
                 drawCurve(g,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
-            if(hasSelectedSpectralDetail())drawSpectralDetail(g);
+            if(const auto* range=selectedSpectralRange();range&&range->hasCut)
+                drawSpectralBandTrace(g,range->cuts,range->bins,true);
+            if(hasSelectedSpectralDetail())drawSpectralBandTrace(g,snapshot.spectralDetail,snapshot.spectral.bins,false);
             const bool effective=hasEffectiveResponse();
             drawCurve(g,curve.left,theme::text.withAlpha(alpha*(effective?.45f:1.f)),effective?1.f:2.f);
             if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha*(effective?.40f:1.f)),1.5f);
@@ -330,6 +339,8 @@ public:
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String(hasEffectiveResponse()?"Base dim | Effective estimate L gold / R lavender | row power":hasCurrentCurve()?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid)legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[selected])legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
+        if(const auto* range=selectedSpectralRange())
+            legend+=range->hasCut?" | Depth limit -"+juce::String(range->depth,1)+" dB (target)":" | Spectral target neutral";
         if(hasSelectedSpectralDetail())legend+=" | Selected spectral cuts (max ch)";
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
         g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
@@ -682,13 +693,13 @@ private:
         g.setColour(juce::Colour(0xfff0d384));g.strokePath(left,juce::PathStrokeType(2.f));
         if(effectiveCurve.channels==2&&different){g.setColour(juce::Colour(0xffc7b5ee));g.strokePath(right,juce::PathStrokeType(1.5f));}
     }
-    void drawSpectralDetail(juce::Graphics& g){
+    void drawSpectralBandTrace(juce::Graphics& g,const std::array<float,eq::SpectralTelemetrySnapshot::maxBins>& cuts,unsigned bins,bool target){
         juce::Path fill,trace;bool first=true;
         const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
         // One quadrilateral per adjacent pair, with identical winding.
         // Each trace vertex is a real FFT bin, except the viewport edges.
         float prevX=0.f,prevBase=0.f,prevCut=0.f;
-        const bool ok=fineq::visitSpectralTrace(snapshot.spectralDetail,snapshot.spectral.bins,rate,curve.bands[selected],viewport,
+        const bool ok=fineq::visitSpectralTrace(cuts,bins,rate,curve.bands[selected],viewport,
             [&](double x,double base,double actual){
                 const float px=graph.getX()+graph.getWidth()*static_cast<float>(x),py=y(base),cy=y(actual);
                 if(first){trace.startNewSubPath(px,cy);first=false;}
@@ -699,8 +710,12 @@ private:
                 prevX=px;prevBase=py;prevCut=cy;
             });
         if(!ok||first)return;
-        const auto c=colour(selected);g.setColour(c.withAlpha(.25f));g.fillPath(fill);
-        g.setColour(c.brighter(.22f));g.strokePath(trace,juce::PathStrokeType(1.5f));
+        const auto c=colour(selected);g.setColour(c.withAlpha(target?.08f:.25f));g.fillPath(fill);
+        if(target){
+            const float dash[]{4.f,3.f};juce::Path dashed;
+            juce::PathStrokeType(1.f).createDashedStroke(dashed,trace,dash,2);
+            g.setColour(c.withAlpha(.72f));g.fillPath(dashed);
+        }else{g.setColour(c.brighter(.22f));g.strokePath(trace,juce::PathStrokeType(1.5f));}
     }
     void drawDynamicArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& base,const std::array<float,EQGraphResult::points>& endpoint,juce::Colour c,bool selected){
         std::array<float,EQGraphResult::points> delta{};
@@ -767,6 +782,7 @@ private:
     unsigned liveDynamicSlot=eq::slotCount;std::uint64_t liveDynamicRevision=0;
     double liveDynamicDb=0.;bool liveDynamicValid=false;
     std::chrono::steady_clock::time_point lastDisplay{};
+    fineq::SpectralRangeCache spectralRange;
     fineq::EffectiveWorker effectiveWorker;
     fineq::EffectiveResult effectiveCurve;
     std::uint64_t effectiveGeneration=0,effectiveBank=0,effectiveRequestedClock=0;
