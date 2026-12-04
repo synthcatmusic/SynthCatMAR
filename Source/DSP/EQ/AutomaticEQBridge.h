@@ -159,6 +159,12 @@ public:
         if(!p||!p[0]||(width==2&&(!p[1]||p[0]==p[1])))return false;
         for(int off=0;off<n;){unsigned k=std::min(blockCap,static_cast<unsigned>(n-off));
             if(target==none){target=pending.exchange(none,std::memory_order_acq_rel);age=0;}
+            else if(age<=warm&&pending.load(std::memory_order_acquire)!=none){
+                // The target has not contributed to output yet. Skip obsolete
+                // warm-up, but never interrupt a fade once it has become audible.
+                const auto next=pending.exchange(none,std::memory_order_acq_rel);
+                if(next!=none){const auto obsolete=target;target=next;age=0;release(obsolete);}
+            }
             auto& currentBank=*banks[current];
             if(currentBank.fixed){const auto slot=detailSlot.load(std::memory_order_relaxed);currentBank.fixed->selectSpectralDisplayLane(slot<slotCount?currentBank.nodeLane[slot]:slotCount);}
             float* main[]{p[0]+off,width==2?p[1]+off:nullptr};
