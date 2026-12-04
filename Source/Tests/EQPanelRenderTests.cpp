@@ -115,6 +115,14 @@ void runTest() override {
  expectEquals(sel->getSelectedId(),1);expectEquals(raw(0,enabled),1.f);expectEquals(raw(0,synthcat::eq::shape),0.f);expectWithinAbsoluteError(raw(0,gain),6.f,.001f);
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass&&after.controls.base.phase==before.controls.base.phase);
  for(unsigned i=1;i<slotCount;++i)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
+ // Undo/redo must restore exact parameter snapshots, not only graph geometry.
+ auto* undoButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_undo"));
+ auto* redoButton=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_redo"));
+ expect(undoButton&&redoButton);if(undoButton&&redoButton){expect(undoButton->isEnabled());expect(!redoButton->isEnabled());}
+ EQPresetState historyState;
+ expect(panel->undoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(before));
+ if(undoButton&&redoButton)expect(redoButton->isEnabled());
+ expect(panel->redoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(after));
  // A disabled, non-default slot is not free.
  auto* used=p->apvts.getParameter(bandParameterId(1,gain));used->setValueNotifyingHost(used->convertTo0to1(2.f));
  expect(captureEQPreset(p->apvts,before));expect(panel->createBandAt(.95,.6,Mode::dynamic));expect(captureEQPreset(p->apvts,after));
@@ -154,9 +162,12 @@ void runTest() override {
  expect(r0<1.);expectWithinAbsoluteError(r0,r2,1.e-5);expectWithinAbsoluteError(after.controls.base.bands[0][gain]-before.controls.base.bands[0][gain],-3.f,.11f);expectWithinAbsoluteError(after.controls.base.bands[2][gain]-before.controls.base.bands[2][gain],-3.f,.11f);
  for(unsigned i=0;i<slotCount;++i)if(i!=0&&i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
  expect(after.controls.spectral==before.controls.spectral&&after.controls.global==before.controls.global&&after.bypass==before.bypass);
+ expect(panel->undoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(before));
+ expect(panel->redoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(after));
  before=after;expect(panel->beginGroupDrag(0,{true,false,true}));expect(panel->updateGroupDrag(.2,-.1,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));
  expectEquals(after.controls.base.bands[0][hz],before.controls.base.bands[0][hz]);expectEquals(after.controls.base.bands[0][gain],before.controls.base.bands[0][gain]);expect(after.controls.base.bands[0][q]>before.controls.base.bands[0][q]);
  expect(panel->beginGroupDrag(0,{}));used->setValueNotifyingHost(used->convertTo0to1(3.f));expect(captureEQPreset(p->apvts,before));expect(!panel->updateGroupDrag(.02,.01,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+ expect(!panel->undoEdit());expect(captureEQPreset(p->apvts,historyState));expectEquals(encodeEQPreset(historyState),encodeEQPreset(after));
  expectEquals(p->getLatencySamples(),latency);
  begin("FineQ frequency viewport is view-only and creation follows the zoomed axis");
  expect(captureEQPreset(p->apvts,before));
