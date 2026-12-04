@@ -18,8 +18,12 @@ inline void spectralNode(AutomaticHostControls& c,unsigned i,float lo,float hi,f
  b[ratio]=spFields[spRatio].initial;b[attack]=spFields[spAttack].initial;b[release]=spFields[spRelease].initial;
  c.fixed.nodeModes[i]=1.f;
 }
-inline constexpr std::size_t factoryPresetCount=204;
-// Allocate the catalogue on the heap: 204 complete control snapshots can exceed
+// Adaptive policy is explicit per dynamic band; fixed thresholds remain available.
+inline void adapt(AutomaticHostControls& c,unsigned i,bool thresholdAuto,bool timingAuto,bool rmsDetector) noexcept {
+ auto& b=c.fixed.base.bands[i];b[autoThreshold]=thresholdAuto?1.f:0.f;b[autoTiming]=timingAuto?1.f:0.f;b[detector]=rmsDetector?1.f:0.f;
+}
+inline constexpr std::size_t factoryPresetCount=212;
+// Allocate the catalogue on the heap: 212 complete control snapshots can exceed
 // the available Windows message-thread stack when opening an editor.
 // This is non-real-time initialization; allocation failure must not terminate via noexcept.
 inline std::vector<Preset> makeBank() { std::vector<Preset> result(factoryPresetCount);
@@ -131,6 +135,7 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,3200.0f,0.0f,1.1f,2.0f,-3.0f,
 }
 { auto& p=result[26]; p.category="Mix Bus"; p.name="Low mid adaptive control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,190.0f,0.0f,0.9f,2.0f,-3.0f,-23.0f,3.0f,12.0f,120.0f);
+adapt(p.controls,0,true,false,true);
 }
 { auto& p=result[27]; p.category="Mix Bus"; p.name="Wide upper ambience"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=true;
 put(p.controls,0,SlotShape::highShelf,Placement::side,7500.0f,1.2f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -515,6 +520,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,210.0f,1.5f,1.0f,2.0f,0.0f,-2
 }
 { auto& p=result[118]; p.category="Drums"; p.name="Tom ring adaptive"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,390.0f,0.0f,3.5f,2.0f,-5.0f,-22.0f,4.0f,6.0f,180.0f);
+adapt(p.controls,0,true,false,false);
 }
 { auto& p=result[119]; p.category="Drums"; p.name="Ride bell smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 spectralNode(p.controls,0,2400.0f,7500.0f,3.5f);
@@ -656,9 +662,11 @@ put(p.controls,1,SlotShape::bell,Placement::mid,300.0f,-1.0f,1.0f,2.0f,0.0f,-24.
 }
 { auto& p=result[154]; p.category="Dynamic EQ"; p.name="Low shelf adaptive cut"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowShelf,Placement::stereo,140.0f,0.0f,0.707f,2.0f,-4.0f,-22.0f,3.0f,25.0f,220.0f);
+adapt(p.controls,0,true,false,true);
 }
 { auto& p=result[155]; p.category="Dynamic EQ"; p.name="High shelf adaptive cut"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,7000.0f,0.0f,0.707f,2.0f,-4.0f,-25.0f,3.0f,4.0f,100.0f);
+adapt(p.controls,0,true,false,false);
 }
 { auto& p=result[156]; p.category="Dynamic EQ"; p.name="Dynamic bass emphasis"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,90.0f,0.0f,0.9f,2.0f,2.0f,-25.0f,2.0f,35.0f,180.0f);
@@ -671,6 +679,7 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,3800.0f,0.0f,1.8f,2.0f,-5.0f,
 }
 { auto& p=result[159]; p.category="Dynamic EQ"; p.name="Slow tonal leveling"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,310.0f,0.0f,0.8f,2.0f,-3.0f,-25.0f,2.0f,100.0f,550.0f);
+adapt(p.controls,0,false,false,true);
 }
 { auto& p=result[160]; p.category="Dynamic EQ"; p.name="Tight resonance guard"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,780.0f,0.0f,7.0f,2.0f,-6.0f,-30.0f,4.0f,7.0f,140.0f);
@@ -686,6 +695,7 @@ p.controls.fixed.base.bands[0][detector]=1.0f;
 { auto& p=result[163]; p.category="Dynamic EQ"; p.name="Adaptive brightness"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,9500.0f,0.0f,0.707f,2.0f,-3.0f,-25.0f,3.0f,5.0f,150.0f);
 p.controls.fixed.base.bands[0][autoThreshold]=1.0f;
+adapt(p.controls,0,true,true,false);
 }
 { auto& p=result[164]; p.category="Dynamic EQ"; p.name="Automatic envelope starter"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,1700.0f,0.0f,1.2f,2.0f,-3.0f,-26.0f,3.0f,10.0f,130.0f);
@@ -707,6 +717,10 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,85.0f,0.0f,1.0f,2.0f,-2.0f,-2
 put(p.controls,1,SlotShape::bell,Placement::stereo,320.0f,0.0f,1.0f,2.0f,-2.0f,-24.0f,2.0f,25.0f,180.0f);
 put(p.controls,2,SlotShape::bell,Placement::stereo,2400.0f,0.0f,1.0f,2.0f,-2.0f,-25.0f,2.0f,8.0f,110.0f);
 put(p.controls,3,SlotShape::highShelf,Placement::stereo,9000.0f,0.0f,0.707f,2.0f,-2.0f,-27.0f,2.0f,4.0f,90.0f);
+adapt(p.controls,0,true,false,true);
+adapt(p.controls,1,true,false,true);
+adapt(p.controls,2,true,false,false);
+adapt(p.controls,3,true,false,false);
 }
 { auto& p=result[169]; p.category="Spectral Dynamics"; p.name="Sub resonance focus"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 spectralNode(p.controls,0,35.0f,100.0f,3.0f);
@@ -837,6 +851,54 @@ put(p.controls,2,SlotShape::bell,Placement::stereo,5200.0f,3.0f,4.0f,2.0f,0.0f,-
 { auto& p=result[203]; p.category="Creative"; p.name="Phase rotation audition"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::allPass,Placement::stereo,180.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 put(p.controls,1,SlotShape::allPass,Placement::stereo,1800.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+}
+{ auto& p=result[204]; p.category="Hybrid EQ"; p.name="Mastering Intelligent Polish"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::highShelf,Placement::stereo,11000.0f,0.5f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,180.0f,0.0f,0.9f,2.0f,-1.5f,-23.0f,2.0f,30.0f,200.0f);
+adapt(p.controls,1,true,false,true);
+spectralNode(p.controls,2,2200.0f,6500.0f,1.5f);
+}
+{ auto& p=result[205]; p.category="Hybrid EQ"; p.name="Vocal Adaptive Clarity"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::lowCut,Placement::stereo,80.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,250.0f,0.0f,1.1f,2.0f,-3.0f,-25.0f,3.0f,25.0f,160.0f);
+adapt(p.controls,1,true,false,true);
+spectralNode(p.controls,2,4800.0f,10500.0f,3.5f);
+}
+{ auto& p=result[206]; p.category="Hybrid EQ"; p.name="Transparent Resonance Control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::bell,Placement::stereo,350.0f,-0.5f,0.8f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,800.0f,0.0f,2.0f,2.0f,-2.0f,-26.0f,2.5f,12.0f,150.0f);
+adapt(p.controls,1,true,false,false);
+spectralNode(p.controls,2,1000.0f,8000.0f,2.0f);
+}
+{ auto& p=result[207]; p.category="Hybrid EQ"; p.name="Orchestral Refinement"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::highShelf,Placement::stereo,10000.0f,0.5f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,180.0f,0.0f,0.8f,2.0f,-1.5f,-24.0f,2.0f,45.0f,300.0f);
+adapt(p.controls,1,true,false,true);
+spectralNode(p.controls,2,2200.0f,5600.0f,2.0f);
+}
+{ auto& p=result[208]; p.category="Hybrid EQ"; p.name="EDM Mastering Control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::lowShelf,Placement::stereo,70.0f,0.5f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,95.0f,0.0f,1.0f,2.0f,-2.5f,-20.0f,2.5f,30.0f,180.0f);
+adapt(p.controls,1,true,false,true);
+put(p.controls,2,SlotShape::bell,Placement::stereo,3000.0f,0.0f,1.2f,2.0f,-1.5f,-24.0f,3.0f,5.0f,100.0f);
+spectralNode(p.controls,3,5000.0f,12000.0f,2.0f);
+}
+{ auto& p=result[209]; p.category="Hybrid EQ"; p.name="Natural Acoustic Balance"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::lowCut,Placement::stereo,55.0f,0.0f,0.707f,1.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,220.0f,0.0f,1.1f,2.0f,-2.5f,-24.0f,2.5f,30.0f,200.0f);
+adapt(p.controls,1,true,false,true);
+spectralNode(p.controls,2,2300.0f,6500.0f,2.5f);
+}
+{ auto& p=result[210]; p.category="Hybrid EQ"; p.name="Adaptive De-Harsh"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::highShelf,Placement::stereo,10000.0f,-0.5f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,2800.0f,0.0f,1.1f,2.0f,-2.5f,-25.0f,3.0f,5.0f,120.0f);
+adapt(p.controls,1,true,true,false);
+spectralNode(p.controls,2,1800.0f,6500.0f,3.0f);
+}
+{ auto& p=result[211]; p.category="Hybrid EQ"; p.name="Spectral & Dynamic De-Esser"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
+put(p.controls,0,SlotShape::lowCut,Placement::stereo,75.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
+put(p.controls,1,SlotShape::bell,Placement::stereo,6500.0f,0.0f,2.2f,2.0f,-3.0f,-27.0f,3.0f,2.0f,80.0f);
+spectralNode(p.controls,2,8000.0f,12500.0f,2.5f);
 }
 return result; }
 }

@@ -47,13 +47,21 @@ constexpr Expected expected[]{
     {181,1,2200.0f,7500.0f,2.0f,KeySource::internal},
     {183,0,1200.0f,6500.0f,3.0f,KeySource::pre},
     {197,0,900.0f,5200.0f,3.0f,KeySource::internal},
+    {204,2,2200.0f,6500.0f,1.5f,KeySource::internal},
+    {205,2,4800.0f,10500.0f,3.5f,KeySource::internal},
+    {206,2,1000.0f,8000.0f,2.0f,KeySource::internal},
+    {207,2,2200.0f,5600.0f,2.0f,KeySource::internal},
+    {208,3,5000.0f,12000.0f,2.0f,KeySource::internal},
+    {209,2,2300.0f,6500.0f,2.5f,KeySource::internal},
+    {210,2,1800.0f,6500.0f,3.0f,KeySource::internal},
+    {211,2,8000.0f,12500.0f,2.5f,KeySource::internal},
 };
 }
 int main(){
     unsigned checks=0;
     auto ck=[&](bool ok){++checks;if(!ok){std::cerr<<"failed check "<<checks<<'\n';std::exit(1);}};
     const auto bank=factory::makeBank();
-    ck(bank.size()==204);
+    ck(bank.size()==212);
     std::set<std::string> names;
     unsigned recipes=0,nodes=0,legacy=0;
     for(unsigned i=0;i<bank.size();++i){
@@ -94,7 +102,7 @@ int main(){
             }
         }
     }
-    ck(recipes==31&&nodes==36&&legacy==1);
+    ck(recipes==39&&nodes==44&&legacy==1);
     ck(bank[182].name=="Unlinked stereo detail"&&bank[183].name=="Pre-chain overtone restraint");
     std::cout<<checks<<" checks PASS; "<<recipes<<" node recipes, "<<nodes<<" nodes, "<<legacy<<" legacy region\n";
 }

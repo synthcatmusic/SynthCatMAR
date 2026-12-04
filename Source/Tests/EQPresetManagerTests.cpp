@@ -74,11 +74,16 @@ void runTest() override {
  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(p->eqAcceptedRevision()==initialRevision&&std::chrono::steady_clock::now()<deadline)std::this_thread::sleep_for(std::chrono::milliseconds(2));expect(p->eqAcceptedRevision()>initialRevision);expectEquals(p->eqControlStatus(),1);
  juce::AudioBuffer<float> audio(2,256);juce::MidiBuffer midi;for(int block=0;block<40;++block){audio.clear();p->processBlock(audio,midi);}expectEquals(int(p->eqAppliedRevision()),int(p->eqRequestedBankRevision()));
  begin("Expanded factory categories and appended recipe selection");
- expectEquals(int(bank.size()),204);
+ expectEquals(int(bank.size()),212);
  search->setText("Spectral Dynamics",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),15);
  search->setText("Subtle bass foundation",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),1);select->setSelectedId(80,juce::sendNotificationSync);
  expectWithinAbsoluteError(p->apvts.getRawParameterValue(bandParameterId(0,gain))->load(),.6f,.001f);expectEquals(other->getValue(),original);
- search->setText("",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),204);
+ search->setText("Hybrid EQ",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),8);
+ select->setSelectedId(205,juce::sendNotificationSync);
+ expectEquals(p->apvts.getRawParameterValue(bandParameterId(1,autoThreshold))->load(),1.f);
+ expectEquals(p->apvts.getRawParameterValue(bandParameterId(1,detector))->load(),1.f);
+ expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(2))->load(),1.f);
+ search->setText("",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),212);
  for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){e->setSize(size.x,size.y);for(const char* id:{"eq_preset_search","eq_factory_presets","eq_preset_save","eq_preset_open"}){auto* c=panel->findChildWithID(id);expect(c&&!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds()));}}
  begin("FineQ branding and session A/B navigation");
  auto* eqPanel=dynamic_cast<synthcat::gui::EQPanel*>(panel);expect(eqPanel!=nullptr);if(!eqPanel)return;
@@ -94,7 +99,7 @@ void runTest() override {
  for(const auto& itemValue:others)expectEquals(itemValue.first->getValue(),itemValue.second);expectEquals(budget->getValue(),0.f);
  for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){e->setSize(size.x,size.y);auto* brand=panel->findChildWithID("eq_fineq_branding");expect(brand&&!brand->getBounds().isEmpty()&&panel->getLocalBounds().contains(brand->getBounds()));for(auto* c:{prev,next,a,b,copy,fav,filter})expect(!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds())&&(!brand||!c->getBounds().intersects(brand->getBounds())));}
  begin("Persistent favourites merge, removal and malformed file protection");
- {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,204).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(205,204).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,204).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
+ {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,212).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,212).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,212).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(212,212).wasOk());expect(first.contains(212));expect(first.toggle(213,212).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,212).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
  editor.reset();p->releaseResources();
 #if SYNTHCAT_EXPECTED_EQ_COUNT == 849
  begin("Preview factory defaults to preset-ready PDC and accepts every stereo factory preset while prepared");
