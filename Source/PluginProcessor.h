@@ -95,11 +95,12 @@ public:
     // Message thread only. Snapshot -> worker request -> explicit transaction.
     juce::Result prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest&);
     juce::Result applyMatchProposal(const synthcat::gui::fineq::MatchProposal&);
-    // Provisional, transient Auto Gain API; fixed gain is not a host parameter yet.
+    // Message-thread measurement commands; applied gain is an automatable parameter.
     std::uint64_t requestEQAutoGain() noexcept;
     void cancelEQAutoGain() noexcept;
     bool readEQAutoGain(synthcat::eq::EQAutoGain::Result&) noexcept;
-    bool setEQAutoGainDb(float) noexcept;
+    bool setEQAutoGainDb(float);
+    bool applyMeasuredEQAutoGain(std::uint64_t token);
     float getEQAutoGainDb() const noexcept;
     synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
