@@ -703,7 +703,7 @@ public:
             rulerActive=true;rulerStart=e.position;rulerBase=viewport;return;
         }
         if(!graph.contains(e.position))return;
-        grabKeyboardFocus();
+        if(isShowing())grabKeyboardFocus();
         if(grabFrame){
             grabClick=true;grabStart=e.position;
             const auto* peaks=spectrumGrabPeaks();std::size_t best=peaks->count;float distance=14.f;
@@ -740,7 +740,11 @@ public:
             const auto hit=pendingNode;const auto position=clickPosition;const auto modifiers=clickModifiers;
             if(!beginGroupDrag(hit,modifiers))return;clickPosition=position;
         }
-        if(groupDrag)updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight());
+        if(groupDrag){
+            bandDragCursor=e.position;
+            updateIslandDragOpacity();
+            updateGroupDrag(double(e.position.x-clickPosition.x)/graph.getWidth(),double(e.position.y-clickPosition.y)/graph.getHeight());
+        }
     }
     void mouseUp(const juce::MouseEvent& e) override{
         if(sketchStage!=SketchStage::idle){
@@ -825,12 +829,26 @@ private:
         const auto m=fineq::mode(controls.fixed,selected);
         return m!=fineq::Mode::stationary&&controls.fixed.base.bands[selected][eq::shape]<=2.f;
     }
+    void setIslandOpacity(float alpha){
+        if(alpha==islandOpacity)return;
+        islandOpacity=alpha;
+        // The island and its controls are siblings, so fade every member,
+        // including hidden optional controls that may reappear later.
+        for(auto* c:std::array<juce::Component*,9>{&island,&band,&enabled,&bandMode,&shape,&frequency,&gain,&quality,&rangeControl})
+            c->setAlpha(alpha);
+    }
+    void updateIslandDragOpacity(){
+        const auto b=island.getBounds();
+        const auto cursor=bandDragCursor.value_or(juce::Point<float>{});
+        setIslandOpacity(fineq::bandIslandOpacity({b.getX(),b.getY(),b.getWidth(),b.getHeight()},
+            floatingActive&&island.isVisible()&&groupDrag.has_value()&&bandDragCursor.has_value(),cursor.x,cursor.y));
+    }
     void showBandControls(bool show){
         for(auto* c:std::array<juce::Component*,6>{&band,&enabled,&bandMode,&shape,&frequency,&quality})c->setVisible(show);
         gain.setVisible(show&&(!floatingActive||gainShape()));
     }
     void refreshFloating(){
-        if(!floatingActive)return;
+        if(!floatingActive){setIslandOpacity(1.f);return;}
         const EQGraphScale scale(rate);
         const bool show=graphSelection[selected]&&bandOccupied(controls.fixed,selected)&&viewport.contains(scale.x(controls.fixed.base.bands[selected][eq::hz]));
         if(!show){
@@ -851,8 +869,8 @@ private:
         const auto old=island.getBounds();
         const auto p=islandPosition?fineq::placeBandIsland(g,islandPosition->x,islandPosition->y):
             editing&&island.isVisible()?fineq::placeBandIsland(g,old.getX(),old.getY()):fineq::contextualBandIsland(g,juce::roundToInt(pt.x),juce::roundToInt(pt.y));
-        if(p.empty()){island.setVisible(false);showBandControls(false);rangeControl.setVisible(false);return;}
-        positionIsland(p);island.setVisible(true);showBandControls(true);
+        if(p.empty()){island.setVisible(false);showBandControls(false);rangeControl.setVisible(false);setIslandOpacity(1.f);return;}
+        positionIsland(p);island.setVisible(true);showBandControls(true);updateIslandDragOpacity();
     }
     void positionBandControls(juce::Rectangle<int> selectRow,juce::Rectangle<int> bottom,bool floating){
         band.setBounds(selectRow.removeFromLeft(std::min(106,selectRow.getWidth()/4)).reduced(1,0));
@@ -968,7 +986,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);refreshFloating();};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::range){if(!hasRangeControl()){syncControls();return;}if(controls.fixed.nodeModes[selected]!=0.f)v=std::min(v,0.f);}if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){cancelSketch();grabClick=false;grabDrag.reset();processor.stopBandSolo();inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
+    void endGestures(){bandDragCursor.reset();setIslandOpacity(1.f);cancelSketch();grabClick=false;grabDrag.reset();processor.stopBandSolo();inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Rectangle<float> frequencyRuler() const noexcept {return graph.isEmpty()?juce::Rectangle<float>{}:juce::Rectangle<float>(graph.getX(),graph.getBottom(),graph.getWidth(),14.f);}
@@ -1136,6 +1154,8 @@ private:
     eq::EQPresetFavourites favourites{eq::EQPresetFavourites::defaultFile()};int currentFactoryId=0,navigationId=0;std::optional<eq::EQPresetState> factoryReference;std::array<std::optional<CompareSlot>,2> comparison;unsigned activeCompare=0;
     IslandSurface island;
     std::optional<juce::Point<int>> islandPosition;
+    std::optional<juce::Point<float>> bandDragCursor;
+    float islandOpacity=1.f;
     bool floatingRequested=true,floatingActive=false;
     bool telemetryNextTick=true;
     juce::TextButton advanced{"Advanced"},floatControls{"Float"},solo{"Solo"},grab{"Grab"};

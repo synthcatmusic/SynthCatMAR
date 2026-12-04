@@ -26,7 +26,14 @@ inline GraphFirstLayout graphFirstLayout(int width,int height,bool showInspector
     l.graph=area.inset(32,8);l.graph.bottomRow(14); // frequency ruler below plot
     return l;
 }
-inline constexpr int islandHeight=152;
+inline constexpr int islandHeight=144;
+// Only an active graph-band drag can fade the island. Half-open bounds
+// match JUCE's pointer hit testing; hover and unrelated gestures stay opaque.
+inline constexpr float islandDragOpacity=0.22f;
+inline float bandIslandOpacity(LayoutRect island,bool bandHeld,float x,float y) noexcept {
+    return bandHeld&&!island.empty()&&x>=island.x&&x<island.right()&&y>=island.y&&y<island.bottom()
+        ?islandDragOpacity:1.f;
+}
 struct IslandControlsLayout {
     LayoutRect header,band,enabled,mode,shape;
     LayoutRect frequencyLabel,gainLabel,qLabel,rangeLabel;

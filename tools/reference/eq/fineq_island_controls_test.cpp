@@ -14,10 +14,18 @@ int main(){
       const LayoutRect parts[]{l.header,l.band,l.enabled,l.mode,l.shape,l.frequencyLabel,l.gainLabel,l.qLabel,l.rangeLabel,l.frequency,l.gain,l.q,l.range};
       for(unsigned i=0;i<13;++i){ck(inside(parts[i],island));for(unsigned j=i+1;j<13;++j)ck(!overlap(parts[i],parts[j]));}
       ck(l.gain.empty()==!gain&&l.gainLabel.empty()==!gain);ck(l.range.empty()==!range&&l.rangeLabel.empty()==!range);
-      ck(l.frequency.h>=80&&l.q.h>=80);ck(l.frequency.w>=70&&l.q.w>=70);
+      ck(l.frequency.h==islandHeight-67&&l.q.h==islandHeight-67);ck(l.frequency.w>=70&&l.q.w>=70);
       ck(l.band.w>50&&l.enabled.w>50&&l.mode.w>70&&l.shape.w>70);
       ck(l.frequencyLabel.x+2==l.frequency.x&&l.qLabel.x+2==l.q.x);
     }
  }
+ const LayoutRect island{40,60,320,islandHeight};
+ for(bool held:{false,true})for(float x:{39.f,40.f,41.f,200.f,359.f,360.f})for(float y:{59.f,60.f,61.f,100.f,203.f,204.f}){
+    const bool inside=held&&x>=40.f&&x<360.f&&y>=60.f&&y<204.f;
+    ck(bandIslandOpacity(island,held,x,y)==(inside?islandDragOpacity:1.f));
+ }
+ ck(bandIslandOpacity({},true,0.f,0.f)==1.f);
+ ck(bandIslandOpacity(island,true,100.f,100.f)==.22f);
+ ck(bandIslandOpacity(island,false,100.f,100.f)==1.f);
  std::cout<<checks<<" checks passed\n";
 }

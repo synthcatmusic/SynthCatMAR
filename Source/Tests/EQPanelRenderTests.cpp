@@ -95,7 +95,7 @@ void runTest() override {
     expect(!panel->floatingPositionPinned());panel->clearGraphSelection();expect(!island->isVisible()&&!hzControl->isVisible());
     panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);expect(island->isVisible()&&hzControl->isVisible());
     expect(panel->graphBounds().getHeight()>fullGraph.getHeight());expect(panel->graphBounds().contains(island->getBounds().toFloat()));
-    expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);expect(hzControl->getHeight()>=80);expect(qControl->getHeight()>=80);expect(hzControl->findColour(juce::Slider::rotarySliderFillColourId)==qControl->findColour(juce::Slider::rotarySliderFillColourId));
+    expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);expectEquals(hzControl->getHeight(),synthcat::gui::fineq::islandHeight-67);expectEquals(qControl->getHeight(),synthcat::gui::fineq::islandHeight-67);expect(hzControl->findColour(juce::Slider::rotarySliderFillColourId)==qControl->findColour(juce::Slider::rotarySliderFillColourId));
     expect(panel->moveFloatingControls(-10000,-10000));const auto corner=island->getPosition();
     expect(panel->moveFloatingControls(10000,10000));expect(island->getPosition()!=corner);expect(panel->graphBounds().contains(island->getBounds().toFloat()));
     const auto pinned=island->getPosition();expect(panel->floatingPositionPinned());panel->clearGraphSelection();
@@ -397,6 +397,41 @@ void runTest() override {
     input->setValueNotifyingHost(input->convertTo0to1(-3.f));
     expect(!e->replayEdit(false));
  }
+ begin("Floating island fades only while a graph band is dragged over it");
+ EQPresetState dragPreset;dragPreset.controls.base.bands[0][enabled]=1.f;
+ dragPreset.controls.base.bands[0][hz]=1000.f;
+ expect(p->applyEQPreset(dragPreset).wasOk());
+ e->setEQVisible(true);e->setSize(1400,800);panel->setAdvancedInspectorVisible(false);
+ panel->resetFrequencyView();panel->setVerticalRange(30.);
+ panel->setFloatingControls(true);panel->selectGraphNode(0,Action::select);panel->refreshNow();
+ auto* dragIsland=panel->findChildWithID("eq_band_island");
+ expect(dragIsland&&dragIsland->isVisible());if(!dragIsland)return;
+ expect(panel->moveFloatingControls(10000,10000));
+ const auto plot=panel->graphBounds();
+ const juce::Point<float> start{plot.getX()+plot.getWidth()*float(synthcat::gui::EQGraphScale(48000.).x(1000.)),plot.getCentreY()};
+ const auto inside=dragIsland->getBounds().getCentre().toFloat();
+ const juce::Point<float> outside{plot.getX()+10.f,plot.getY()+10.f};
+ expect(!dragIsland->getBounds().toFloat().contains(start));
+ const auto now=juce::Time::getCurrentTime();
+ auto event=[&](juce::Point<float> pt,bool down,bool dragged){
+     return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(),pt,
+       juce::ModifierKeys(down?juce::ModifierKeys::leftButtonModifier:0),0.f,0.f,0.f,0.f,0.f,
+       panel,panel,now,start,now,1,dragged);
+ };
+ auto alpha=[&](bool faded){
+     for(auto* c:std::array<juce::Component*,7>{dragIsland,sel,shape,on,hzControl,gainControl,qControl})
+         expect(faded?c->getAlpha()<=.25f:c->getAlpha()==1.f);
+ };
+ alpha(false);panel->mouseMove(event(inside,false,false));alpha(false);
+ panel->mouseDown(event(start,true,false));panel->mouseDrag(event(inside,true,true));alpha(true);
+ panel->mouseDrag(event(outside,true,true));alpha(false);
+ panel->mouseDrag(event(inside,true,true));alpha(true);
+ if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
+    juce::File folder{juce::String(dir)};folder.createDirectory();auto file=folder.getChildFile("editor_eq_island_drag.png");file.deleteFile();
+    if(auto stream=file.createOutputStream())expect(juce::PNGImageFormat().writeImageToStream(e->createComponentSnapshot(e->getLocalBounds(),true,1.f),*stream));
+ }
+ panel->mouseUp(event(inside,false,true));alpha(false);
+ expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
