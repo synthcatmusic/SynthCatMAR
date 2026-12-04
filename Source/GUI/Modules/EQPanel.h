@@ -15,6 +15,7 @@
 #include "FineQAnalyzerView.h"
 #include "FineQGrabDrag.h"
 #include "FineQSketchSession.h"
+#include "FineQMatchPanel.h"
 #include "FineQPreparedGeometry.h"
 #include "FineQRenderProfiler.h"
 #include <chrono>
@@ -71,7 +72,7 @@ class EQPanel final : public juce::Component, private juce::Timer {
         juce::String heading{"Band controls"};juce::Colour accent=theme::panelEdge;
     };
 public:
-    explicit EQPanel(SynthCatProcessor& p,juce::Image brandLogo):processor(p),fineqLogo(std::move(brandLogo)),inspector(p.apvts,[this]{refreshNow();}) {
+    explicit EQPanel(SynthCatProcessor& p,juce::Image brandLogo):processor(p),fineqLogo(std::move(brandLogo)),matchPanel(p),inspector(p.apvts,[this]{refreshNow();}) {
         setComponentID("eq_panel");setTitle("Equalizer");
         auto& state=p.apvts;
         phaseRaw=state.getRawParameterValue(eq::hostPhaseId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);
@@ -144,6 +145,16 @@ public:
             else beginSketch();
         };
         addAndMakeVisible(sketch);
+        matchButton.setComponentID("eq_match_toggle");matchButton.setTitle("Open EQ Match and Auto Gain");
+        matchButton.setTooltip("Capture programme and reference, preview additive correction, measure RMS gain");
+        matchButton.setClickingTogglesState(true);matchButton.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));
+        matchButton.onClick=[this]{setMatchVisible(matchButton.getToggleState());};
+        matchPanel.onClose=[this]{setMatchVisible(false);};
+        matchPanel.onApplied=[this](const fineq::Selection& slots){
+            for(unsigned i=0;i<eq::slotCount;++i)if(slots.test(i)){select(i);break;}
+            refreshNow();
+        };
+        addAndMakeVisible(matchButton);addChildComponent(matchPanel);matchPanel.setVisible(false);
         verticalRange.addItemList({juce::String::fromUTF8("\xc2\xb1")+"3 dB",juce::String::fromUTF8("\xc2\xb1")+"6 dB",juce::String::fromUTF8("\xc2\xb1")+"12 dB",juce::String::fromUTF8("\xc2\xb1")+"30 dB"},1);
         verticalRange.setComponentID("eq_vertical_range");verticalRange.setTitle("Graph gain scale");verticalRange.setTooltip("Visual gain range only; stored gains and host latency are unchanged.");
         verticalRange.setSelectedId(4,juce::dontSendNotification);verticalRange.onChange=[this]{const int i=verticalRange.getSelectedId();if(i>=1&&i<=4)setVerticalRange(verticalChoices[unsigned(i-1)]);};addAndMakeVisible(verticalRange);
@@ -176,9 +187,16 @@ public:
         status.setComponentID("eq_status");status.setFont(juce::Font(juce::FontOptions(11.f)));status.setJustificationType(juce::Justification::centredLeft);
         setWantsKeyboardFocus(true);refreshNow();
     }
-    ~EQPanel() override {processor.stopBandSolo();stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
-    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
+    ~EQPanel() override {matchPanel.shutdown();processor.stopBandSolo();stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
+    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{setMatchVisible(false);stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
+    void setMatchVisible(bool show){
+        matchButton.setToggleState(show,juce::dontSendNotification);
+        if(show){endGestures();cancelSketch();cancelSpectrumGrab();processor.stopBandSolo();}
+        matchPanel.setOpen(show);
+        if(show)matchPanel.toFront(false);
+        repaint();
+    }
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
     bool hasLiveDisplay() const noexcept {
         return fineq::liveDisplayCurrent(snapshot,rate,channels,hasLive&&processor.eqStreamActive(),bypass.getToggleState(),
@@ -323,7 +341,7 @@ public:
         auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));floatControls.setBounds(top.removeFromRight(std::min(60,std::max(0,top.getWidth()-110))).reduced(1,1));
         auto presetRow=rect(l.presets);sketch.setBounds(presetRow.removeFromRight(std::min(66,presetRow.getWidth()/5)).reduced(1,1));grab.setBounds(presetRow.removeFromRight(52).reduced(1,1));solo.setBounds(presetRow.removeFromRight(52).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);verticalRange.setBounds(spectrumRow.removeFromRight(std::min(86,spectrumRow.getWidth()/4)).reduced(1,1));spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(122,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(128,std::max(0,spectrumRow.getWidth()-144))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));
-        auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
+        auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);matchButton.setBounds(footer.removeFromRight(std::min(86,footer.getWidth()/3)).reduced(2,5));logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
         inspector.setBounds(rect(l.inspector));graph=rect(l.graph).toFloat();
         const auto initial=fineq::defaultBandIsland(l.graph);
         const bool nextFloating=floatingRequested&&l.bandSelect.empty()&&!initial.empty();
@@ -339,6 +357,9 @@ public:
             island.setVisible(false);island.setBounds({});showBandControls(true);rangeControl.setVisible(false);
             positionBandControls(rect(l.bandSelect),rect(l.bandValues),false);
         }
+        const int matchTop=l.tools.bottom();
+        matchPanel.setBounds(10,matchTop,std::max(0,getWidth()-20),std::max(0,l.footer.y-matchTop));
+        if(matchPanel.isVisible())matchPanel.toFront(false);
         floatControls.setTooltip(floatingRequested&&!floatingActive?"Floating controls docked: not enough plot space":"Float the selected band controls; drag the header to move");
         repaint();
     }
@@ -650,6 +671,7 @@ public:
         showPresetMessage("Sketch bands created");refreshNow();return true;
     }
     bool keyPressed(const juce::KeyPress& key) override {
+        if(matchPanel.isVisible()&&key.getKeyCode()==juce::KeyPress::escapeKey){setMatchVisible(false);return true;}
         if(sketchStage!=SketchStage::idle&&key.getKeyCode()==juce::KeyPress::escapeKey){cancelSketch();return true;}
         if(grabFrame&&key.getKeyCode()==juce::KeyPress::escapeKey){cancelSpectrumGrab();return true;}
         return false; // allow MAR's global shortcuts to propagate
@@ -893,7 +915,7 @@ private:
                     else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
             }safe->presetChooser.reset();});
     }
-    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
+    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{setMatchVisible(false);telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
@@ -1107,6 +1129,7 @@ private:
     struct GrabDrag {std::size_t index=0;eq::EQPresetState expected;juce::Rectangle<float> graph;double range=30.,start=0.,span=1.,gainDb=0.;};
     std::optional<GrabDrag> grabDrag;juce::Point<float> grabStart;
     std::optional<EQSpectrumResult> grabFrame;bool grabOutput=false,grabClick=false;
+    juce::TextButton matchButton{"EQ Match"};FineQMatchPanel matchPanel;
     juce::TextButton sketch{"Sketch"};SketchStage sketchStage=SketchStage::idle;
     fineq::SketchStroke sketchStroke;fineq::SketchFit sketchFit;
     std::unique_ptr<fineq::SketchWorker> sketchWorker;
