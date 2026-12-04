@@ -104,7 +104,7 @@ inline bool spectralDepthOnly(const AutomaticHostControls& a,const AutomaticHost
     }
     return changed;
 }
-// Active conventional dynamic controls, including frequency and Q.
+// Only active conventional dynamic controls, including frequency and Q.
 // The fixed-bank bridge prepares a spare filter/detector for geometry changes.
 // This also excludes any simultaneous spectral edit, preserving independent
 // mailbox coherence. Dormant fields have already been masked for comparison.
