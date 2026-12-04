@@ -2,11 +2,13 @@
 #include "../../DSP/EQ/EQProgrammeCapture.h"
 #include "DSP/Analysis/AnalysisCore.h"
 #include "EQGraphModel.h"
+#include "FineQSpectrumGrab.h"
 namespace synthcat::gui {
 struct EQSpectrumResult {
     std::uint64_t epoch=0,endSample=0,captureToken=0;double rate=0.;unsigned channels=0;
     static constexpr unsigned points=EQGraphResult::points;
     std::array<float,points> input{},output{};
+    fineq::SpectrumPeaks inputPeaks,outputPeaks;
 };
 // FFT workspace and smoothing exclusively owned by worker. Stereo mean
 // power, not a summed mono signal. Independent peak-amplitude dBFS axis.
@@ -31,7 +33,9 @@ public:
             const unsigned first=static_cast<unsigned>(std::ceil(scale.frequency(x-half)*n/f.rate)),end=std::min(bins-1,static_cast<unsigned>(std::floor(scale.frequency(x+half)*n/f.rate)));
             for(unsigned k=first;k<=end;++k)peak=std::max(peak,p[k]);
             dst[i]=static_cast<float>(10.*std::log10(std::max(1e-16,peak)));}};
-        project(pre,out.input);project(post,out.output);out.epoch=epoch=f.epoch;out.captureToken=captureToken=f.captureToken;out.endSample=last=f.endSample;out.rate=rate=f.rate;out.channels=channels=f.channels;valid=true;return true;
+        project(pre,out.input);project(post,out.output);
+        out.inputPeaks=fineq::detectSpectrumPeaks(pre,f.rate);out.outputPeaks=fineq::detectSpectrumPeaks(post,f.rate);
+        out.epoch=epoch=f.epoch;out.captureToken=captureToken=f.captureToken;out.endSample=last=f.endSample;out.rate=rate=f.rate;out.channels=channels=f.channels;valid=true;return true;
     }
 private:
     dsp::SpectrumAnalysis fft;Power pre{},post{};bool valid=false;std::uint64_t epoch=0,last=0,captureToken=0;double rate=0.;unsigned channels=0;
