@@ -45,7 +45,7 @@ public:
         apply.setComponentID("eq_match_apply");apply.setTitle("Add proposed bands as one EQ edit");
         apply.setColour(juce::TextButton::buttonColourId,theme::cyan.darker(.75f));
         cancel.setComponentID("eq_match_cancel");cancel.setTitle("Cancel capture or calculation");
-        measure.setComponentID("eq_match_measure_gain");measure.setTitle("Measure aligned input/output RMS compensation");
+        measure.setComponentID("eq_match_measure_gain");measure.setTitle("Play programme first, then measure aligned input/output RMS compensation");
         applyGain.setComponentID("eq_match_apply_gain");applyGain.setTitle("Apply measured compensation as an automatable EQ parameter");
         resetGain.setComponentID("eq_match_reset_gain");resetGain.setTitle("Reset EQ gain compensation to zero");
         addAndMakeVisible(applyGain);addAndMakeVisible(resetGain);
@@ -144,7 +144,7 @@ private:
     }
     void startCapture(Bridge::Slot slot,Bridge::Input input){
         discardFit();
-        if(gainToken){processor.cancelEQAutoGain();gainToken=0;}
+        if(gainToken){if(processor.eqAutoGainCommand()==gainToken)processor.cancelEQAutoGain();gainToken=0;}
         const auto token=processor.requestMatchCapture(slot,input,unsigned(duration.getSelectedId()));
         if(!token){setMessage("Capture unavailable. Prepare FineQ and try again.");return;}
         captureToken=token;captureSlot=unsigned(slot);
@@ -180,7 +180,7 @@ private:
         syncButtons();
     }
     void startMeasurement(){
-        if(gainToken){processor.cancelEQAutoGain();gainToken=0;}
+        if(gainToken){if(processor.eqAutoGainCommand()==gainToken)processor.cancelEQAutoGain();gainToken=0;}
         const auto t=processor.requestEQAutoGain();
         if(!t){gainStatus.setText("Measurement unavailable",juce::dontSendNotification);return;}
         measuredToken=0;gainToken=t;gainStatus.setText("Measuring 3 seconds of aligned RMS...",juce::dontSendNotification);syncButtons();
@@ -231,10 +231,10 @@ private:
             if(processor.readEQAutoGain(r)&&r.token==gainToken){
                 if(r.status==Gain::Status::complete||r.status==Gain::Status::invalid||r.status==Gain::Status::idle){
                     measuredToken=r.status==Gain::Status::complete?r.token:0;gainToken=0;
-                    if(r.status!=Gain::Status::complete)setMessage("Measurement invalid. Check active EQ and playback.");
+                    if(r.status!=Gain::Status::complete)setMessage("Measurement invalid. Play programme with active EQ and no seeks.");
                     gainStatus.setText(r.status==Gain::Status::complete?
                         "Suggested "+juce::String(r.db,2)+" dB RMS"+(r.limited?" (limited)":"")+" | Not applied":
-                        "Measurement invalid. Check active EQ and playback.",juce::dontSendNotification);
+                        "Measurement invalid. Play programme with active EQ and no seeks.",juce::dontSendNotification);
                 }else gainStatus.setText("Measuring "+juce::String(r.seconds,1)+" / 3 s",juce::dontSendNotification);
             }else if(!processor.eqStreamActive()||processor.eqAutoGainCommand()!=gainToken){gainToken=0;setMessage("Measurement stopped or superseded.");}
         }
