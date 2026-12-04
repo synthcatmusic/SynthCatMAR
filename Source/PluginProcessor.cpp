@@ -287,19 +287,22 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     inputPeak.update (inPeak);
 
     const auto count = static_cast<std::uint32_t> (totalSamples);
-    if (analysis->matchCaptureRequested())
-    {
-        bool playing = true; // Hosts without transport metadata: callback continuity only.
-        std::optional<std::int64_t> hostSample;
-        if (auto* hostPlayHead = getPlayHead())
-            if (const auto position = hostPlayHead->getPosition())
-            {
-                playing = position->getIsPlaying();
-                if (const auto sample = position->getTimeInSamples()) hostSample = *sample;
+    const auto gainCommand=eqModule?eqModule->getAutoGainCommand():0;
+    const bool matchRequested=analysis->matchCaptureRequested();
+    bool capturePlaying=true; // Without host metadata only callback continuity is known.
+    std::optional<std::int64_t> capturePosition;
+    if(matchRequested||(gainCommand&1u))
+        if(auto* hostPlayHead=getPlayHead())
+            if(const auto position=hostPlayHead->getPosition()){
+                capturePlaying=position->getIsPlaying();
+                if(const auto sample=position->getTimeInSamples())capturePosition=*sample;
             }
+    if(matchRequested)
         analysis->captureMatchInput(buffer.getReadPointer(0),numChannels==2?buffer.getReadPointer(1):nullptr,
-                                    external.left,external.right,count,isNonRealtime(),playing,hostSample);
-    }
+                                    external.left,external.right,count,isNonRealtime(),capturePlaying,capturePosition);
+    if(eqModule)
+        eqModule->observeAutoGainTransport(gainCommand,count,capturePlaying&&!isNonRealtime()&&
+            !(bypassParameter&&bypassParameter->get())&&!chain.isTransitioning(),capturePosition);
     analysis->begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples, external);
     analysis->finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
