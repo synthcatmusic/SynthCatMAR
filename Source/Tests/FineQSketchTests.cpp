@@ -68,6 +68,20 @@ void runTest() override {
     expect(!panel->applySketch());expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(external));
     expect(draw());e->setLimiterVisible(true);expect(!panel->applySketch());
     editor.reset();p->releaseResources();
+    begin("Prepared non-48-kHz host supports Sketch before audio telemetry");
+    for(double sampleRate:{44100.,96000.}){
+        p->setRateAndBufferSizeDetails(sampleRate,257);p->prepareToPlay(sampleRate,257);
+        editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());expect(e!=nullptr);if(!e)return;
+        e->setEQVisible(true);
+        panel=dynamic_cast<synthcat::gui::EQPanel*>(e->findChildWithID("eq_panel"));expect(panel!=nullptr);if(!panel)return;
+        EQPresetState pausedBefore,pausedAfter;expect(captureEQPreset(p->apvts,pausedBefore));
+        panel->refreshNow();
+        expectWithinAbsoluteError(panel->frequencyAtView(1.),std::min(sampleRate*.499,30000.),.001);
+        expect(panel->beginSketch());expect(panel->beginSketchStroke(.2,.5));expect(panel->updateSketchStroke(.4,.25));
+        panel->cancelSketch();expect(!panel->applySketch());
+        expect(captureEQPreset(p->apvts,pausedAfter));expectEquals(encodeEQPreset(pausedAfter),encodeEQPreset(pausedBefore));
+        editor.reset();p->releaseResources();
+    }
 }
 };static FineQSketchTests instance;
 }

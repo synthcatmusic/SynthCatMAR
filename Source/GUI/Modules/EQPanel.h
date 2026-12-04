@@ -14,6 +14,7 @@
 #include "FineQAnalyzerView.h"
 #include "FineQGrabDrag.h"
 #include "FineQSketchSession.h"
+#include "FineQPreparedGeometry.h"
 #include "FineQRenderProfiler.h"
 #include <chrono>
 #include <vector>
@@ -219,10 +220,15 @@ public:
         // continue displaying the preceding bank in that case.
         if(!processor.eqStreamActive()||processor.eqAcceptedRevision()==0)hasLive=false;
         else if(pollTelemetry&&processor.readEQDisplay(snapshot)){hasLive=true;lastDisplay=now;}
+        // A prepared host can be paused before the first telemetry frame.
+        // Never derive its editing frequency axis from an old or absent frame.
+        const auto geometry=fineq::preparedGeometry(processor.eqStreamActive(),processor.getSampleRate(),processor.getMainBusNumInputChannels());
+        if(hasLive&&!geometry.matches(snapshot.sampleRate,snapshot.channels))hasLive=false;
+        if(spectrumValid&&!geometry.matches(spectrum.rate,spectrum.channels))spectrumValid=false;
         if(spectrumValid)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);
         else analyzerDisplay.clear();
         analyzerMotion.update(analyzerDisplay,std::chrono::duration<double>(now.time_since_epoch()).count());
-        const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
+        const double nextRate=geometry.rate;const unsigned nextChannels=geometry.channels;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
         solo.setEnabled(graphSelection[selected]&&controls.fixed.base.bands[selected][eq::enabled]!=0.f&&!bypass.getToggleState()&&processor.eqStreamActive()&&processor.getMonitorMode()==SynthCatProcessor::MonitorMode::Stereo&&!processor.monitorIsActive());
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
@@ -265,7 +271,7 @@ public:
         auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
         if(hasLive){label+="  |  Active "+juce::String(snapshot.mode==eq::HostEQMode::minimum?"Minimum":snapshot.mode==eq::HostEQMode::linear?"Linear":"Analog")+"  /  "+juce::String(snapshot.latency)+" smp";
             if(snapshot.targetRevision!=0||processor.eqRequestedBankRevision()!=processor.eqAppliedRevision())label+="  |  Pending bank";}
-        else label+="  |  Preview 48 kHz / stereo";
+        else label+="  |  Preview "+juce::String(rate/1000.,1)+" kHz / "+juce::String(channels==1?"mono":"stereo");
         if(!validRequest||(curve.revision==revision&&!curve.valid))label+="  |  Invalid curve";else if(curve.revision!=revision)label+="  |  Updating curve";
         if(bypass.getToggleState())label+="  |  EQ bypassed";
         if(processor.bandSoloRequested()||processor.bandSoloActive())label="BAND SOLO - AUDITION ONLY | "+label;
@@ -580,7 +586,7 @@ public:
         return ok;
     }
     bool beginSketch(){
-        endGestures();cancelSpectrumGrab();readControls();
+        endGestures();cancelSpectrumGrab();refreshNow();
         if(!isVisible()||graph.isEmpty()||!processor.eqStreamActive()||controls.fixed.base.phase!=0.f){
             showPresetMessage("Sketch requires active Minimum phase EQ");return false;
         }
@@ -749,7 +755,7 @@ public:
 private:
     enum class SketchStage {idle,armed,drawing,fitting,ready};
     bool sketchContextCurrent()const noexcept{
-        return processor.eqStreamActive()&&processor.getSampleRate()==sketchRate&&
+        return isVisible()&&processor.eqStreamActive()&&processor.getSampleRate()==sketchRate&&
             unsigned(processor.getMainBusNumInputChannels())==sketchChannels&&rate==sketchRate&&channels==sketchChannels;
     }
     void updateSketchButton(){
