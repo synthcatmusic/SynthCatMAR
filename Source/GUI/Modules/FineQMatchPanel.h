@@ -46,6 +46,9 @@ public:
         apply.setColour(juce::TextButton::buttonColourId,theme::cyan.darker(.75f));
         cancel.setComponentID("eq_match_cancel");cancel.setTitle("Cancel capture or calculation");
         measure.setComponentID("eq_match_measure_gain");measure.setTitle("Measure aligned input/output RMS compensation");
+        applyGain.setComponentID("eq_match_apply_gain");applyGain.setTitle("Apply measured compensation as an automatable EQ parameter");
+        resetGain.setComponentID("eq_match_reset_gain");resetGain.setTitle("Reset EQ gain compensation to zero");
+        addAndMakeVisible(applyGain);addAndMakeVisible(resetGain);
         close.setComponentID("eq_match_close");close.setTitle("Close EQ Match");
         for(auto* c:std::array<juce::Component*,15>{&title,&source,&reference,&sourceStatus,&referenceStatus,&referenceInput,
             &duration,&strength,&bands,&calculate,&apply,&cancel,&measure,&gainStatus,&message})addAndMakeVisible(c);
@@ -58,6 +61,8 @@ public:
         apply.onClick=[this]{applyFit();};
         cancel.onClick=[this]{cancelTasks();setMessage("Cancelled.");syncButtons();};
         measure.onClick=[this]{startMeasurement();};
+        applyGain.onClick=[this]{const bool ok=processor.applyMeasuredEQAutoGain(measuredToken);measuredToken=0;setMessage(ok?"Gain applied. Global Undo available.":"Measurement expired. Measure again.");syncButtons();};
+        resetGain.onClick=[this]{if(processor.setEQAutoGainDb(0.f))setMessage("EQ gain reset.");syncButtons();};
         close.onClick=[this]{if(onClose)onClose();};
         setMessage("Capture source and reference, then calculate a preview.");
         syncButtons();
@@ -87,7 +92,9 @@ public:
         row=area.removeFromTop(29);const int cell=row.getWidth()/3;
         calculate.setBounds(row.removeFromLeft(cell).reduced(2,2));apply.setBounds(row.removeFromLeft(cell).reduced(2,2));cancel.setBounds(row.reduced(2,2));
         row=area.removeFromBottom(28);
-        measure.setBounds(row.removeFromLeft(std::min(155,row.getWidth()/2)).reduced(2,2));gainStatus.setBounds(row);
+        measure.setBounds(row.removeFromLeft(std::min(140,row.getWidth()/3)).reduced(2,2));
+        resetGain.setBounds(row.removeFromRight(std::min(70,row.getWidth()/4)).reduced(2,2));
+        applyGain.setBounds(row.removeFromRight(std::min(96,row.getWidth()/3)).reduced(2,2));gainStatus.setBounds(row);
         message.setBounds(area.removeFromBottom(25));
         plots=area.reduced(2,2);
         repaint();
@@ -186,6 +193,8 @@ private:
         apply.setEnabled(active&&!busy&&!gainToken&&proposal&&proposal->added.any());
         cancel.setEnabled(busy||ticket||proposal.has_value()||gainToken);
         measure.setEnabled(active&&!busy&&!ticket&&!gainToken);
+        applyGain.setEnabled(active&&!busy&&!ticket&&!gainToken&&measuredToken!=0);
+        resetGain.setEnabled(!gainToken&&processor.getEQAutoGainDb()!=0.f);
     }
     void poll(){
         const bool fresh=processor.readMatchCapture(snapshot);
@@ -234,6 +243,7 @@ private:
                 measuredToken=0;gainStatus.setText("Measurement no longer current. Measure again.",juce::dontSendNotification);
             }
         }
+        if(!gainToken&&!measuredToken)gainStatus.setText("Applied "+juce::String(processor.getEQAutoGainDb(),2)+" dB",juce::dontSendNotification);
         syncButtons();if(fresh)repaint();
     }
     static void drawGrid(juce::Graphics& g,juce::Rectangle<int> r,const juce::String& text){
@@ -263,7 +273,7 @@ private:
     }
     SynthCatProcessor& processor;
     juce::Label title,sourceStatus,referenceStatus,message,gainStatus;
-    juce::TextButton source{"Capture source"},reference{"Capture reference"},calculate{"Calculate"},apply{"Apply bands"},cancel{"Cancel"},measure{"Measure Auto Gain"},close{"Close"};
+    juce::TextButton source{"Capture source"},reference{"Capture reference"},calculate{"Calculate"},apply{"Apply bands"},cancel{"Cancel"},measure{"Measure Auto Gain"},close{"Close"},applyGain{"Apply gain"},resetGain{"Reset"};
     juce::ComboBox referenceInput,duration,bands;juce::Slider strength;
     juce::Rectangle<int> plots;
     Bridge::Snapshot snapshot{};
