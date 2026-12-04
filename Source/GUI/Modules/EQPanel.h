@@ -196,8 +196,9 @@ public:
         // continue displaying the preceding bank in that case.
         if(!processor.eqStreamActive()||processor.eqAcceptedRevision()==0)hasLive=false;
         else if(pollTelemetry&&processor.readEQDisplay(snapshot)){hasLive=true;lastDisplay=now;}
-        if(spectrumValid){if(pollTelemetry)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);}
+        if(spectrumValid)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);
         else analyzerDisplay.clear();
+        analyzerMotion.update(analyzerDisplay,std::chrono::duration<double>(now.time_since_epoch()).count());
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
@@ -313,10 +314,10 @@ public:
         for(const auto& tick:gridTicks){g.setColour(tick.axis?theme::textDim:theme::panelEdge);if(tick.vertical)g.drawVerticalLine(tick.position,graph.getY(),graph.getBottom());else g.drawHorizontalLine(tick.position,graph.getX(),graph.getRight());
             if(tick.label.isNotEmpty()){g.setColour(theme::textDim);g.drawText(tick.label,tick.labelBounds,tick.vertical?juce::Justification::centred:juce::Justification::centredRight);}}
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
-         if(spectrumValid&&analyzerDisplay.valid&&spectrum.rate==rate&&spectrum.channels==channels){
+         if(spectrumValid&&analyzerMotion.valid&&spectrum.rate==rate&&spectrum.channels==channels){
             const auto view=fineq::analyzerView(spectrumChoice.getSelectedId());
-            if(view.input)drawSpectrum(g,analyzerDisplay.result.input,theme::textDim,.17f,.65f);
-            if(view.output)drawSpectrum(g,analyzerDisplay.result.output,theme::cyan,.13f,.8f);
+            if(view.input)drawSpectrum(g,analyzerMotion.result.input,theme::textDim,.17f,.65f);
+            if(view.output)drawSpectrum(g,analyzerMotion.result.output,theme::cyan,.13f,.8f);
          }
          if(cuts.getToggleState()&&!hasSelectedSpectralDetail()&&hasLive&&snapshot.spectral.frames&&snapshot.spectral.bins>1&&snapshot.spectral.bins<=eq::SpectralTelemetrySnapshot::maxBins&&snapshot.spectral.channels>=1&&snapshot.spectral.channels<=2){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
          if(curve.valid&&validRequest&&curve.rate==rate&&curve.channels==channels){const auto alpha=curve.revision==revision?1.f:.35f;
@@ -829,7 +830,7 @@ private:
     juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice,verticalRange;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality,rangeControl;juce::Label status;
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
-    EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths;
     juce::Rectangle<float> cacheGraph;
