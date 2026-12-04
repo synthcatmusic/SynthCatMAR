@@ -117,12 +117,20 @@ void runTest() override {
  for(const auto name:{std::string_view("Spectral restraint"),std::string_view("Linear polish plus peaks")}){
     const auto it=std::find_if(bank.begin(),bank.end(),[&](const auto& item){return item.name==name;});expect(it!=bank.end());if(it==bank.end())continue;
     const auto oldAccepted=fresh->eqAcceptedRevision();const auto oldBank=fresh->eqRequestedBankRevision();
-    expect(fresh->applyEQPreset({it->controls.fixed,0}).wasOk());
+    const auto& fixed=it->controls.fixed;
+    unsigned nodeSlot=slotCount;
+    for(unsigned i=0;i<slotCount;++i)if(fixed.nodeModes[i]!=0.f){nodeSlot=i;break;}
+    expect(nodeSlot<slotCount);if(nodeSlot>=slotCount)continue;
+    expectEquals(int(std::count_if(fixed.spectral.begin(),fixed.spectral.end(),[](const auto& region){return region[spEnabled]!=0.f;})),0);
+    const auto document=encodeEQPreset({fixed,0});EQPresetState nodeRecipe;
+    expectEquals(int(juce::JSON::parse(document).getProperty("version",0)),2);
+    expect(decodeEQPreset(document,nodeRecipe).wasOk());expectEquals(nodeRecipe.controls.nodeModes[nodeSlot],1.f);
+    expect(fresh->applyEQPreset(nodeRecipe).wasOk());
     bool active=false;const auto limit=std::chrono::steady_clock::now()+std::chrono::seconds(8);
     while(!active&&std::chrono::steady_clock::now()<limit){
        for(int i=0;i<256;++i){const float x=.1f*float(std::sin(6.283185307179586*4000.*double(sample++)/48000.));signal.setSample(0,i,x);signal.setSample(1,i,x);}
        fresh->processBlock(signal,notes);
-       active=fresh->eqAcceptedRevision()>oldAccepted&&fresh->eqRequestedBankRevision()>oldBank&&fresh->eqAppliedRevision()==fresh->eqRequestedBankRevision()&&fresh->readEQDisplay(*display)&&display->spectral.frames>0&&display->spectral.bins>0;
+       active=fresh->eqAcceptedRevision()>oldAccepted&&fresh->eqRequestedBankRevision()>oldBank&&fresh->eqAppliedRevision()==fresh->eqRequestedBankRevision()&&fresh->readEQDisplay(*display)&&display->spectral.frames>0&&display->spectral.bins>0&&display->spectralNodeActive[nodeSlot];
        if(!active)std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     expect(active,"Spectral bank becomes active");expectEquals(fresh->eqControlStatus(),1);expectEquals(fresh->getLatencySamples(),pdc);
