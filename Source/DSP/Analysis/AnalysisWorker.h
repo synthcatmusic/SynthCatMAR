@@ -3,6 +3,7 @@
 #include "AnalysisCapture.h"
 #include "AnalysisCore.h"
 #include "AnalysisFrame.h"
+#include "../EQ/MatchCaptureBridge.h"
 #include <new>
 #include "../LockFreeSnapshot.h"
 #include <array>
@@ -111,18 +112,23 @@ namespace synthcat::dsp
         { return static_cast<AnalysisWindow> ((config >> windowShift) & 3u); }
         ~AnalysisWorker() { stop(); }
 
-        bool prepare (double sampleRate)
+        bool prepare (double sampleRate, bool enableMatch = false)
         {
             stop();
             const auto config = configuration();
             try
             {
                 if (!assembler.prepare (sampleRate, config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config)) || !capture.prepare()) return false;
+                if (enableMatch)
+                {
+                    try { match.prepare (sampleRate); }
+                    catch (const std::bad_alloc&) { match.disable(); }
+                }
                 running.store (true, std::memory_order_relaxed);
                 worker = std::thread ([this, config] { run (config); });
             }
-            catch (const std::bad_alloc&) { running.store (false, std::memory_order_relaxed); return false; }
-            catch (const std::system_error&) { running.store (false, std::memory_order_relaxed); return false; }
+            catch (const std::bad_alloc&) { running.store (false, std::memory_order_relaxed); match.disable(); match.reset(); return false; }
+            catch (const std::system_error&) { running.store (false, std::memory_order_relaxed); match.disable(); match.reset(); return false; }
             ready = true;
             return true;
         }
@@ -130,8 +136,10 @@ namespace synthcat::dsp
         void stop() noexcept
         {
             ready = false;
+            match.disable();
             running.store (false, std::memory_order_release);
             if (worker.joinable()) worker.join();
+            match.reset();
             invalidate();
         }
 
@@ -150,6 +158,16 @@ namespace synthcat::dsp
         { if (ready) capture.finish (left, right, count); }
         bool readSnapshot (AnalysisFrame& frame) noexcept { return mailbox.readWith (frame, copyActiveAnalysisFrame); }
         std::uint64_t droppedSamples() const noexcept { return capture.droppedSamples(); }
+
+        using MatchCapture = synthcat::eq::match::CaptureBridge;
+        std::uint64_t requestMatchCapture (MatchCapture::Slot slot, MatchCapture::Input input, unsigned seconds) noexcept { return match.request(slot,input,seconds); }
+        void cancelMatchCapture() noexcept { match.cancel(); }
+        bool matchCaptureRequested() const noexcept { return match.requested(); }
+        std::uint64_t matchCaptureCommand() const noexcept { return match.currentCommand(); }
+        bool readMatchCapture (MatchCapture::Snapshot& snapshot) noexcept { return match.readSnapshot(snapshot); }
+        void captureMatchInput (const float* l,const float* r,const float* auxL,const float* auxR,std::uint32_t count,
+                                bool offline,bool playing,std::optional<std::int64_t> position) noexcept
+        { if (ready) match.audio(l,r,auxL,auxR,count,offline,playing,position); }
 
     private:
         void invalidate() noexcept
@@ -176,8 +194,9 @@ namespace synthcat::dsp
                 }
                 const auto reset = resets.load (std::memory_order_acquire);
                 if (reset != activeReset) { assembler.resetPeaks(); activeReset = reset; }
+                const bool matchBacklog = match.service();
                 const auto n = capture.pop (batch.data(), batch.size());
-                if (n == 0) { std::this_thread::sleep_for (std::chrono::milliseconds (4)); continue; }
+                if (n == 0) { if (!matchBacklog) std::this_thread::sleep_for (std::chrono::milliseconds (4)); continue; }
                 const auto dropped = capture.droppedSamples();
                 for (std::size_t i = 0; i < n; ++i)
                     assembler.push (batch[i], dropped, [this](const AnalysisFrame& frame)
@@ -185,6 +204,7 @@ namespace synthcat::dsp
             }
         }
         AnalysisCapture capture;
+        MatchCapture match;
         AnalysisAssembler assembler;
         TripleBuffer<AnalysisFrame> mailbox;
         std::atomic<bool> running { false };
