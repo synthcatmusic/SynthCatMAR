@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "DSP/Analysis/AnalysisWorker.h"
+#include "DSP/EQ/EQAutoGain.h"
 #include "DSP/Analysis/MonitorMatrix.h"
 #include "DSP/Analysis/BandAudition.h"
 #include "DSP/Chain/ModuleChain.h"
@@ -94,6 +95,12 @@ public:
     // Message thread only. Snapshot -> worker request -> explicit transaction.
     juce::Result prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest&);
     juce::Result applyMatchProposal(const synthcat::gui::fineq::MatchProposal&);
+    // Provisional, transient Auto Gain API; fixed gain is not a host parameter yet.
+    std::uint64_t requestEQAutoGain() noexcept;
+    void cancelEQAutoGain() noexcept;
+    bool readEQAutoGain(synthcat::eq::EQAutoGain::Result&) noexcept;
+    bool setEQAutoGainDb(float) noexcept;
+    float getEQAutoGainDb() const noexcept;
     synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
     void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept
