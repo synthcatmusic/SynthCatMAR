@@ -72,7 +72,7 @@ public:
     std::function<void(const fineq::Selection&)> onApplied;
     void setOpen(bool open) {
         if(open==isVisible())return;
-        if(open){setVisible(true);grabKeyboardFocus();poll();startTimerHz(10);}
+        if(open){setVisible(true);if(isShowing())grabKeyboardFocus();poll();startTimerHz(10);}
         else {shutdown();setVisible(false);}
     }
     void shutdown() {
