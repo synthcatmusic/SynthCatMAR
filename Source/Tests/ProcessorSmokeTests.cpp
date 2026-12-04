@@ -423,9 +423,12 @@ private:
         long viaNew = 0, viaHeapBlock = 0;
         {
             synthcat::test::ScopedAllocationCounter counter;
-            auto* p = new float[256];
-            p[0] = 1.0f;
-            delete[] p;
+            // Call the allocation functions through volatile pointers so an
+            // optimizing compiler cannot elide this self-check's new/delete pair.
+            void* (*volatile allocate)(std::size_t) = ::operator new;
+            void (*volatile deallocate)(void*) noexcept = ::operator delete;
+            auto* p = allocate (256 * sizeof(float));
+            deallocate (p);
             viaNew = counter.finish();
         }
         {

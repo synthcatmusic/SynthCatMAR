@@ -53,7 +53,7 @@ void runTest() override {
         expect(b[shape]==0.f&&b[dynamic]==0.f&&b[placement]==0.f);
         unchanged.controls.base.bands[i]=before.controls.base.bands[i];
     }
-    expectEquals(added,unsigned(count));
+    expectEquals(int(added),int(count));
     expectEquals(encodeEQPreset(unchanged),encodeEQPreset(before));
     expect(panel->selectedGraphBands().count()==count);expectEquals(p->getLatencySamples(),latency);
     expect(e->replayEdit(false));expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(before));
