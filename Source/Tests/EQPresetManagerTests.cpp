@@ -51,6 +51,13 @@ void runTest() override {
  expect(p->applyEQPreset(parsed).wasOk());expect(captureEQPreset(p->apvts,check));expectEquals(check.controls.nodeModes[7],1.f);expectEquals(check.controls.spectral[0][spEnabled],1.f);
  expect(decodeEQPreset(legacyDocument,parsed).wasOk());expect(p->applyEQPreset(parsed).wasOk());expect(captureEQPreset(p->apvts,check));for(float mode:check.controls.nodeModes)expectEquals(mode,0.f);
  const auto canonicalLegacy=encodeEQPreset(check);
+ begin("Version 3 gain round trip and old preset neutral migration");
+ EQPresetState withGain;withGain.autoGainDb=-2.75f;const auto gainDocument=encodeEQPreset(withGain);
+ expectEquals(int(juce::JSON::parse(gainDocument).getProperty("version",0)),3);
+ expect(decodeEQPreset(gainDocument,parsed).wasOk());expectEquals(parsed.autoGainDb,-2.75f);
+ expect(p->applyEQPreset(parsed).wasOk());expectWithinAbsoluteError(p->getEQAutoGainDb(),-2.75f,.001f);
+ withGain.autoGainDb=13.f;expect(p->applyEQPreset(withGain).failed());
+ expect(decodeEQPreset(legacyDocument,parsed).wasOk());expectEquals(parsed.autoGainDb,0.f);expect(p->applyEQPreset(parsed).wasOk());
  node.controls.nodeModes[7]=2;expect(decodeEQPreset(encodeEQPreset(node),parsed).failed());expect(p->applyEQPreset(node).failed());
  node.controls.nodeModes[7]=1;for(auto& r:node.controls.spectral)r[spEnabled]=1;expect(p->applyEQPreset(node).failed());
  expect(captureEQPreset(p->apvts,check));expectEquals(encodeEQPreset(check),canonicalLegacy);
@@ -89,7 +96,7 @@ void runTest() override {
  begin("Persistent favourites merge, removal and malformed file protection");
  {juce::TemporaryFile temp(".json");const auto file=temp.getFile();EQPresetFavourites first(file),second(file);expect(first.reload().wasOk());expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(second.contains(13));expect(second.toggle(204,204).wasOk());expect(first.reload().wasOk());expect(first.contains(13)&&first.contains(204));expect(first.toggle(13,204).wasOk());expect(second.reload().wasOk());expect(!second.contains(13)&&second.contains(204));expect(first.toggle(205,204).failed());expect(file.replaceWithText("invalid"));expect(second.toggle(1,204).failed());expectEquals(file.loadFileAsString(),juce::String("invalid"));}
  editor.reset();p->releaseResources();
-#if SYNTHCAT_EXPECTED_EQ_COUNT == 848
+#if SYNTHCAT_EXPECTED_EQ_COUNT == 849
  begin("Preview factory defaults to preset-ready PDC and accepts every stereo factory preset while prepared");
  auto factoryProcessor=std::unique_ptr<juce::AudioProcessor>(createPluginFilter());
  auto* fresh=dynamic_cast<P*>(factoryProcessor.get());expect(fresh!=nullptr);if(!fresh)return;
