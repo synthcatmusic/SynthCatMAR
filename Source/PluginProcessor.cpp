@@ -382,6 +382,12 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
     setAnalysisVisible (a.analysisVisible);
 }
 
+std::uint64_t SynthCatProcessor::requestEQAutoGain() noexcept{return eqModule&&eqStreamActive()?eqModule->requestAutoGain():0;}
+void SynthCatProcessor::cancelEQAutoGain() noexcept{if(eqModule)eqModule->cancelAutoGain();}
+bool SynthCatProcessor::readEQAutoGain(synthcat::eq::EQAutoGain::Result& out) noexcept{return eqModule&&eqStreamActive()&&eqModule->readAutoGain(out);}
+bool SynthCatProcessor::setEQAutoGainDb(float db) noexcept{return eqModule&&eqStreamActive()&&eqModule->setAutoGainDb(db);}
+float SynthCatProcessor::getEQAutoGainDb() const noexcept{return eqModule?eqModule->getAutoGainDb():0.f;}
+
 juce::Result SynthCatProcessor::prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest& out)
 {
     using namespace synthcat::eq;
@@ -523,6 +529,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     parameterHistory.invalidate();
     cancelMatchCapture();
+    if(eqModule)eqModule->clearAutoGain();
     stopBandSolo();
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
