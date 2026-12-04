@@ -158,7 +158,25 @@ void runTest() override {
  expectEquals(p->getLatencySamples(),latency);
  begin("FineQ relative group dragging, axis restrictions and stale state protection");
  panel->selectGraphNode(0,Action::select);panel->selectGraphNode(2,Action::toggleSelection);
- expect(captureEQPreset(p->apvts,before));expect(panel->beginGroupDrag(0,{}));expect(panel->updateGroupDrag(-.025,.05,true));panel->finishGroupDrag();expect(captureEQPreset(p->apvts,after));
+ struct HostGestureProbe final:juce::AudioProcessorParameter::Listener{
+    juce::RangedAudioParameter* parameter;
+    std::atomic<int> starts{0},ends{0},values{0};
+    explicit HostGestureProbe(juce::RangedAudioParameter* p):parameter(p){if(parameter)parameter->addListener(this);}
+    ~HostGestureProbe()override{if(parameter)parameter->removeListener(this);}
+    void parameterGestureChanged(int,bool starting)override{if(starting)++starts;else ++ends;}
+    void parameterValueChanged(int,float)override{++values;}
+ };
+ expect(captureEQPreset(p->apvts,before));
+ {
+    HostGestureProbe probe(p->apvts.getParameter(bandParameterId(0,gain)));
+    expect(probe.parameter&&probe.parameter->isAutomatable());
+    expect(panel->beginGroupDrag(0,{}));expect(panel->updateGroupDrag(-.015,.025,true));
+    expect(probe.starts.load()==1&&probe.ends.load()==0&&probe.values.load()>=1);
+    expect(panel->updateGroupDrag(-.025,.05,true));
+    expect(probe.starts.load()==1&&probe.ends.load()==0&&probe.values.load()>=2);
+    panel->finishGroupDrag();expect(probe.starts.load()==1&&probe.ends.load()==1);
+ }
+ expect(captureEQPreset(p->apvts,after));
  const double r0=double(after.controls.base.bands[0][hz])/before.controls.base.bands[0][hz],r2=double(after.controls.base.bands[2][hz])/before.controls.base.bands[2][hz];
  expect(r0<1.);expectWithinAbsoluteError(r0,r2,1.e-5);expectWithinAbsoluteError(after.controls.base.bands[0][gain]-before.controls.base.bands[0][gain],-3.f,.11f);expectWithinAbsoluteError(after.controls.base.bands[2][gain]-before.controls.base.bands[2][gain],-3.f,.11f);
  for(unsigned i=0;i<slotCount;++i)if(i!=0&&i!=2)expect(after.controls.base.bands[i]==before.controls.base.bands[i]);
