@@ -14,12 +14,14 @@ void runTest()override{
  begin("Append-only host IDs and state restore");
  auto old=std::make_unique<SynthCatProcessor>(M::disabled,false,true);
  auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);
- expectEquals(p->getParameters().size(),old->getParameters().size()+1+int(slotCount));
+ expectEquals(p->getParameters().size(),old->getParameters().size()+2+int(slotCount));
  for(int i=0;i<old->getParameters().size();++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(old->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
  for(unsigned i=0;i<slotCount;++i){auto* mode=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[old->getParameters().size()+1+int(i)]);expect(mode&&mode->paramID==spectralNodeModeId(i)&&mode->getVersionHint()==12&&mode->getDefaultValue()==0.f&&mode->isAutomatable());}
  auto set=[&](const juce::String& id,float value){auto* q=p->apvts.getParameter(id);expect(q!=nullptr);if(q)q->setValueNotifyingHost(q->convertTo0to1(value));};
- set(hostBudgetId,1);set(bandParameterId(0,enabled),1);set(bandParameterId(0,gain),-6);set(hostBypassId,0);
+ auto* ag=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters().getLast());expect(ag&&ag->paramID==hostAutoGainId&&ag->getVersionHint()==13&&ag->isAutomatable());
+ set(hostAutoGainId,-2.5f);set(hostBudgetId,1);set(bandParameterId(0,enabled),1);set(bandParameterId(0,gain),-6);set(hostBypassId,0);
  juce::MemoryBlock state;p->getStateInformation(state);auto restored=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);restored->setStateInformation(state.getData(),int(state.getSize()));
+ expectWithinAbsoluteError(restored->getEQAutoGainDb(),-2.5f,.001f);
  expectEquals(restored->apvts.getRawParameterValue(hostBudgetId)->load(),1.f);expectEquals(restored->apvts.getRawParameterValue(bandParameterId(0,gain))->load(),-6.f);
  begin("Control worker accepts edits without changing PDC");
  for(auto* q:{old.get(),p.get()}){q->setRateAndBufferSizeDetails(48000.,257);q->prepareToPlay(48000.,257);}
@@ -39,6 +41,7 @@ void runTest()override{
  expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(7))->load(),1.f);
  p->setStateInformation(legacy.getData(),int(legacy.getSize()));
  for(unsigned i=0;i<slotCount;++i)expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(i))->load(),0.f);
+ expectWithinAbsoluteError(p->getEQAutoGainDb(),0.f,.001f);
  begin("Rejected prepare invalidates prior bank display; valid prepare restores it");
  set(hostPhaseId,0);set(hostBudgetId,1);p->prepareToPlay(48000.,257);
  EQDisplaySnapshot display;expect(p->eqAcceptedRevision()>0);expect(p->readEQDisplay(display));p->releaseResources();expect(p->eqAcceptedRevision()==0u);
