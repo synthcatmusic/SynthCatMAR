@@ -504,7 +504,7 @@ public:
         graphSelection&=visibleBands(before.controls);
         if(!graphSelection[hit]){graphSelection.reset();graphSelection.set(hit);}
         selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);
-        groupDrag.emplace();auto& d=*groupDrag;d.base=before;d.expected=before;d.targets=graphSelection;d.modifiers=modifiers;
+        groupDrag.emplace(GroupDrag{});auto& d=*groupDrag;d.base=before;d.expected=before;d.targets=graphSelection;d.modifiers=modifiers;
         d.rate=processor.getSampleRate()>0?processor.getSampleRate():48000.;d.channels=unsigned(processor.getMainBusNumInputChannels());
         d.axis=modifiers.ctrl?fineq::DragAxis::quality:fineq::DragAxis::both;d.axisLocked=!modifiers.alt;d.viewSpan=viewport.span();d.verticalDb=verticalDb;
         refreshNow();return true;
