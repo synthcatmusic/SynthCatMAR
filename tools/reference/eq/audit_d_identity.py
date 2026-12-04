@@ -44,8 +44,11 @@ def main():
     eq += [symbol_id(auto,'hostBudgetId')]
     check('"eq_band_"+juce::String(static_cast<int>(i+1)).paddedLeft(\'0\',2)+"_spectral_mode"' in registration, "spectral node naming changed")
     eq += [f"eq_band_{i:02}_spectral_mode" for i in range(1,25)]
+    header = (EQ / 'EQHostParameters.h').read_text(encoding='utf-8')
+    check('ParameterID{hostAutoGainId,13}' in registration, 'Auto Gain registration missing')
+    eq += [symbol_id(header,'hostAutoGainId')]
     ids = legacy + eq
-    check((len(legacy),len(eq),len(ids)) == (78,848,926),'unexpected total count')
+    check((len(legacy),len(eq),len(ids)) == (78,849,927),'unexpected total count')
     for mask in (0xffffffff,0x7fffffff):
         seen = {}
         for id in ids:
@@ -58,7 +61,7 @@ def main():
     cmake = (ROOT / 'CMakeLists.txt').read_text(encoding="utf-8")
     for pattern in [r'project\(SynthCatMasteringToolkit VERSION 0\.7\.1\b',r'PLUGIN_MANUFACTURER_CODE\s+SyCt\b',r'PLUGIN_CODE\s+SCmt\b',r'PRODUCT_NAME\s+"SynthCat Mastering Toolkit"',r'JUCE_VST3_CAN_REPLACE_VST2=0']:
         check(re.search(pattern, cmake) is not None, 'identity changed: ' + pattern)
-    print('PASS 78 legacy IDs, 848 EQ IDs, identity constants')
+    print('PASS 78 legacy IDs, 849 EQ IDs, identity constants')
     if len(sys.argv)>1:
         Path(sys.argv[1]).write_text('\n'.join(f'{i}\t{hash32(i):08x}\t{hash32(i)&0x7fffffff:08x}' for i in ids)+'\n', encoding="utf-8")
 
