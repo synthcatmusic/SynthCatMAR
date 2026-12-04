@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 namespace synthcat::eq {
+inline constexpr const char* hostAutoGainId="eq_auto_gain_db";
 juce::String bandParameterId(unsigned i,unsigned f);
 juce::String spectralParameterId(unsigned i,unsigned f);
 juce::String spectralNodeModeId(unsigned i);
