@@ -34,7 +34,7 @@ void runTest() override {
     auto* mode=p->apvts.getParameter(spectralNodeModeId(b));expect(mode&&mode->isAutomatable());
  }
  int automatable=0;for(auto* param:p->getParameters())if(param->isAutomatable())++automatable;
- expectEquals(p->getParameters().size(),926);expectEquals(automatable,924);
+ expectEquals(p->getParameters().size(),927);expectEquals(automatable,925);
  auto* latencyPolicy=p->apvts.getParameter(synthcat::params::id::multibandLatencyPolicy);expect(latencyPolicy&&!latencyPolicy->isAutomatable());
  auto* budget=p->apvts.getParameter(hostBudgetId);expect(budget&&!budget->isAutomatable());
  expect(panel->createBandAt(.5,.4,Mode::stationary));
@@ -51,6 +51,12 @@ void runTest() override {
  expect(probe.starts==1&&probe.ends==0&&probe.changes>=2);panel->finishGroupDrag();expect(probe.starts==1&&probe.ends==1);}
  expect(captureEQPreset(p->apvts,after));expect(e->replayEdit(false));expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(before));
  expect(e->replayEdit(true));expect(captureEQPreset(p->apvts,actual));expectEquals(encodeEQPreset(actual),encodeEQPreset(after));
+ begin("Auto Gain is one global undoable parameter edit");
+ auto* ag=p->apvts.getParameter(hostAutoGainId);expect(ag&&ag->isAutomatable());
+ expect(p->setEQAutoGainDb(-3.f));expectWithinAbsoluteError(p->getEQAutoGainDb(),-3.f,.001f);
+ expect(e->replayEdit(false));expectWithinAbsoluteError(p->getEQAutoGainDb(),0.f,.001f);
+ expect(e->replayEdit(true));expectWithinAbsoluteError(p->getEQAutoGainDb(),-3.f,.001f);
+ expect(p->setEQAutoGainDb(0.f));
  begin("A same-parameter external change at drag end is not recorded as UI history");
  expect(panel->beginGroupDrag(0,{}));expect(panel->updateGroupDrag(.03,.07,true));
  g->setValueNotifyingHost(g->convertTo0to1(-3.f));panel->finishGroupDrag();
