@@ -13,6 +13,7 @@
 #include "EQSpectrumModel.h"
 #include "FineQAnalyzerView.h"
 #include <chrono>
+#include <vector>
 #include "EQInspector.h"
 #include "../../Presets/EQPresetState.h"
 #include "../../Presets/EQFactoryPresets.h"
@@ -212,7 +213,7 @@ public:
                 validRequest=true;
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
-        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
+        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);for(auto& entry:bandPaths)entry.ready=false;}}
         // Intermediate visual ticks still accept worker results and host edits.
         // Explicit refreshes retain the complete control synchronisation contract.
         if(pollTelemetry||changed){syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();}
@@ -308,15 +309,9 @@ public:
         if(graph.isEmpty())return;
         g.setColour(theme::background);g.fillRoundedRectangle(graph,4.f);g.setFont(juce::Font(juce::FontOptions(10.f)));
         const EQGraphScale scale(rate);
-        float lastLabel=graph.getX()-100.f;
-        for(double decade:{10.,100.,1000.,10000.})for(int multiple=1;multiple<=9;++multiple){
-            const double f=decade*multiple;if(f>scale.topHz)break;
-            if(viewport.span()>.5&&multiple!=1&&multiple!=2&&multiple!=5&&f!=30000.)continue;
-            const auto full=scale.x(f);if(!viewport.contains(full))continue;
-            const auto x=graphX(full);g.setColour(theme::panelEdge);g.drawVerticalLine(static_cast<int>(x),graph.getY(),graph.getBottom());
-            if(x-lastLabel>=36.f){g.setColour(theme::textDim);g.drawText(f>=1000?juce::String(f/1000.,f<10000&&multiple!=1?1:0)+"k":juce::String(f,0),static_cast<int>(x)-17,static_cast<int>(graph.getBottom())+1,34,14,juce::Justification::centred);lastLabel=x;}
-        }
-        for(int db=-int(verticalDb);db<=int(verticalDb);db+=fineq::VerticalRange::tickStep(verticalDb)){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));g.setColour(db==0?theme::textDim:theme::panelEdge);g.drawHorizontalLine(static_cast<int>(y),graph.getX(),graph.getRight());g.setColour(theme::textDim);g.drawText(juce::String(db),static_cast<int>(graph.getX())-30,static_cast<int>(y)-7,26,14,juce::Justification::centredRight);}
+        prepareRenderCache();
+        for(const auto& tick:gridTicks){g.setColour(tick.axis?theme::textDim:theme::panelEdge);if(tick.vertical)g.drawVerticalLine(tick.position,graph.getY(),graph.getBottom());else g.drawHorizontalLine(tick.position,graph.getX(),graph.getRight());
+            if(tick.label.isNotEmpty()){g.setColour(theme::textDim);g.drawText(tick.label,tick.labelBounds,tick.vertical?juce::Justification::centred:juce::Justification::centredRight);}}
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
          if(spectrumValid&&analyzerDisplay.valid&&spectrum.rate==rate&&spectrum.channels==channels){
             const auto view=fineq::analyzerView(spectrumChoice.getSelectedId());
@@ -329,7 +324,7 @@ public:
             // Draw unselected bands first, selected bands above them.
             for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
                 if(curve.enabled[i]&&controls.fixed.base.bands[i][eq::enabled]!=0.f&&graphSelection[i]==(pass==1))
-                    drawBandArea(g,curve.bands[i],colour(i),alpha,pass==1);
+                    drawBandArea(g,i,colour(i),alpha,pass==1);
             // The configured endpoint is a potential range, not measured reduction.
             // Suppress stale envelopes while a new graph request is pending.
             for(unsigned pass=0;pass<2;++pass)for(unsigned i=0;i<eq::slotCount;++i)
@@ -751,12 +746,38 @@ private:
         fill.closeSubPath();g.setColour(c.withAlpha(selected?.20f:.08f));g.fillPath(fill);
         drawCurve(g,endpoint,c.withAlpha(selected?.72f:.34f),1.f);
     }
-    void drawBandArea(juce::Graphics& g,const std::array<float,EQGraphResult::points>& values,juce::Colour c,float alpha,bool selected){
-        const auto data=fineq::visibleCurve(values,viewport);if(!data.valid||!data.nonzero)return;
+    // Message-thread-only vector cache: no raster scaling artefacts on HiDPI.
+    struct GridTick {bool vertical,axis;int position;juce::String label;juce::Rectangle<int> labelBounds;};
+    struct BandPaths {juce::Path fill,outline;bool ready=false;};
+    void prepareRenderCache(){
+        if(cacheGraph==graph&&cacheRate==rate&&cacheStart==viewport.start()&&cacheSpan==viewport.span()&&cacheVertical==verticalDb)return;
+        cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
+        for(auto& entry:bandPaths)entry.ready=false;
+        gridTicks.clear();
+        const EQGraphScale scale(rate);
+        float lastLabel=graph.getX()-100.f;
+        for(double decade:{10.,100.,1000.,10000.})for(int multiple=1;multiple<=9;++multiple){
+            const double f=decade*multiple;if(f>scale.topHz)break;
+            if(viewport.span()>.5&&multiple!=1&&multiple!=2&&multiple!=5&&f!=30000.)continue;
+            const auto full=scale.x(f);if(!viewport.contains(full))continue;
+            const auto x=graphX(full);GridTick tick{true,false,static_cast<int>(x),{},{}};
+            if(x-lastLabel>=36.f){tick.label=f>=1000?juce::String(f/1000.,f<10000&&multiple!=1?1:0)+"k":juce::String(f,0);tick.labelBounds={static_cast<int>(x)-17,static_cast<int>(graph.getBottom())+1,34,14};lastLabel=x;}
+            gridTicks.push_back(std::move(tick));
+        }
+        for(int db=-int(verticalDb);db<=int(verticalDb);db+=fineq::VerticalRange::tickStep(verticalDb)){
+            const auto y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));
+            gridTicks.push_back({false,db==0,static_cast<int>(y),juce::String(db),{static_cast<int>(graph.getX())-30,static_cast<int>(y)-7,26,14}});
+        }
+    }
+    void drawBandArea(juce::Graphics& g,unsigned slot,juce::Colour c,float alpha,bool selected){
+        auto& entry=bandPaths[slot];
+        if(!entry.ready){
+        entry.fill.clear();entry.outline.clear();entry.ready=true;
+        const auto data=fineq::visibleCurve(curve.bands[slot],viewport);if(!data.valid||!data.nonzero)return;
         const float zero=graph.getCentreY();
         const auto x=[&](std::size_t i){return graph.getX()+graph.getWidth()*static_cast<float>(data.points[i].x);};
         const auto y=[&](std::size_t i){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(data.points[i].db,verticalDb));};
-        juce::Path fill,outline;
+        auto& fill=entry.fill;auto& outline=entry.outline;
         outline.startNewSubPath(x(0),y(0));
         bool open=false;
         for(std::size_t i=0;i<data.count;++i){
@@ -770,8 +791,10 @@ private:
                 if(data.points[i].db==0.||i+1==data.count){fill.lineTo(x(i),zero);fill.closeSubPath();open=false;}
             }
         }
-        g.setColour(c.withAlpha(alpha*(selected?.24f:.12f)));g.fillPath(fill);
-        g.setColour(c.withAlpha(alpha*(selected?.95f:.48f)));g.strokePath(outline,juce::PathStrokeType(selected?1.7f:1.f));
+        }
+        if(entry.outline.isEmpty())return;
+        g.setColour(c.withAlpha(alpha*(selected?.24f:.12f)));g.fillPath(entry.fill);
+        g.setColour(c.withAlpha(alpha*(selected?.95f:.48f)));g.strokePath(entry.outline,juce::PathStrokeType(selected?1.7f:1.f));
     }
     void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graphX(double(i)/double(v.size()-1)),y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
     void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c,float fillAlpha,float lineAlpha){
@@ -807,6 +830,10 @@ private:
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    std::vector<GridTick> gridTicks;
+    std::array<BandPaths,eq::slotCount> bandPaths;
+    juce::Rectangle<float> cacheGraph;
+    double cacheRate=0.,cacheStart=-1.,cacheSpan=0.,cacheVertical=0.;
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
     std::array<float,EQGraphResult::points> liveDynamicCurve{};
     unsigned liveDynamicSlot=eq::slotCount;std::uint64_t liveDynamicRevision=0;
