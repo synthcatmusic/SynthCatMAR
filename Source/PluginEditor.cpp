@@ -5,6 +5,7 @@
 
 namespace t = synthcat::theme;
 namespace pid = synthcat::params::id;
+namespace { constexpr const char* processingIds[]={"saturation","compressor","transient_shaper","multiband","eq","limiter"}; }
 
 SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     : juce::AudioProcessorEditor (&p),
@@ -136,6 +137,10 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     monitorWarning.setJustificationType (juce::Justification::centredLeft);
     monitorWarning.setTooltip ("Audition changes the audible signal. Host-declared offline rendering disables it, but real-time exports may not be detectable.");
     addAndMakeVisible (monitorWarning);
+    const auto previousView=processor.getEditorNavigation();
+    const auto restoredId=juce::String(processingIds[std::min(previousView.module,5u)]);
+    if(tabFor(restoredId)!=nullptr)selectedProcessing=restoredId;
+    processingMode=previousView.processing;
     setResizeLimits (880, 560, 1800, 1100);
     setResizable (true, true);
     setSize (1000, 580);
@@ -181,6 +186,9 @@ void SynthCatEditor::showMode (bool processing)
 {
     cancelTabDrag();
     processingMode = processing;
+    unsigned index=0;
+    for(unsigned i=0;i<6;++i)if(selectedProcessing==processingIds[i]){index=i;break;}
+    processor.setEditorNavigation({processingMode,index});
     updateViews();
 }
 

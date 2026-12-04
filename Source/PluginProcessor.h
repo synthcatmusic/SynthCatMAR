@@ -107,6 +107,12 @@ public:
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
     void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept
     { displayPreferences.store (p.pack(), std::memory_order_release); }
+    // Editor navigation is per live processor instance, not a DSP parameter or project-state field.
+    struct EditorNavigation { bool processing=false; unsigned module=0; };
+    EditorNavigation getEditorNavigation() const noexcept
+    { const auto bits=editorNavigation.load(std::memory_order_acquire);return {(bits&1u)!=0u,bits>>1}; }
+    void setEditorNavigation(EditorNavigation view) noexcept
+    { editorNavigation.store((std::min(view.module,5u)<<1)|(view.processing?1u:0u),std::memory_order_release); }
     bool getAnalysisVisible() const noexcept { return analysisVisible.load (std::memory_order_acquire); }
     void setAnalysisVisible (bool visible) noexcept { analysisVisible.store (visible, std::memory_order_release); }
     synthcat::state::AnalysisSettings getAnalysisSettings() const noexcept;
@@ -192,6 +198,7 @@ private:
     std::unique_ptr<synthcat::dsp::AnalysisWorker> analysis = std::make_unique<synthcat::dsp::AnalysisWorker>();
     std::atomic<std::uint32_t> displayPreferences { synthcat::state::DisplayPreferences{}.pack() };
     std::atomic<bool> analysisVisible { false };
+    std::atomic<unsigned> editorNavigation{0};
     synthcat::dsp::MonitorMatrix monitor;
     synthcat::dsp::BandAudition bandAudition;
     static constexpr unsigned soloNone=24;

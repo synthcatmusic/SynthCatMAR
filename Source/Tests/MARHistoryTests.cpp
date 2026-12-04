@@ -65,6 +65,16 @@ void runTest() override {
  edit(input,2.f);expect(p->parameterHistory.canUndo());
  std::thread worker([&]{input->setValueNotifyingHost(input->convertTo0to1(-2.f));});worker.join();
  expect(!e->replayEdit(false));expectWithinAbsoluteError(input->convertFrom0to1(input->getValue()),-2.f,.001f);
+ begin("Editor recreation restores last processing and analysis views per instance");
+ e->setEQVisible(true);editor.reset();editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());
+ expect(e!=nullptr);if(!e)return;auto* reopened=e->findChildWithID("eq_panel");expect(reopened&&reopened->isVisible());
+ e->setCompressorVisible(true);editor.reset();editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());
+ expect(e!=nullptr);if(!e)return;reopened=e->findChildWithID("compressor_panel");expect(reopened&&reopened->isVisible());
+ e->setStereoViewVisible(true);editor.reset();editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());
+ expect(e!=nullptr);if(!e)return;auto* stereo=dynamic_cast<juce::Button*>(e->findChildWithID("stereo_view"));expect(stereo&&stereo->isVisible()&&stereo->getToggleState());
+ auto* processing=dynamic_cast<juce::TextButton*>(e->findChildWithID("processing_mode"));expect(processing!=nullptr);
+ if(processing){processing->onClick();reopened=e->findChildWithID("compressor_panel");expect(reopened&&reopened->isVisible());}
+ auto independent=std::make_unique<SynthCatProcessor>(M::selectable,false,false,true,2);expect(!independent->getEditorNavigation().processing);
  editor.reset();p->releaseResources();
 }
 };static MARHistoryTests instance;
