@@ -44,6 +44,7 @@ void runTest() override {
     expect(changeBypass(*p,id,false)&&changeBypass(*ref,id,false));feed(20);
  }
  expect(p->startBandSolo(0));feed(6);p->setStateInformation(before.getData(),int(before.getSize()));
+ ref->setStateInformation(before.getData(),int(before.getSize()));
  expect(!p->bandSoloRequested());feed(10);expect(!p->bandSoloActive());
  p->releaseResources();ref->releaseResources();expect(!p->bandSoloActive()&&!p->bandSoloRequested());expect(!p->startBandSolo(0));
 }
