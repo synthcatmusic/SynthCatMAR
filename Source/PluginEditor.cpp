@@ -185,6 +185,7 @@ synthcat::gui::NavigationTab* SynthCatEditor::tabFor (const juce::String& id)
 
 int SynthCatEditor::getControlParameterIndex(juce::Component& component)
 {
+    if(!isParentOf(&component))return -1;
     // Resolve the live selected EQ band/region, not a cached parameter index.
     for(auto* c=&component;c&&c!=this;c=c->getParentComponent()){
         auto* parameter=eqPanel?eqPanel->parameterForControl(*c):nullptr;

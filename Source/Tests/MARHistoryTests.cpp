@@ -65,6 +65,65 @@ void runTest() override {
  edit(input,2.f);expect(p->parameterHistory.canUndo());
  std::thread worker([&]{input->setValueNotifyingHost(input->convertTo0to1(-2.f));});worker.join();
  expect(!e->replayEdit(false));expectWithinAbsoluteError(input->convertFrom0to1(input->getValue()),-2.f,.001f);
+ begin("Host parameter mapping follows selection and never maps latency policies or nonparameter controls");
+ auto maps=[&](const char* componentID,const juce::String& parameterID){
+     auto* control=e->findChildWithID(componentID);auto* parameter=p->apvts.getParameter(parameterID);
+     expect(control&&parameter,juce::String(componentID));if(control&&parameter)expectEquals(e->getControlParameterIndex(*control),parameter->getParameterIndex());
+ };
+ auto unmapped=[&](const char* id){auto* control=e->findChildWithID(id);expect(control!=nullptr,id);if(control)expectEquals(e->getControlParameterIndex(*control),-1);};
+ maps(synthcat::params::id::inputGain,synthcat::params::id::inputGain);
+ maps(synthcat::params::id::globalBypass,synthcat::params::id::globalBypass);
+ auto* selector=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_select"));expect(selector!=nullptr);
+ if(selector)for(int slot:{1,3,24,1}){
+     selector->setSelectedId(slot,juce::sendNotificationSync);
+     maps("eq_edit_gain",bandParameterId(unsigned(slot-1),gain));
+     maps("eq_edit_frequency",bandParameterId(unsigned(slot-1),hz));
+     maps("eq_edit_q",bandParameterId(unsigned(slot-1),q));
+ }
+ unmapped("eq_budget");unmapped("eq_band_select");unmapped("eq_band_mode");
+ panel->setAdvancedInspectorVisible(true);
+ auto* inspectorPage=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_inspector_page"));
+ auto* regionSelector=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_region_select"));
+ expect(inspectorPage&&regionSelector);
+ if(inspectorPage&&regionSelector){
+     inspectorPage->setSelectedId(3,juce::sendNotificationSync);
+     regionSelector->setSelectedId(7,juce::sendNotificationSync);
+     maps("eq_region_low",spectralParameterId(6,spLow));
+ }
+ panel->setMatchVisible(true);maps(hostAutoGainId,hostAutoGainId);
+ auto* applied=dynamic_cast<juce::Slider*>(panel->findChildWithID(hostAutoGainId));expect(applied&&applied->isVisible());
+ if(applied){expect(!applied->getBounds().isEmpty());applied->setValue(-2.5,juce::sendNotificationSync);expectWithinAbsoluteError(p->getEQAutoGainDb(),-2.5f,.001f);}
+ panel->setMatchVisible(false);e->setLimiterVisible(true);
+ maps(synthcat::params::id::limiterDrive,synthcat::params::id::limiterDrive);
+
+ begin("Host menu requests use the actual automatable parameter and safe fallback");
+ struct TestMenu final:juce::HostProvidedContextMenu{
+     juce::PopupMenu getEquivalentPopupMenu()const override{juce::PopupMenu m;m.addItem(1,"Host automation");return m;}
+     void showNativeMenu(juce::Point<int>)const override{}
+ };
+ struct TestContext final:juce::AudioProcessorEditorHostContext{
+     mutable const juce::AudioProcessorParameter* requested=nullptr;bool available=true;
+     std::unique_ptr<juce::HostProvidedContextMenu> getContextMenuForParameter(const juce::AudioProcessorParameter* param)const override{
+         requested=param;if(available)return std::make_unique<TestMenu>();return {};
+     }
+ } host;
+ e->setHostContext(&host);
+ const auto currentGain=ag->getValue();
+ auto menu=synthcat::gui::makeHostParameterMenu(*e,*ag);expectEquals(menu.getNumItems(),1);expect(host.requested==ag);
+ host.requested=nullptr;expectEquals(synthcat::gui::makeHostParameterMenu(*e,*budget).getNumItems(),0);expect(host.requested==nullptr);
+ host.available=false;expect(synthcat::gui::makeHostParameterMenu(*e,*ag).getNumItems()>=2);
+ expectEquals(ag->getValue(),currentGain);e->setHostContext(nullptr);
+ expect(synthcat::gui::makeHostParameterMenu(*e,*ag).getNumItems()>=2);
+
+ begin("Right click consumes the full slider gesture without editing");
+ synthcat::gui::HostSlider probeSlider;probeSlider.setRange(-12.,12.,.01);probeSlider.setValue(3.,juce::dontSendNotification);
+ probeSlider.setDoubleClickReturnValue(true,0.);probeSlider.setBounds(0,0,100,20);
+ const auto now=juce::Time::getCurrentTime();
+ const juce::MouseEvent right(juce::Desktop::getInstance().getMainMouseSource(),{90.f,5.f},juce::ModifierKeys(juce::ModifierKeys::rightButtonModifier),
+     0.f,0.f,0.f,0.f,0.f,&probeSlider,&probeSlider,now,{90.f,5.f},now,2,true);
+ probeSlider.mouseDown(right);probeSlider.mouseDrag(right);probeSlider.mouseUp(right);probeSlider.mouseDoubleClick(right);
+ expectEquals(probeSlider.getValue(),3.);
+
  begin("Editor recreation restores last processing and analysis views per instance");
  e->setEQVisible(true);editor.reset();editor.reset(p->createEditor());e=dynamic_cast<SynthCatEditor*>(editor.get());
  expect(e!=nullptr);if(!e)return;auto* reopened=e->findChildWithID("eq_panel");expect(reopened&&reopened->isVisible());

@@ -5,26 +5,31 @@ namespace synthcat::gui {
 // Request the host's real VST3 parameter menu. The wrapper's null-menu guard
 // is applied in the generated JUCE wrapper source by CMake. The menu's actions
 // own their host references, so the temporary context object need not survive.
+inline juce::PopupMenu makeHostParameterMenu(juce::AudioProcessorEditor& editor,const juce::AudioProcessorParameter& parameter)
+{
+    juce::PopupMenu menu;
+    if(!parameter.isAutomatable())return menu;
+    if(auto* context=editor.getHostContext())
+        if(auto hostMenu=context->getContextMenuForParameter(&parameter))
+            menu=hostMenu->getEquivalentPopupMenu();
+    if(menu.getNumItems()==0){
+        const auto name=parameter.getName(128);
+        menu.addSectionHeader(name);
+        menu.addItem("Host menu unavailable - use Browse parameters",false,false,[]{});
+        menu.addItem("Copy parameter name",[name]{juce::SystemClipboard::copyTextToClipboard(name);});
+    }
+    return menu;
+}
 inline void showHostParameterMenu(juce::Component& control)
 {
     auto* editor=control.findParentComponentOfClass<juce::AudioProcessorEditor>();
     if(!editor)return;
     const auto index=editor->getControlParameterIndex(control);
     const auto& parameters=editor->getAudioProcessor()->getParameters();
-    if(index<0||index>=parameters.size())return;
-    auto* parameter=parameters[index];
-    if(!parameter||!parameter->isAutomatable())return;
-    juce::PopupMenu menu;
-    if(auto* context=editor->getHostContext())
-        if(auto hostMenu=context->getContextMenuForParameter(parameter))
-            menu=hostMenu->getEquivalentPopupMenu();
-    if(menu.getNumItems()==0){
-        const auto name=parameter->getName(128);
-        menu.addSectionHeader(name);
-        menu.addItem("Host menu unavailable — use Browse parameters",false,false,[]{});
-        menu.addItem("Copy parameter name",[name]{juce::SystemClipboard::copyTextToClipboard(name);});
-    }
-    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&control).withMousePosition());
+    if(index<0||index>=parameters.size()||!parameters[index])return;
+    auto menu=makeHostParameterMenu(*editor,*parameters[index]);
+    if(menu.getNumItems()>0)
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&control).withMousePosition());
 }
 
 // Consume the entire popup gesture, not only mouseDown: a Slider's default

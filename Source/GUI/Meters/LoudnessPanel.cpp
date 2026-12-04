@@ -48,6 +48,7 @@ namespace synthcat::gui
         resetButton.onClick = [this] { metering.requestReset(); };
         resetButton.setColour (juce::TextButton::buttonColourId, t::track);
         resetButton.setColour (juce::TextButton::textColourOffId, t::text);
+        autoResetButton.setComponentID(pid::meterAutoReset);
         autoResetButton.setTooltip ("Resets the measurement automatically each time the host starts playback.");
 
         addAndMakeVisible (resetButton);

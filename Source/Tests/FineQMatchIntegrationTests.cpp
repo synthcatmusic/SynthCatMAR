@@ -31,7 +31,7 @@ void runTest() override {
         e->setSize(size.x,size.y);panel->setMatchVisible(true);
         expect(overlay->isVisible()&&!overlay->getBounds().isEmpty()&&panel->getLocalBounds().contains(overlay->getBounds()));
         expect(!overlay->getBounds().intersects(toggle->getBounds()));
-        for(const auto* id:{"eq_match_capture_source","eq_match_capture_reference","eq_match_strength","eq_match_duration","eq_match_band_limit","eq_match_reference_input","eq_match_calculate","eq_match_apply","eq_match_cancel","eq_match_measure_gain","eq_match_apply_gain","eq_match_reset_gain","eq_match_close"}){
+        for(const auto* id:{"eq_match_capture_source","eq_match_capture_reference","eq_match_strength","eq_match_duration","eq_match_band_limit","eq_match_reference_input","eq_match_calculate","eq_match_apply","eq_match_cancel","eq_match_measure_gain","eq_match_apply_gain","eq_match_reset_gain",eq::hostAutoGainId,"eq_match_close"}){
             auto* c=overlay->findChildWithID(id);expect(c&&c->isVisible()&&!c->getBounds().isEmpty()&&overlay->getLocalBounds().contains(c->getBounds()),id);
         }
         if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){

@@ -36,7 +36,7 @@ namespace synthcat::gui
         int numPoints = 0;
 
         juce::TextButton resetButton { "RESET" };
-        juce::ToggleButton autoResetButton { "AUTO-RESET ON PLAY" };
+        HostToggleButton autoResetButton { "AUTO-RESET ON PLAY" };
         LabelledKnob overKnob;
         juce::AudioProcessorValueTreeState::ButtonAttachment autoResetAttachment;
 
