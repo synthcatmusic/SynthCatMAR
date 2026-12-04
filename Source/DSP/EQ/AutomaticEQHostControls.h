@@ -39,6 +39,27 @@ inline bool sameEffectiveHostRequest(const AutomaticHostControls& a,const Automa
     }
     return true;
 }
+// Compare a complete, already validated request after masking controls that
+// cannot affect the currently prepared minimum-phase signal path. Keep the
+// original raw snapshot for subsequent enable/gain changes and actual submits.
+// A neutral static band is omitted by the hybrid/fixed static cascade; the
+// standalone interactive bank keeps its neutral filter memories, so do not
+// skip its geometry updates. Spectral nodes have independent audible masks.
+inline AutomaticHostControls withoutDormantEdits(const AutomaticHostControls& next,const AutomaticHostControls& previous,AutomaticEQBridge::Kind kind) noexcept {
+    auto comparable=next;
+    if(next.fixed.base.phase!=0.f||previous.fixed.base.phase!=0.f||next.fixed.nodeModes!=previous.fixed.nodeModes)return comparable;
+    for(unsigned i=0;i<slotCount;++i){
+        auto& dst=comparable.fixed.base.bands[i];const auto& old=previous.fixed.base.bands[i];
+        if(dst[enabled]!=old[enabled]||dst[shape]!=old[shape]||dst[placement]!=old[placement]||dst[dynamic]!=old[dynamic])continue;
+        if(dst[enabled]==0.f){for(unsigned f:{hz,gain,q,shelf,threshold,ratio,knee,attack,release,range,rms})dst[f]=old[f];continue;}
+        if(next.fixed.nodeModes[i]!=0.f||dst[dynamic]!=0.f)continue;
+        // Conventional detector controls are not consulted by static bands.
+        for(unsigned f:{source,detector,threshold,ratio,knee,attack,release,range,rms,autoThreshold,autoTiming})dst[f]=old[f];
+        if((kind==AutomaticEQBridge::Kind::hybridIncremental||kind==AutomaticEQBridge::Kind::fixed)&&dst[shape]<=2.f&&dst[gain]==0.f&&old[gain]==0.f)
+            for(unsigned f:{hz,q,shelf})dst[f]=old[f];
+    }
+    return comparable;
+}
 // A narrow incremental route: no changes to base audio, legacy regions,
 // topology, source or shared detector settings. Only enabled spectral nodes
 // may edit attack/release; their conventional dynamics flag is off.
@@ -143,10 +164,11 @@ public:
         if(static_cast<unsigned>(c.budgetChoice)!=preparedChoice||d>bridge.latencySamples()){finish(c,Status::needsPrepare);return;}
         // Preserve the last accepted DSP request even after a rejected edit.
         // A no-op is still an accepted control snapshot, not a new DSP bank.
-        if(sameEffectiveHostRequest(c,lastAccepted)){
+        const auto comparable=withoutDormantEdits(c,lastAccepted,bridge.requestedBank().kind);
+        if(sameEffectiveHostRequest(comparable,lastAccepted)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
-        if((spectralTimingOnly(c,lastAccepted)||spectralMaskOnly(c,lastAccepted)||spectralDepthOnly(c,lastAccepted))&&bridge.submitSpectralTiming(cfg.spectral,true)){
+        if((spectralTimingOnly(comparable,lastAccepted)||spectralMaskOnly(comparable,lastAccepted)||spectralDepthOnly(comparable,lastAccepted))&&bridge.submitSpectralTiming(cfg.spectral,true)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         const auto result=bridge.submit(cfg);
