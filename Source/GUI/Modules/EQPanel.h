@@ -904,10 +904,10 @@ private:
     }
     void showPresetMessage(const juce::String& text){presetMessage=text;presetMessageTime=std::chrono::steady_clock::now();refreshNow();}
     static juce::String factoryDescription(int id){
-        const auto& p=factoryBank()[size_t(id-1)];const auto& c=p.controls.fixed;int bands=0,dyn=0,sp=0;
-        for(const auto& b:c.base.bands)if(b[eq::enabled]!=0){++bands;if(b[eq::dynamic]!=0)++dyn;}
-        if(c.global[eq::spectralEnabled]!=0)for(const auto& b:c.spectral)if(b[eq::spEnabled]!=0)++sp;
-        auto text=juce::String::fromUTF8(p.category.data(),int(p.category.size()))+" | "+juce::String(bands)+" bands, "+juce::String(dyn)+" dynamic, "+juce::String(sp)+" spectral | "+(c.base.phase==2?"Linear":c.base.phase==1?"Analog (exp.)":"Minimum");
+        const auto& p=factoryBank()[size_t(id-1)];const auto& c=p.controls.fixed;int bands=0,dyn=0,sp=0,legacy=0;
+        for(unsigned i=0;i<eq::slotCount;++i)if(c.base.bands[i][eq::enabled]!=0){++bands;if(c.nodeModes[i]!=0.f)++sp;else if(c.base.bands[i][eq::dynamic]!=0)++dyn;}
+        if(c.global[eq::spectralEnabled]!=0)for(const auto& b:c.spectral)if(b[eq::spEnabled]!=0)++legacy;
+        auto text=juce::String::fromUTF8(p.category.data(),int(p.category.size()))+" | "+juce::String(bands)+" bands, "+juce::String(dyn)+" dynamic, "+juce::String(sp)+" spectral nodes"+(legacy?" + "+juce::String(legacy)+" legacy regions":juce::String{})+" | "+(c.base.phase==2?"Linear":c.base.phase==1?"Analog (exp.)":"Minimum");
         if(p.stereoOnly)text+=" | Stereo only";return text;
     }
     static bool samePreset(const eq::EQPresetState& a,const eq::EQPresetState& b){eq::AutomaticHostControls x,y;x.fixed=a.controls;y.fixed=b.controls;return a.bypass==b.bypass&&a.autoGainDb==b.autoGainDb&&x==y;}

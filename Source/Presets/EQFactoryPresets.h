@@ -7,6 +7,17 @@ struct Preset { std::string_view category, name; AutomaticHostControls controls;
 inline void put(AutomaticHostControls& c,unsigned i,SlotShape s,Placement p,float f,float g,float qq,float o,float d,float th,float r,float a,float rel) noexcept {
  auto& b=c.fixed.base.bands[i]; b[enabled]=1; b[shape]=static_cast<float>(s); b[placement]=static_cast<float>(p); b[hz]=f; b[gain]=g; b[q]=qq; b[order]=o; b[dynamic]=d!=0; b[range]=d; b[threshold]=th; b[ratio]=r; b[attack]=a; b[release]=rel; }
 inline void spectral(AutomaticHostControls& c,unsigned i,float lo,float hi,float cut,float prom) noexcept { auto& b=c.fixed.spectral[i]; c.fixed.global[spectralEnabled]=1; b[spEnabled]=1;b[spLow]=lo;b[spHigh]=hi;b[spCut]=cut;b[spProminence]=prom; }
+// Legacy hard regions are retained for recipes requiring unlinked stereo.
+// A spectral Bell has half-depth at +/-1/(2Q) octaves. Match the old
+// interval's geometric centre and half-depth endpoints, not its hard mask.
+inline void spectralNode(AutomaticHostControls& c,unsigned i,float lo,float hi,float cut,KeySource key=KeySource::internal) noexcept {
+ auto& b=c.fixed.base.bands[i];
+ b[enabled]=1.f;b[shape]=static_cast<float>(SlotShape::bell);b[placement]=static_cast<float>(Placement::stereo);
+ b[hz]=static_cast<float>(std::sqrt(double(lo)*hi));b[q]=static_cast<float>(std::clamp(1./std::log2(double(hi)/lo),.1,30.));
+ b[gain]=0.f;b[dynamic]=0.f;b[range]=-cut;b[source]=static_cast<float>(key);
+ b[ratio]=spFields[spRatio].initial;b[attack]=spFields[spAttack].initial;b[release]=spFields[spRelease].initial;
+ c.fixed.nodeModes[i]=1.f;
+}
 inline constexpr std::size_t factoryPresetCount=204;
 // Allocate the catalogue on the heap: 204 complete control snapshots can exceed
 // the available Windows message-thread stack when opening an editor.
@@ -104,7 +115,7 @@ put(p.controls,1,SlotShape::highShelf,Placement::stereo,9500.0f,0.7f,0.707f,2.0f
 }
 { auto& p=result[22]; p.category="Mastering"; p.name="Spectral restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,10000.0f,0.4f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,2200.0f,6500.0f,1.5f,8.0f);
+spectralNode(p.controls,1,2200.0f,6500.0f,1.5f);
 }
 { auto& p=result[23]; p.category="Mastering"; p.name="Analog broad balance"; p.controls.fixed.base.phase=1.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowShelf,Placement::stereo,100.0f,0.6f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -126,7 +137,7 @@ put(p.controls,0,SlotShape::highShelf,Placement::side,7500.0f,1.2f,0.707f,2.0f,0
 put(p.controls,1,SlotShape::bell,Placement::side,300.0f,-0.7f,1.0f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[28]; p.category="Mix Bus"; p.name="Smooth spectral bus"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,1800.0f,8000.0f,2.5f,7.0f);
+spectralNode(p.controls,0,1800.0f,8000.0f,2.5f);
 }
 { auto& p=result[29]; p.category="Drums"; p.name="Kick weight"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,55.0f,2.5f,0.9f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -169,7 +180,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,500.0f,-1.6f,0.9f,2.0f,0.0f,-
 }
 { auto& p=result[38]; p.category="Drums"; p.name="Cymbal softener"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,8000.0f,-1.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,5500.0f,14000.0f,4.0f,7.0f);
+spectralNode(p.controls,1,5500.0f,14000.0f,4.0f);
 }
 { auto& p=result[39]; p.category="Drums"; p.name="Hi hat clarity"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,380.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -225,7 +236,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,1800.0f,1.7f,0.9f,2.0f,0.0f,-
 put(p.controls,2,SlotShape::highCut,Placement::stereo,8500.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[51]; p.category="Guitar"; p.name="Distortion edge smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,2300.0f,8000.0f,4.0f,7.0f);
+spectralNode(p.controls,0,2300.0f,8000.0f,4.0f);
 }
 { auto& p=result[52]; p.category="Guitar"; p.name="Nylon warmth"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,110.0f,0.0f,0.707f,1.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -242,7 +253,7 @@ put(p.controls,3,SlotShape::highShelf,Placement::stereo,11500.0f,1.0f,0.707f,2.0
 put(p.controls,0,SlotShape::bell,Placement::stereo,6500.0f,0.0f,2.2f,2.0f,-5.0f,-28.0f,3.0f,2.0f,80.0f);
 }
 { auto& p=result[55]; p.category="Vocals"; p.name="Spectral sibilance"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,4800.0f,11500.0f,5.0f,7.0f);
+spectralNode(p.controls,0,4800.0f,11500.0f,5.0f);
 }
 { auto& p=result[56]; p.category="Vocals"; p.name="Nasal correction"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,1050.0f,-2.5f,2.0f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -288,7 +299,7 @@ put(p.controls,0,SlotShape::lowShelf,Placement::stereo,150.0f,0.8f,0.707f,2.0f,0
 put(p.controls,1,SlotShape::bell,Placement::side,2500.0f,-1.0f,0.9f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[66]; p.category="Synth"; p.name="Lead spectral smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,1500.0f,6500.0f,3.5f,7.0f);
+spectralNode(p.controls,0,1500.0f,6500.0f,3.5f);
 }
 { auto& p=result[67]; p.category="Brass"; p.name="Sax resonance"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,2700.0f,0.0f,2.4f,2.0f,-4.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -303,7 +314,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,2400.0f,-1.5f,1.0f,2.0f,0.0f,
 put(p.controls,2,SlotShape::highShelf,Placement::stereo,10000.0f,0.8f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[70]; p.category="Strings"; p.name="Bowed edge restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,2200.0f,5500.0f,3.0f,7.0f);
+spectralNode(p.controls,0,2200.0f,5500.0f,3.0f);
 }
 { auto& p=result[71]; p.category="Sends"; p.name="Reverb cleanup"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,210.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -385,12 +396,12 @@ put(p.controls,1,SlotShape::highShelf,Placement::stereo,12000.0f,0.5f,0.707f,2.0
 }
 { auto& p=result[89]; p.category="Mastering"; p.name="Spectral bass definition"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,24.0f,0.0f,0.707f,1.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,80.0f,280.0f,1.4f,8.0f);
+spectralNode(p.controls,1,80.0f,280.0f,1.4f);
 }
 { auto& p=result[90]; p.category="Mastering"; p.name="Spectral upper-mid polish"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,10000.0f,0.5f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,1800.0f,4100.0f,1.3f,8.0f);
-spectral(p.controls,1,4200.0f,9000.0f,1.1f,9.0f);
+spectralNode(p.controls,1,1800.0f,4100.0f,1.3f);
+spectralNode(p.controls,2,4200.0f,9000.0f,1.1f);
 }
 { auto& p=result[91]; p.category="Mastering"; p.name="Transient treble guard"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,9000.0f,0.0f,0.707f,2.0f,-1.8f,-22.0f,2.5f,2.0f,65.0f);
@@ -431,7 +442,7 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,230.0f,-1.0f,1.0f,2.0f,0.0f,-
 put(p.controls,1,SlotShape::bell,Placement::stereo,2200.0f,-1.5f,1.4f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[101]; p.category="Mix Bus"; p.name="Cohesive spectral top"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,4200.0f,13000.0f,2.2f,8.0f);
+spectralNode(p.controls,0,4200.0f,13000.0f,2.2f);
 }
 { auto& p=result[102]; p.category="Vocals"; p.name="Baritone chest restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,65.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -461,7 +472,7 @@ put(p.controls,0,SlotShape::lowShelf,Placement::stereo,180.0f,0.0f,0.707f,2.0f,-
 put(p.controls,1,SlotShape::lowCut,Placement::stereo,55.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[108]; p.category="Vocals"; p.name="Breath peak reduction"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,7800.0f,15000.0f,3.8f,8.0f);
+spectralNode(p.controls,0,7800.0f,15000.0f,3.8f);
 }
 { auto& p=result[109]; p.category="Vocals"; p.name="Mouth resonance control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,950.0f,0.0f,3.0f,2.0f,-4.0f,-28.0f,3.0f,4.0f,80.0f);
@@ -506,7 +517,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,210.0f,1.5f,1.0f,2.0f,0.0f,-2
 put(p.controls,0,SlotShape::bell,Placement::stereo,390.0f,0.0f,3.5f,2.0f,-5.0f,-22.0f,4.0f,6.0f,180.0f);
 }
 { auto& p=result[119]; p.category="Drums"; p.name="Ride bell smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,2400.0f,7500.0f,3.5f,8.0f);
+spectralNode(p.controls,0,2400.0f,7500.0f,3.5f);
 }
 { auto& p=result[120]; p.category="Drums"; p.name="Shaker separation"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,700.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -537,7 +548,7 @@ put(p.controls,1,SlotShape::bell,Placement::stereo,45.0f,0.0f,1.0f,2.0f,-3.0f,-1
 }
 { auto& p=result[127]; p.category="Bass"; p.name="Distorted bass fizz"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highCut,Placement::stereo,9500.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,2300.0f,6800.0f,4.0f,7.0f);
+spectralNode(p.controls,1,2300.0f,6800.0f,4.0f);
 }
 { auto& p=result[128]; p.category="Bass"; p.name="Kick pocket external"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,65.0f,0.0f,1.1f,2.0f,-4.0f,-25.0f,4.0f,8.0f,130.0f);
@@ -584,7 +595,7 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,410.0f,-2.3f,1.3f,2.0f,0.0f,-
 put(p.controls,1,SlotShape::highShelf,Placement::stereo,8500.0f,0.8f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[139]; p.category="Keys"; p.name="Electric piano bell peaks"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,1700.0f,5700.0f,3.0f,7.0f);
+spectralNode(p.controls,0,1700.0f,5700.0f,3.0f);
 }
 { auto& p=result[140]; p.category="Keys"; p.name="Clavinet rhythmic edge"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,110.0f,0.0f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -603,7 +614,7 @@ put(p.controls,0,SlotShape::bell,Placement::stereo,280.0f,-2.1f,1.0f,2.0f,0.0f,-
 put(p.controls,1,SlotShape::bell,Placement::side,150.0f,-1.1f,1.0f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[144]; p.category="Synth"; p.name="FM metallic restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,2200.0f,11500.0f,4.0f,8.0f);
+spectralNode(p.controls,0,2200.0f,11500.0f,4.0f);
 }
 { auto& p=result[145]; p.category="Synth"; p.name="Mono lead projection"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::bell,Placement::stereo,900.0f,1.2f,0.8f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -612,8 +623,8 @@ put(p.controls,2,SlotShape::lowCut,Placement::stereo,100.0f,0.0f,0.707f,1.0f,0.0
 }
 { auto& p=result[146]; p.category="Synth"; p.name="Ambient pad spectral space"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,150.0f,0.0f,0.707f,1.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,450.0f,1600.0f,2.1f,8.0f);
-spectral(p.controls,1,2200.0f,5500.0f,2.0f,8.0f);
+spectralNode(p.controls,1,450.0f,1600.0f,2.1f);
+spectralNode(p.controls,2,2200.0f,5500.0f,2.0f);
 }
 { auto& p=result[147]; p.category="Synth"; p.name="Chiptune softening"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,4500.0f,-2.2f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -698,55 +709,54 @@ put(p.controls,2,SlotShape::bell,Placement::stereo,2400.0f,0.0f,1.0f,2.0f,-2.0f,
 put(p.controls,3,SlotShape::highShelf,Placement::stereo,9000.0f,0.0f,0.707f,2.0f,-2.0f,-27.0f,2.0f,4.0f,90.0f);
 }
 { auto& p=result[169]; p.category="Spectral Dynamics"; p.name="Sub resonance focus"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,35.0f,100.0f,3.0f,8.0f);
+spectralNode(p.controls,0,35.0f,100.0f,3.0f);
 }
 { auto& p=result[170]; p.category="Spectral Dynamics"; p.name="Bass note smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,100.0f,260.0f,3.0f,7.0f);
+spectralNode(p.controls,0,100.0f,260.0f,3.0f);
 }
 { auto& p=result[171]; p.category="Spectral Dynamics"; p.name="Low-mid room resonance"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,220.0f,620.0f,4.0f,7.0f);
+spectralNode(p.controls,0,220.0f,620.0f,4.0f);
 }
 { auto& p=result[172]; p.category="Spectral Dynamics"; p.name="Boxy midrange restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,480.0f,1000.0f,3.5f,7.0f);
+spectralNode(p.controls,0,480.0f,1000.0f,3.5f);
 }
 { auto& p=result[173]; p.category="Spectral Dynamics"; p.name="Nasal overtone control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,850.0f,1900.0f,4.0f,7.0f);
+spectralNode(p.controls,0,850.0f,1900.0f,4.0f);
 }
 { auto& p=result[174]; p.category="Spectral Dynamics"; p.name="Presence peak control"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,1600.0f,3300.0f,3.5f,8.0f);
+spectralNode(p.controls,0,1600.0f,3300.0f,3.5f);
 }
 { auto& p=result[175]; p.category="Spectral Dynamics"; p.name="Upper mid bite restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,3200.0f,5500.0f,4.0f,7.0f);
+spectralNode(p.controls,0,3200.0f,5500.0f,4.0f);
 }
 { auto& p=result[176]; p.category="Spectral Dynamics"; p.name="Sibilance narrow focus"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,5600.0f,8200.0f,5.0f,7.0f);
+spectralNode(p.controls,0,5600.0f,8200.0f,5.0f);
 }
 { auto& p=result[177]; p.category="Spectral Dynamics"; p.name="Air band smoothing"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,9800.0f,16000.0f,3.0f,9.0f);
+spectralNode(p.controls,0,9800.0f,16000.0f,3.0f);
 }
 { auto& p=result[178]; p.category="Spectral Dynamics"; p.name="Broad resonance scan"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,150.0f,14000.0f,2.5f,9.0f);
+spectralNode(p.controls,0,150.0f,14000.0f,2.5f);
 }
 { auto& p=result[179]; p.category="Spectral Dynamics"; p.name="Dual range precision"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,250.0f,750.0f,3.0f,8.0f);
-spectral(p.controls,1,2500.0f,6000.0f,3.0f,8.0f);
+spectralNode(p.controls,0,250.0f,750.0f,3.0f);
+spectralNode(p.controls,1,2500.0f,6000.0f,3.0f);
 }
 { auto& p=result[180]; p.category="Spectral Dynamics"; p.name="Three-zone refinement"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,100.0f,350.0f,2.0f,8.0f);
-spectral(p.controls,1,700.0f,2600.0f,2.0f,8.0f);
-spectral(p.controls,2,3800.0f,12000.0f,2.0f,9.0f);
+spectralNode(p.controls,0,100.0f,350.0f,2.0f);
+spectralNode(p.controls,1,700.0f,2600.0f,2.0f);
+spectralNode(p.controls,2,3800.0f,12000.0f,2.0f);
 }
 { auto& p=result[181]; p.category="Spectral Dynamics"; p.name="Linear polish plus peaks"; p.controls.fixed.base.phase=2.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::highShelf,Placement::stereo,10500.0f,0.7f,0.707f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
-spectral(p.controls,0,2200.0f,7500.0f,2.0f,8.0f);
+spectralNode(p.controls,1,2200.0f,7500.0f,2.0f);
 }
 { auto& p=result[182]; p.category="Spectral Dynamics"; p.name="Unlinked stereo detail"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 spectral(p.controls,0,1800.0f,9500.0f,3.0f,8.0f);
 p.controls.fixed.spectral[0][spLink]=0.0f;
 }
 { auto& p=result[183]; p.category="Spectral Dynamics"; p.name="Pre-chain overtone restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,1200.0f,6500.0f,3.0f,8.0f);
-p.controls.fixed.spectral[0][spSource]=1.0f;
+spectralNode(p.controls,0,1200.0f,6500.0f,3.0f,KeySource::pre);
 }
 { auto& p=result[184]; p.category="Mid/Side"; p.name="Center low-end clarity"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=true;
 put(p.controls,0,SlotShape::bell,Placement::mid,125.0f,-1.4f,1.0f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
@@ -797,7 +807,7 @@ put(p.controls,1,SlotShape::highCut,Placement::stereo,3200.0f,0.0f,0.707f,2.0f,0
 put(p.controls,2,SlotShape::bell,Placement::stereo,700.0f,2.0f,1.0f,2.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);
 }
 { auto& p=result[197]; p.category="Sends"; p.name="Reverb resonance restraint"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
-spectral(p.controls,0,900.0f,5200.0f,3.0f,8.0f);
+spectralNode(p.controls,0,900.0f,5200.0f,3.0f);
 }
 { auto& p=result[198]; p.category="Creative"; p.name="AM radio narrow"; p.controls.fixed.base.phase=0.0f; p.stereoOnly=false;
 put(p.controls,0,SlotShape::lowCut,Placement::stereo,360.0f,0.0f,0.707f,6.0f,0.0f,-24.0f,3.0f,12.0f,120.0f);

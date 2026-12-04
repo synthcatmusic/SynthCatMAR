@@ -16,7 +16,7 @@ int main() {
    if(!names.insert(std::string(p.category)+"/"+std::string(p.name)).second) ++failures;
    for(double fs:{44100.,48000.,96000.}) for(unsigned width:{1u,2u}){
      FixedEQConfiguration cfg;
-     bool decoded=decodeFixedHostControls(p.controls.fixed,fs,width,cfg);
+     bool decoded=decodeUnifiedHostControls(p.controls.fixed,fs,width,cfg);
      if(width==1 && p.stereoOnly){ if(decoded)++failures; else ++monoRejected; continue; }
      unsigned delay=0;
      if(!decoded || !LiveFixedLatencyEQBridge::requiredLatency(cfg,delay)){std::cerr<<"decode "<<p.name<<" "<<fs<<" "<<width<<"\n";++failures;continue;}
