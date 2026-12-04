@@ -384,6 +384,7 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
 
 std::uint64_t SynthCatProcessor::requestEQAutoGain() noexcept{return eqModule&&eqStreamActive()?eqModule->requestAutoGain():0;}
 void SynthCatProcessor::cancelEQAutoGain() noexcept{if(eqModule)eqModule->cancelAutoGain();}
+std::uint64_t SynthCatProcessor::eqAutoGainCommand() const noexcept{return eqModule?eqModule->getAutoGainCommand():0;}
 bool SynthCatProcessor::readEQAutoGain(synthcat::eq::EQAutoGain::Result& out) noexcept{return eqModule&&eqStreamActive()&&eqModule->readAutoGain(out);}
 bool SynthCatProcessor::setEQAutoGainDb(float db)
 {
