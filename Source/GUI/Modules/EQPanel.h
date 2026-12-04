@@ -8,6 +8,7 @@
 #include "FineQLayout.h"
 #include "FineQCurveGeometry.h"
 #include "FineQSpectralTrace.h"
+#include "FineQEffectiveResponse.h"
 #include "EQSpectrumModel.h"
 #include <chrono>
 #include "EQInspector.h"
@@ -145,6 +146,14 @@ public:
     void visibilityChanged() override {if(isVisible()){refreshNow();startTimerHz(30);}else{stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
+    bool hasEffectiveResponse() const noexcept {
+        return effectiveAllowed&&effectiveCurve.valid&&hasCurrentCurve()&&hasLive&&!bypass.getToggleState()&&
+            effectiveCurve.generation==effectiveGeneration&&effectiveCurve.bankRevision==snapshot.bankRevision&&
+            snapshot.bankRevision==processor.eqAppliedRevision()&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&
+            snapshot.targetRevision==0&&processor.eqControlStatus()==1&&
+            snapshot.sampleClock>=effectiveCurve.sampleClock&&snapshot.sampleClock-effectiveCurve.sampleClock<=static_cast<std::uint64_t>(rate*.25)&&
+            std::chrono::steady_clock::now()-lastDisplay<std::chrono::milliseconds(750);
+    }
     bool hasSelectedSpectralDetail() const noexcept {
         return cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&
             controls.fixed.base.bands[selected][eq::enabled]!=0.f&&hasCurrentCurve()&&hasLive&&
@@ -173,7 +182,8 @@ public:
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
-        if(!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels){
+        const bool changed=!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels;
+        if(changed){
             const bool geometryChanged=nextRate!=rate||nextChannels!=channels;
             const bool responseChanged=!requested||geometryChanged||!sameRequestedGraph(previous.fixed,controls.fixed);
             if(geometryChanged)curve.valid=false;
@@ -199,6 +209,7 @@ public:
                 }
             }else liveDynamicValid=true;
         }
+        updateEffective(changed);
         const auto control=processor.eqControlStatus();
         const juce::StringArray names{"Stopped","Accepted","Rejected","Unavailable","Needs prepare","Busy"};
         auto label=control>=0&&control<names.size()?names[control]:juce::String("Unavailable");
@@ -302,8 +313,10 @@ public:
             if(liveDynamicValid&&graphSelection[selected]&&hasCurrentCurve())
                 drawCurve(g,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
             if(hasSelectedSpectralDetail())drawSpectralDetail(g);
-            drawCurve(g,curve.left,theme::text.withAlpha(alpha),2.f);
-            if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha),1.5f);
+            const bool effective=hasEffectiveResponse();
+            drawCurve(g,curve.left,theme::text.withAlpha(alpha*(effective?.45f:1.f)),effective?1.f:2.f);
+            if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha*(effective?.40f:1.f)),1.5f);
+            if(effective)drawEffective(g);
          }
          for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)&&viewport.contains(scale.x(controls.fixed.base.bands[i][eq::hz]))){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);
             if(controls.fixed.nodeModes[i]!=0.f){const bool active=hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[i]&&on;g.setColour(juce::Colours::orange.withAlpha(active?1.f:.55f));g.drawEllipse(pt.x-11,pt.y-11,22,22,active?2.f:1.f);}
@@ -315,7 +328,7 @@ public:
          if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
-        g.setColour(theme::textDim);auto legend=juce::String(curve.valid&&curve.revision==revision&&validRequest?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid)legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
+        g.setColour(theme::textDim);auto legend=juce::String(hasEffectiveResponse()?"Base dim | Effective estimate L gold / R lavender | row power":hasCurrentCurve()?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid)legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLive&&snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.spectralNodeActive[selected])legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
         if(hasSelectedSpectralDetail())legend+=" | Selected spectral cuts (max ch)";
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
@@ -634,6 +647,41 @@ private:
     float graphX(double full) const noexcept{return graph.getX()+graph.getWidth()*static_cast<float>(viewport.toView(full));}
     juce::Point<float> node(unsigned i) const noexcept {const auto& b=controls.fixed.base.bands[i];EQGraphScale scale(rate);const bool g=b[eq::shape]<=2||b[eq::shape]==7||b[eq::shape]==8;return {graphX(scale.x(b[eq::hz])),graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::nodeY(g?b[eq::gain]:0,verticalDb))};}
     static juce::Colour colour(unsigned i){return juce::Colour::fromHSV(std::fmod(.52f+.618034f*static_cast<float>(i),1.f),.7f,.92f,1.f);}
+    void updateEffective(bool changed){
+        const bool dynamic=std::any_of(snapshot.dynamic.begin(),snapshot.dynamic.end(),[](const auto& d){return d.active;});
+        const bool allowed=hasCurrentCurve()&&hasLive&&snapshot.sampleClock!=0&&snapshot.bankRevision!=0&&
+            snapshot.targetRevision==0&&snapshot.sampleRate==rate&&snapshot.channels==channels&&
+            snapshot.bankRevision==processor.eqRequestedBankRevision()&&snapshot.bankRevision==processor.eqAppliedRevision()&&
+            processor.eqControlStatus()==1&&!bypass.getToggleState()&&(dynamic||snapshot.spectral.frames>0)&&
+            std::chrono::steady_clock::now()-lastDisplay<std::chrono::milliseconds(750);
+        if(changed||allowed!=effectiveAllowed||(allowed&&(snapshot.bankRevision!=effectiveBank||snapshot.sampleClock<effectiveRequestedClock))){
+            ++effectiveGeneration;effectiveCurve.valid=false;effectiveRequestedClock=0;
+        }
+        effectiveAllowed=allowed;
+        if(allowed&&snapshot.sampleClock!=effectiveRequestedClock){
+            fineq::EffectiveRequest request;
+            if(eq::decodeUnifiedHostControls(controls.fixed,rate,channels,request.config)){
+                request.snapshot=snapshot;request.left=curve.left;request.right=curve.right;request.generation=effectiveGeneration;
+                effectiveWorker.request(request);effectiveRequestedClock=snapshot.sampleClock;effectiveBank=snapshot.bankRevision;
+            }
+        }
+        fineq::EffectiveResult next;
+        if(effectiveWorker.read(next)&&allowed&&next.generation==effectiveGeneration&&next.bankRevision==snapshot.bankRevision)
+            effectiveCurve=std::move(next);
+    }
+    void drawEffective(juce::Graphics& g){
+        juce::Path left,right;bool different=false;
+        for(unsigned i=0;i<effectiveCurve.count;++i){
+            const auto& p=effectiveCurve.points[i];const auto x=graphX(p.x);
+            const auto yl=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.left,verticalDb));
+            const auto yr=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.right,verticalDb));
+            if(i==0){left.startNewSubPath(x,yl);right.startNewSubPath(x,yr);}
+            else{left.lineTo(x,yl);right.lineTo(x,yr);}
+            different|=std::abs(p.left-p.right)>1.e-4f;
+        }
+        g.setColour(juce::Colour(0xfff0d384));g.strokePath(left,juce::PathStrokeType(2.f));
+        if(effectiveCurve.channels==2&&different){g.setColour(juce::Colour(0xffc7b5ee));g.strokePath(right,juce::PathStrokeType(1.5f));}
+    }
     void drawSpectralDetail(juce::Graphics& g){
         juce::Path fill,trace;bool first=true;
         const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
@@ -719,6 +767,10 @@ private:
     unsigned liveDynamicSlot=eq::slotCount;std::uint64_t liveDynamicRevision=0;
     double liveDynamicDb=0.;bool liveDynamicValid=false;
     std::chrono::steady_clock::time_point lastDisplay{};
+    fineq::EffectiveWorker effectiveWorker;
+    fineq::EffectiveResult effectiveCurve;
+    std::uint64_t effectiveGeneration=0,effectiveBank=0,effectiveRequestedClock=0;
+    bool effectiveAllowed=false;
     std::uint64_t revision=0;double rate=48000.;unsigned channels=2,selected=0;bool requested=false,validRequest=false,hasLive=false;
     struct GroupDrag {
         eq::EQPresetState base,expected;fineq::Selection targets;fineq::Modifiers modifiers;

@@ -209,23 +209,24 @@ void runTest() override {
  panel->selectGraphNode(nodeSlot,Action::select);panel->refreshNow();
  juce::AudioBuffer<float> spectralAudio(2,257);const auto detailDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
  const auto detailHz=double(raw(nodeSlot,hz));unsigned detailClock=0;
- while(!panel->hasSelectedSpectralDetail()&&std::chrono::steady_clock::now()<detailDeadline){
+ while((!panel->hasSelectedSpectralDetail()||!panel->hasEffectiveResponse())&&std::chrono::steady_clock::now()<detailDeadline){
     for(int i=0;i<257;++i){const float v=.2f*float(std::sin(6.283185307179586*detailHz*detailClock++/48000.));spectralAudio.setSample(0,i,v);spectralAudio.setSample(1,i,v);}
     p->processBlock(spectralAudio,midi);panel->refreshNow();
  }
- expect(panel->hasSelectedSpectralDetail());
- if(panel->hasSelectedSpectralDetail()){
+ expect(panel->hasSelectedSpectralDetail());expect(panel->hasEffectiveResponse());
+ if(panel->hasSelectedSpectralDetail()&&panel->hasEffectiveResponse()){
     if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
         auto spectralImage=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
         juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_eq_spectral_selected.png");
         target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(spectralImage,*out);
     }
     expect(captureEQPreset(p->apvts,before));
+    expect(panel->setVerticalRange(6.));expect(panel->hasEffectiveResponse());expect(panel->setVerticalRange(30.));
     cutsToggle->setToggleState(false,juce::sendNotificationSync);expect(!panel->hasSelectedSpectralDetail());
     cutsToggle->setToggleState(true,juce::sendNotificationSync);
     expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  }
- panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expectEquals(p->getLatencySamples(),spectralLatency);
+ panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expect(panel->hasEffectiveResponse());expectEquals(p->getLatencySamples(),spectralLatency);
  begin("Floating island hides irrelevant gain for cut filters without erasing it");
  panel->selectGraphNode(0,Action::select);const auto storedGain=raw(0,gain);
  shape->setSelectedId(4,juce::sendNotificationSync);
