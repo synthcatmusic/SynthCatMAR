@@ -7,6 +7,7 @@
 #include "AutomaticEQHostControls.h"
 #include "EQProgrammeCapture.h"
 #include "EQAutoGain.h"
+#include "EQAutoGainTransport.h"
 #include "../LockFreeSnapshot.h"
 #include <chrono>
 #include <thread>
@@ -34,7 +35,7 @@ public:
     };
     void stopControl() noexcept {autoGainAvailable.store(false,std::memory_order_release);cancelAutoGain();displayAvailable.store(false,std::memory_order_release);stop.store(true,std::memory_order_release);if(worker.joinable())worker.join();status.store(Status::stopped,std::memory_order_release);}
     void prepare(double sr,int,int channels) override {
-        stopControl();ready=false;programme.reset();
+        stopControl();ready=false;programme.reset();autoGainTransport={};
         if(channels!=1&&channels!=2){status.store(Status::unavailable);return;}
         width=static_cast<unsigned>(channels);
         if(!phase){status.store(Status::unavailable);return;}
@@ -75,7 +76,7 @@ public:
         try{worker=std::thread([this,initial]{run(initial);});}
         catch(...){status.store(Status::unavailable,std::memory_order_release);}
     }
-    void reset() noexcept override{if(ready){if(automatic){automaticController.reset();programme.reset();if(autoGain){autoGain->reset(autoGainCommand.load(std::memory_order_acquire));publishAutoGain();}}else if(fixedModule)fixedModule->reset();else bridge.reset();}}
+    void reset() noexcept override{if(ready){if(automatic){automaticController.reset();programme.reset();if(autoGain){autoGain->reset(autoGainTransport.token());publishAutoGain();}}else if(fixedModule)fixedModule->reset();else bridge.reset();}}
     int getLatencySamples() const noexcept override{return !ready?0:automatic?static_cast<int>(automaticController.latencySamples()):fixedModule?fixedModule->getLatencySamples():0;}
     bool usesSidechain() const noexcept override{return true;}
     void process(float* const* ch,int count,int n) noexcept override {
@@ -111,6 +112,10 @@ public:
     // Applied gain belongs to APVTS; lifecycle changes only invalidate measurement.
     float getAutoGainDb() const noexcept{return autoGainRaw?autoGainRaw->load(std::memory_order_relaxed):0.f;}
     std::uint64_t getAutoGainCommand() const noexcept{return autoGainCommand.load(std::memory_order_acquire);}
+    // Audio owner, once before ModuleChain splits a host callback into segments.
+    void observeAutoGainTransport(std::uint64_t token,std::uint32_t count,bool eligible,std::optional<std::int64_t> position) noexcept {
+        if(automatic)autoGainTransport.observe(token,count,eligible,position);
+    }
     bool readAutoGain(eq::EQAutoGain::Result& out) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return false;
         AutoGainPublication published;autoGainMailbox.read(published);out=published.result;
@@ -128,11 +133,11 @@ private:
     }
     void beginAutoGain(float* const* ch,int count,int n) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return;
-        const auto token=autoGainCommand.load(std::memory_order_acquire);
+        const auto token=autoGainTransport.token();
         const bool changed=token!=autoGain->read().token;
         if(changed)autoGainRevision=automaticController.acceptedRevision();
         const bool measuring=changed||autoGain->read().status==eq::EQAutoGain::Status::measuring;
-        autoGain->before(ch,count,n,token,measuring&&(token&1u)&&autoGainEligible(autoGainRevision));
+        autoGain->before(ch,count,n,token,measuring&&autoGainTransport.valid()&&autoGainEligible(autoGainRevision));
     }
     void endAutoGain(float* const* ch,int count,int n) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return;
@@ -182,6 +187,7 @@ private:
     static_assert(eq::EQProgrammeCapture::maxDelay>=eq::AutomaticEQBridge::maxBudget);
     eq::EQProgrammeCapture programme;
     std::unique_ptr<eq::EQAutoGain> autoGain;
+    eq::EQAutoGainTransport autoGainTransport;
     std::atomic<float>* autoGainBypass=nullptr,*autoGainRaw=nullptr;
     std::atomic<bool> autoGainAvailable{false};
     std::atomic<std::uint64_t> autoGainCommand{0};
