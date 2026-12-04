@@ -5,6 +5,7 @@
 
 #include "DSP/Analysis/AnalysisWorker.h"
 #include "DSP/Analysis/MonitorMatrix.h"
+#include "DSP/Analysis/BandAudition.h"
 #include "DSP/Chain/ModuleChain.h"
 #include "DSP/LockFree.h"
 #include "DSP/Limiter/LimiterHistory.h"
@@ -133,8 +134,14 @@ public:
     void setMonitorMode (MonitorMode mode) noexcept
     {
         if (!synthcat::dsp::validMonitorMode (mode)) mode = MonitorMode::Stereo;
+        if(mode!=MonitorMode::Stereo)stopBandSolo();
         monitorRequested.store (mode, std::memory_order_release);
     }
+    // Transient post-master listening; never part of parameters or project state.
+    bool startBandSolo(unsigned slot) noexcept;
+    void stopBandSolo() noexcept {soloRequested.store(soloNone,std::memory_order_release);}
+    bool bandSoloRequested() const noexcept {return soloRequested.load(std::memory_order_acquire)!=soloNone;}
+    bool bandSoloActive() const noexcept {return soloActive.load(std::memory_order_acquire);}
     MonitorMode getMonitorMode() const noexcept { return monitorRequested.load (std::memory_order_acquire); }
     bool monitorIsActive() const noexcept { return monitorActive.load (std::memory_order_acquire); }
 
@@ -166,6 +173,13 @@ private:
     std::atomic<std::uint32_t> displayPreferences { synthcat::state::DisplayPreferences{}.pack() };
     std::atomic<bool> analysisVisible { false };
     synthcat::dsp::MonitorMatrix monitor;
+    synthcat::dsp::BandAudition bandAudition;
+    static constexpr unsigned soloNone=24;
+    struct SoloBand {std::atomic<float>* enabled=nullptr,*hz=nullptr,*q=nullptr;};
+    std::array<SoloBand,soloNone> soloBands{};
+    std::atomic<float>* soloEQBypass=nullptr;
+    std::atomic<unsigned> soloRequested{soloNone};
+    std::atomic<bool> soloActive{false};
     std::atomic<MonitorMode> monitorRequested { MonitorMode::Stereo };
     std::atomic<bool> monitorActive { false };
     static_assert (std::atomic<MonitorMode>::is_always_lock_free && std::atomic<bool>::is_always_lock_free,

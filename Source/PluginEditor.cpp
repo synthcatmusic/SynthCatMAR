@@ -452,7 +452,7 @@ void SynthCatEditor::timerCallback()
     refreshNavigation();
     if (!processingMode && analysisPanel.isVisible() != processor.getAnalysisVisible()) updateViews();
     const auto mode = processor.getMonitorMode();
-    const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive();
+    const bool audition = mode != SynthCatProcessor::MonitorMode::Stereo || processor.monitorIsActive() || processor.bandSoloRequested() || processor.bandSoloActive();
     monitorSelector.setSelectedId (1+static_cast<int> (mode), juce::dontSendNotification);
     monitorSelector.setEnabled (!bypassButton.getToggleState() && processor.getMainBusNumInputChannels() == 2);
     monitorWarning.setText (audition ? "AUDITION ON - METERS PRE-MONITOR" : "MONITOR", juce::dontSendNotification);

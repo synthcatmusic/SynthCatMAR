@@ -95,6 +95,10 @@ public:
         advanced.setClickingTogglesState(true);advanced.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));
         advanced.onClick=[this]{setAdvancedInspectorVisible(advanced.getToggleState());};
         addAndMakeVisible(advanced);
+        solo.setComponentID("eq_band_solo");solo.setTitle("Hold to audition selected band");
+        solo.setTooltip("Hold to hear a band-pass around the selected frequency and Q, after the master chain. Release before exporting.");
+        solo.onStateChange=[this]{if(solo.isDown()){if(graphSelection[selected])processor.startBandSolo(selected);}else processor.stopBandSolo();};
+        addAndMakeVisible(solo);
         floatControls.setComponentID("eq_float_controls");floatControls.setTitle("Floating band controls");floatControls.setTooltip("Float the selected band controls. Drag the island header; narrow views dock automatically.");
         floatControls.setClickingTogglesState(true);floatControls.setToggleState(floatingRequested,juce::dontSendNotification);floatControls.setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));floatControls.onClick=[this]{setFloatingControls(floatControls.getToggleState());};addAndMakeVisible(floatControls);
         presetSearch.setComponentID("eq_preset_search");presetSearch.setTextToShowWhenEmpty("Search presets",theme::textDim);presetSearch.setTitle("Search factory EQ presets");
@@ -155,7 +159,7 @@ public:
         status.setComponentID("eq_status");status.setFont(juce::Font(juce::FontOptions(11.f)));status.setJustificationType(juce::Justification::centredLeft);
         setWantsKeyboardFocus(true);refreshNow();
     }
-    ~EQPanel() override {stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
+    ~EQPanel() override {processor.stopBandSolo();stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
     void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
@@ -205,6 +209,7 @@ public:
         analyzerMotion.update(analyzerDisplay,std::chrono::duration<double>(now.time_since_epoch()).count());
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
+        solo.setEnabled(graphSelection[selected]&&controls.fixed.base.bands[selected][eq::enabled]!=0.f&&!bypass.getToggleState()&&processor.eqStreamActive()&&processor.getMonitorMode()==SynthCatProcessor::MonitorMode::Stereo&&!processor.monitorIsActive());
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
         const bool changed=!requested||!(previous==controls)||nextRate!=rate||nextChannels!=channels;
         if(changed){
@@ -245,6 +250,7 @@ public:
         else label+="  |  Preview 48 kHz / stereo";
         if(!validRequest||(curve.revision==revision&&!curve.valid))label+="  |  Invalid curve";else if(curve.revision!=revision)label+="  |  Updating curve";
         if(bypass.getToggleState())label+="  |  EQ bypassed";
+        if(processor.bandSoloRequested()||processor.bandSoloActive())label="BAND SOLO - AUDITION ONLY | "+label;
         if(presetMessage.isNotEmpty()&&now-presetMessageTime<std::chrono::seconds(8))label=presetMessage+" | "+label;
         else if(currentFactoryId>0)label+="  |  "+factoryDescription(currentFactoryId);
         status.setColour(juce::Label::textColourId,control==2||control==4?theme::warning:theme::textDim);status.setText(label,juce::dontSendNotification);status.setTooltip(label);
@@ -287,7 +293,7 @@ public:
         const auto l=fineq::bandControlLayout(getWidth(),getHeight(),inspector.isVisible(),floatingRequested);
         const auto rect=[](fineq::LayoutRect v){return juce::Rectangle<int>(v.x,v.y,v.w,v.h);};
         auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));floatControls.setBounds(top.removeFromRight(std::min(60,std::max(0,top.getWidth()-110))).reduced(1,1));
-        auto presetRow=rect(l.presets);openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
+        auto presetRow=rect(l.presets);solo.setBounds(presetRow.removeFromRight(52).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);verticalRange.setBounds(spectrumRow.removeFromRight(std::min(86,spectrumRow.getWidth()/4)).reduced(1,1));spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(122,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(128,std::max(0,spectrumRow.getWidth()-144))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));
         auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
         inspector.setBounds(rect(l.inspector));graph=rect(l.graph).toFloat();
@@ -669,7 +675,7 @@ private:
         s.onDragStart=[this,f]{begin(f);};s.onDragEnd=[this,f]{end(f);refreshFloating();};s.onValueChange=[this,&s,f]{auto v=static_cast<float>(s.getValue());if(f==eq::range){if(!hasRangeControl()){syncControls();return;}if(controls.fixed.nodeModes[selected]!=0.f)v=std::min(v,0.f);}if(f==eq::hz)v=std::min(v,static_cast<float>(EQGraphScale(rate).topHz));if(gestures[f])write(f,v);else writeComplete(f,v);refreshNow();};}
     void begin(unsigned f){if(!gestures[f])if(auto* p=params[selected][f]){p->beginChangeGesture();gestures[f]=p;}}
     void end(unsigned f){if(auto* p=gestures[f]){p->endChangeGesture();gestures[f]=nullptr;}}
-    void endGestures(){inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
+    void endGestures(){processor.stopBandSolo();inspector.endGestures();for(unsigned f=0;f<eq::fieldCount;++f)end(f);pendingClick=false;rectangleActive=false;pendingNode=fineq::noSlot;if(groupDrag){eq::EQPresetState current;if(!eq::captureEQPreset(processor.apvts,current)||!samePreset(current,groupDrag->expected))processor.parameterHistory.invalidate();for(auto* param:groupDrag->hostGestures)param->endChangeGesture();groupDrag.reset();}rulerActive=false;}
     void write(unsigned f,float v){if(auto* p=gestures[f])p->setValueNotifyingHost(p->convertTo0to1(v));}
     void writeComplete(unsigned f,float v){const bool own=!gestures[f];begin(f);write(f,v);if(own)end(f);}
     juce::Rectangle<float> frequencyRuler() const noexcept {return graph.isEmpty()?juce::Rectangle<float>{}:juce::Rectangle<float>(graph.getX(),graph.getBottom(),graph.getWidth(),14.f);}
@@ -843,7 +849,7 @@ private:
     std::optional<juce::Point<int>> islandPosition;
     bool floatingRequested=true,floatingActive=false;
     bool telemetryNextTick=true;
-    juce::TextButton advanced{"Advanced"},floatControls{"Float"};
+    juce::TextButton advanced{"Advanced"},floatControls{"Float"},solo{"Solo"};
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};

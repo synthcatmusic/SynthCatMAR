@@ -33,6 +33,15 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool exper
     meterOverThreshold = apvts.getRawParameterValue (pid::meterOverThreshold);
     meterAutoReset     = apvts.getRawParameterValue (pid::meterAutoReset);
 
+    if(automaticEQ){
+        static_assert(soloNone==synthcat::eq::slotCount);
+        soloEQBypass=apvts.getRawParameterValue(synthcat::eq::hostBypassId);
+        for(unsigned i=0;i<soloNone;++i){
+            using namespace synthcat::eq;
+            soloBands[i]={apvts.getRawParameterValue(bandParameterId(i,enabled)),apvts.getRawParameterValue(bandParameterId(i,hz)),apvts.getRawParameterValue(bandParameterId(i,q))};
+        }
+    }
+
     jassert (bypassParameter != nullptr && inputGainDb != nullptr && outputGainDb != nullptr
             && meterOverThreshold != nullptr && meterAutoReset != nullptr);
 
@@ -83,6 +92,15 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool exper
     chain.addModule ({ "limiter", "Limiter", Anchor::Last, true }, std::move(limiter));
     chain.setBypassSource ("limiter", apvts.getRawParameterValue (pid::limiterBypass));
     chain.setGlobalBypassSource (apvts.getRawParameterValue (pid::globalBypass));
+}
+
+bool SynthCatProcessor::startBandSolo(unsigned slot) noexcept
+{
+    if(slot>=soloNone||!eqStreamActive()||isNonRealtime()||!soloEQBypass||soloEQBypass->load()!=0.f||
+       (bypassParameter&&bypassParameter->get())||getMonitorMode()!=MonitorMode::Stereo||monitorIsActive())return false;
+    const auto& b=soloBands[slot];
+    if(!b.enabled||!b.hz||!b.q||b.enabled->load()!=1.f)return false;
+    soloRequested.store(slot,std::memory_order_release);return true;
 }
 
 bool SynthCatProcessor::readEQDisplay(synthcat::eq::EQDisplaySnapshot& out) noexcept
@@ -207,6 +225,7 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     const int channels = juce::jlimit (1, kMaxChannels, getMainBusNumInputChannels());
     setMonitorMode (MonitorMode::Stereo);
     monitor.prepare (sampleRate);
+    stopBandSolo();bandAudition.prepare(sampleRate);soloActive.store(false,std::memory_order_release);
     monitorActive.store (false, std::memory_order_release);
     if(auto* b=apvts.getRawParameterValue(synthcat::eq::hostBudgetId)){const auto value=b->load();eqPreparedBudgetChoice.store(std::isfinite(value)&&value>=0&&value<=3?static_cast<unsigned>(value):4u,std::memory_order_release);}
     chain.prepare (sampleRate, channels);
@@ -229,6 +248,7 @@ void SynthCatProcessor::releaseResources()
     prepared = false;
     setMonitorMode (MonitorMode::Stereo);
     monitor.reset();
+    stopBandSolo();bandAudition.reset();soloActive.store(false,std::memory_order_release);
     monitorActive.store (false, std::memory_order_release);
     analysis->stop();
     if (eqModule) eqModule->stopControl();
@@ -301,6 +321,19 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         monitor.process (buffer.getWritePointer (0), buffer.getWritePointer (1), totalSamples, getMonitorMode());
     }
     monitorActive.store (monitor.active(), std::memory_order_release);
+    // No audition during host-declared offline rendering or either bypass.
+    if(isNonRealtime()||(bypassParameter&&bypassParameter->get())||!soloEQBypass||soloEQBypass->load()!=0.f||getMonitorMode()!=MonitorMode::Stereo||monitor.active()){
+        stopBandSolo();bandAudition.reset();
+    }else{
+        const auto slot=soloRequested.load(std::memory_order_acquire);
+        bool listen=false;double frequency=0.,quality=0.;
+        if(slot<soloNone){const auto& b=soloBands[slot];
+            listen=b.enabled&&b.hz&&b.q&&b.enabled->load()==1.f;
+            if(listen){frequency=b.hz->load();quality=b.q->load();}else stopBandSolo();
+        }
+        bandAudition.process(buffer.getWritePointer(0),numChannels==2?buffer.getWritePointer(1):nullptr,totalSamples,listen,frequency,quality);
+    }
+    soloActive.store(bandAudition.active(),std::memory_order_release);
 }
 
 juce::AudioProcessorEditor* SynthCatProcessor::createEditor()
@@ -424,6 +457,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     parameterHistory.invalidate();
+    stopBandSolo();
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
     resetAnalysisPeaks();
