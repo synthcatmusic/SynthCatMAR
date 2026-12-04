@@ -148,7 +148,8 @@ public:
         if(!a.enabled||!localStaticGainShape(a.shape)||a.shape!=b.shape||a.placement!=b.placement||a.shelfSlope!=b.shelfSlope||a.order!=b.order)return false;
         if(a.hz==b.hz&&a.q==b.q&&a.gainDb==b.gainDb)return true;
         if(a.gainDb==0.&&b.gainDb==0.){configuration.slots[id]=b;return true;}
-        transitions[id]={p,warm+fade};return true;
+        const unsigned preRoll=b.gainDb==0.?0u:warm;
+        transitions[id]={p,preRoll+fade,preRoll};return true;
     }
     StereoFrame process(StereoFrame x) noexcept {
         if(rate==0.)return x;
@@ -208,7 +209,7 @@ public:
     unsigned channels() const noexcept {return width;}
     double sampleRate() const noexcept {return rate;}
 private:
-    struct GainTransition {PreparedStaticGainSlot prepared;unsigned remaining=0;};
+    struct GainTransition {PreparedStaticGainSlot prepared;unsigned remaining=0,preRoll=0;};
     std::array<GainTransition,slotCount> transitions{};
     bool editableGain=false;unsigned warm=0,fade=1;
     void finishGainEdit(unsigned id) noexcept {
@@ -221,9 +222,9 @@ private:
         auto& t=transitions[id];const auto input=x;
         if(bands[id].enabled)bands[id].process(x,width);
         if(!t.remaining)return;
-        auto y=input;t.prepared.process(y);const unsigned elapsed=warm+fade-t.remaining+1;
-        if(elapsed==warm+fade)x=y;
-        else if(elapsed>warm){const double a=double(elapsed-warm)/fade,w=a*a*(3.-2.*a);x.left+=(y.left-x.left)*w;x.right+=(y.right-x.right)*w;}
+        auto y=input;t.prepared.process(y);const unsigned elapsed=t.preRoll+fade-t.remaining+1;
+        if(elapsed==t.preRoll+fade)x=y;
+        else if(elapsed>t.preRoll){const double a=double(elapsed-t.preRoll)/fade,w=a*a*(3.-2.*a);x.left+=(y.left-x.left)*w;x.right+=(y.right-x.right)*w;}
         if(--t.remaining==0)finishGainEdit(id);
     }
     std::array<Band,slotCount> bands{};

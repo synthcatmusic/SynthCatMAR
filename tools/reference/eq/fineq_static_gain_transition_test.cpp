@@ -12,9 +12,10 @@ int main(){
     SlotConfiguration cfg;auto& b=cfg.slots[0];b.enabled=true;b.shape=shape;b.placement=placement;b.hz=1000.;b.gainDb=0.;b.q=2.;
     ck(live->configure(fs,ch,cfg,true)&&old->configure(fs,ch,cfg)&&live->slotActive(0)&&!old->slotActive(0));
     unsigned clock=0;auto signal=[&]{const auto t=double(clock++)/fs;return StereoFrame{.12*std::sin(6283.185307179586*t),ch==2?.09*std::cos(12566.370614359172*t):0.};};
-    const unsigned warm=unsigned(std::llround(fs*.05)),fade=unsigned(std::llround(fs*.02));
+    const unsigned fade=unsigned(std::llround(fs*.02));
     PreparedStaticGainSlot p;
     for(double gain:{6.,-9.,0.,4.}){
+        const unsigned warm=gain==0.?0u:unsigned(std::llround(fs*.05));
         auto dest=cfg;auto& t=dest.slots[0];t.gainDb=gain;t.hz=gain>0.?1800.:300.;t.q=4.;
         ck(p.prepare(fs,ch,t)&&next->configure(fs,ch,dest));
         auto wrong=p;wrong.rate=fs+1.;ck(!live->adoptPreparedGainSlot(0,wrong));
