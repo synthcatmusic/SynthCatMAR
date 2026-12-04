@@ -2,6 +2,15 @@
 #include "SynthCatTest.h"
 #include <thread>
 namespace {
+// Component::findChildWithID only searches direct children. Test the actual
+// nested controls, including labelled knobs, inspector viewport and Match.
+juce::Component* findDescendant(juce::Component& parent,const juce::String& id)
+{
+    if(auto* direct=parent.findChildWithID(id))return direct;
+    for(int i=0;i<parent.getNumChildComponents();++i)
+        if(auto* match=findDescendant(*parent.getChildComponent(i),id))return match;
+    return nullptr;
+}
 class MARHistoryTests final:public synthcat::test::SynthCatTest {
 public:MARHistoryTests():SynthCatTest("MAR: global history and host gestures"){}
 void runTest() override {
@@ -67,10 +76,10 @@ void runTest() override {
  expect(!e->replayEdit(false));expectWithinAbsoluteError(input->convertFrom0to1(input->getValue()),-2.f,.001f);
  begin("Host parameter mapping follows selection and never maps latency policies or nonparameter controls");
  auto maps=[&](const char* componentID,const juce::String& parameterID){
-     auto* control=e->findChildWithID(componentID);auto* parameter=p->apvts.getParameter(parameterID);
+     auto* control=findDescendant(*e,componentID);auto* parameter=p->apvts.getParameter(parameterID);
      expect(control&&parameter,juce::String(componentID));if(control&&parameter)expectEquals(e->getControlParameterIndex(*control),parameter->getParameterIndex());
  };
- auto unmapped=[&](const char* id){auto* control=e->findChildWithID(id);expect(control!=nullptr,id);if(control)expectEquals(e->getControlParameterIndex(*control),-1);};
+ auto unmapped=[&](const char* id){auto* control=findDescendant(*e,id);expect(control!=nullptr,id);if(control)expectEquals(e->getControlParameterIndex(*control),-1);};
  maps(synthcat::params::id::inputGain,synthcat::params::id::inputGain);
  maps(synthcat::params::id::globalBypass,synthcat::params::id::globalBypass);
  auto* selector=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_select"));expect(selector!=nullptr);
@@ -82,8 +91,8 @@ void runTest() override {
  }
  unmapped("eq_budget");unmapped("eq_band_select");unmapped("eq_band_mode");
  panel->setAdvancedInspectorVisible(true);
- auto* inspectorPage=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_inspector_page"));
- auto* regionSelector=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_region_select"));
+ auto* inspectorPage=dynamic_cast<juce::ComboBox*>(findDescendant(*panel,"eq_inspector_page"));
+ auto* regionSelector=dynamic_cast<juce::ComboBox*>(findDescendant(*panel,"eq_region_select"));
  expect(inspectorPage&&regionSelector);
  if(inspectorPage&&regionSelector){
      inspectorPage->setSelectedId(3,juce::sendNotificationSync);
@@ -91,7 +100,7 @@ void runTest() override {
      maps("eq_region_low",spectralParameterId(6,spLow));
  }
  panel->setMatchVisible(true);maps(hostAutoGainId,hostAutoGainId);
- auto* applied=dynamic_cast<juce::Slider*>(panel->findChildWithID(hostAutoGainId));expect(applied&&applied->isVisible());
+ auto* applied=dynamic_cast<juce::Slider*>(findDescendant(*panel,hostAutoGainId));expect(applied&&applied->isVisible());
  if(applied){expect(!applied->getBounds().isEmpty());applied->setValue(-2.5,juce::sendNotificationSync);expectWithinAbsoluteError(p->getEQAutoGainDb(),-2.5f,.001f);}
  panel->setMatchVisible(false);e->setLimiterVisible(true);
  maps(synthcat::params::id::limiterDrive,synthcat::params::id::limiterDrive);

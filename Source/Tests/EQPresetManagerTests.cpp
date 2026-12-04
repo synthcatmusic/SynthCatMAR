@@ -85,7 +85,7 @@ void runTest() override {
  auto* eqPanel=dynamic_cast<synthcat::gui::EQPanel*>(panel);expect(eqPanel!=nullptr);if(!eqPanel)return;
  auto button=[&](const char* id){return dynamic_cast<juce::TextButton*>(panel->findChildWithID(id));};
  auto* prev=button("eq_preset_previous");auto* next=button("eq_preset_next");auto* a=button("eq_compare_a");auto* b=button("eq_compare_b");auto* copy=button("eq_compare_copy");auto* fav=button("eq_preset_favourite");auto* filter=button("eq_preset_favourites_only");expect(prev&&next&&a&&b&&copy&&fav&&filter);if(!prev||!next||!a||!b||!copy||!fav||!filter)return;
- search->setText("Mastering",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),25);
+ search->setText("Mastering",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),27); // 25 Mastering presets plus two Hybrid EQ names
  select->setSelectedId(13,juce::sendNotificationSync);expectEquals(select->getTextWhenNothingSelected(),juce::String("Air and depth"));expect(fav->isEnabled());
  EQPresetState slotA,slotB,actual;expect(captureEQPreset(p->apvts,slotA));
  next->onClick();expect(select->getTextWhenNothingSelected()!=juce::String("Air and depth"));prev->onClick();expectEquals(select->getTextWhenNothingSelected(),juce::String("Air and depth"));
@@ -118,7 +118,9 @@ void runTest() override {
     auto* hybridView=dynamic_cast<SynthCatEditor*>(hybridEditor.get());expect(hybridView!=nullptr);
     if(hybridView){
         hybridView->setEQVisible(true);
-        auto* hybridChoice=dynamic_cast<juce::ComboBox*>(hybridView->findChildWithID("eq_factory_presets"));
+        auto* hybridPanel=hybridView->findChildWithID("eq_panel");
+        expect(hybridPanel&&hybridPanel->isVisible());
+        auto* hybridChoice=hybridPanel?dynamic_cast<juce::ComboBox*>(hybridPanel->findChildWithID("eq_factory_presets")):nullptr;
         expect(hybridChoice!=nullptr);
         if(hybridChoice){
             hybridChoice->setSelectedId(205,juce::sendNotificationSync);
