@@ -213,7 +213,7 @@ public:
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
-        syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels);refreshPresetIndicators();
+        syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();
         // Frozen response with requested geometry and last applied total gain.
         // Never present it as a measured output curve or a crossfaded bank.
         liveDynamicValid=false;
@@ -260,7 +260,7 @@ public:
     bool floatingControlsActive() const noexcept {return floatingActive;}
     bool floatingPositionPinned() const noexcept {return islandPosition.has_value();}
     void resetFloatingPosition(){islandPosition.reset();refreshFloating();repaint();}
-    void clearGraphSelection(){endGestures();graphSelection.reset();selectionAnchor=fineq::noSlot;processor.selectEQSpectralDetail(eq::slotCount);refreshFloating();repaint();}
+    void clearGraphSelection(){endGestures();graphSelection.reset();selectionAnchor=fineq::noSlot;processor.selectEQSpectralDetail(eq::slotCount);if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,false);refreshFloating();repaint();}
     void setFloatingControls(bool show){
         floatControls.setToggleState(show,juce::dontSendNotification);
         if(floatingRequested==show)return;

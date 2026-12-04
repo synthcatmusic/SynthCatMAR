@@ -35,6 +35,10 @@ void runTest() override {
  expect(inspector->isVisible()&&advanced->getToggleState());expect(panel->graphBounds().getWidth()<closedGraph.getWidth());
  auto* page=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_inspector_page"));auto* region=dynamic_cast<juce::ComboBox*>(inspector->findChildWithID("eq_region_select"));auto* view=dynamic_cast<juce::Viewport*>(inspector->findChildWithID("eq_inspector_view"));expect(page&&region&&view);if(!page||!region||!view)return;
  auto* body=view->getViewedComponent();expect(body!=nullptr);if(!body)return;
+ expectEquals(page->getSelectedId(),5);
+ const auto visibleRow=[&](const char* id){auto* c=body->findChildWithID(id);return c&&c->isVisible()&&!c->getBounds().isEmpty();};
+ expect(visibleRow("eq_adv_placement")&&visibleRow("eq_adv_shelf_slope")&&visibleRow("eq_adv_dynamic"));
+ expect(!visibleRow("eq_adv_order")&&!visibleRow("eq_adv_threshold"));
  auto editSlider=[&](const char* id,double v){auto* s=dynamic_cast<juce::Slider*>(body->findChildWithID(id));expect(s&&s->isVisible());if(s)s->setValue(v,juce::sendNotificationSync);};
  auto editChoice=[&](const char* id,int v){auto* c=dynamic_cast<juce::ComboBox*>(body->findChildWithID(id));expect(c&&c->isVisible());if(c)c->setSelectedId(v,juce::sendNotificationSync);};
  auto editToggle=[&](const char* id,bool v){auto* t=dynamic_cast<juce::ToggleButton*>(body->findChildWithID(id));expect(t&&t->isVisible());if(t)t->setToggleState(v,juce::sendNotificationSync);};
@@ -42,6 +46,8 @@ void runTest() override {
  expectEquals(raw(23,placement),1.f);expectWithinAbsoluteError(raw(23,shelf),.5f,.001f);expectEquals(raw(23,order),3.5f);expectEquals(raw(0,placement),0.f);
  page->setSelectedId(2,juce::sendNotificationSync);editToggle("eq_adv_dynamic",true);editChoice("eq_adv_source",3);editChoice("eq_adv_detector",2);editSlider("eq_adv_threshold",-35);editSlider("eq_adv_ratio",5);editSlider("eq_adv_range",-12);editToggle("eq_adv_auto_threshold",true);
  expectEquals(raw(23,dynamic),1.f);expectEquals(raw(23,source),2.f);expectEquals(raw(23,detector),1.f);expectWithinAbsoluteError(raw(23,threshold),-35.f,.001f);expectWithinAbsoluteError(raw(23,ratio),5.f,.001f);expectWithinAbsoluteError(raw(23,range),-12.f,.001f);expectEquals(raw(23,autoThreshold),1.f);expectEquals(raw(0,dynamic),0.f);
+ page->setSelectedId(5,juce::sendNotificationSync);expect(visibleRow("eq_adv_threshold")&&visibleRow("eq_adv_rms"));
+ editChoice("eq_adv_detector",1);expect(!visibleRow("eq_adv_rms"));editChoice("eq_adv_detector",2);expect(visibleRow("eq_adv_rms"));
  page->setSelectedId(3,juce::sendNotificationSync);region->setSelectedId(12,juce::sendNotificationSync);editToggle("eq_region_enabled",true);editSlider("eq_region_high",1000);editSlider("eq_region_low",2000);editSlider("eq_region_radius",5);editSlider("eq_region_guard",20);
  auto sp=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(spectralParameterId(i,f))->load();};
  expectEquals(sp(11,spEnabled),1.f);expectWithinAbsoluteError(sp(11,spHigh),1000.f,.01f);expectWithinAbsoluteError(sp(11,spLow),1000.f,.01f);expect(sp(11,spLow)<=sp(11,spHigh),"APVTS round-trip preserves endpoint order");editSlider("eq_region_high",500);expect(sp(11,spLow)<=sp(11,spHigh),"reverse endpoint edit preserves order");expectEquals(sp(11,spRadius),5.f);expectEquals(sp(11,spGuard),4.f);expectEquals(sp(23,spEnabled),0.f);expectEquals(sel->getSelectedId(),24);
@@ -194,6 +200,10 @@ void runTest() override {
  auto* ordinaryThreshold=body->findChildWithID("eq_adv_threshold");auto* spectralDepth=dynamic_cast<juce::Slider*>(body->findChildWithID("eq_adv_range"));
  expect(ordinaryThreshold&&!ordinaryThreshold->isEnabled());expect(spectralDepth&&spectralDepth->isEnabled());if(spectralDepth)spectralDepth->setValue(10.,juce::sendNotificationSync);
  expectEquals(raw(nodeSlot,range),0.f);
+ page->setSelectedId(5,juce::sendNotificationSync);
+ expect(!visibleRow("eq_adv_threshold")&&!visibleRow("eq_adv_placement")&&visibleRow("eq_adv_range")&&visibleRow("eq_adv_ratio"));
+ expect(spectralDepth&&spectralDepth->getMaximum()==0.);
+ page->setSelectedId(2,juce::sendNotificationSync);
  modeChoice->setSelectedId(1,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),0.f);
  modeChoice->setSelectedId(2,juce::sendNotificationSync);expectEquals(raw(nodeSlot,dynamic),1.f);
  modeChoice->setSelectedId(3,juce::sendNotificationSync);expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),1.f);expectEquals(raw(nodeSlot,dynamic),0.f);
