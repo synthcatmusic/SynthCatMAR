@@ -21,6 +21,7 @@ namespace synthcat::dsp { class LimiterModule; class CompressorModule; class Tra
 namespace synthcat::eq { struct EQDisplaySnapshot; struct EQProgrammeFrame; struct EQPresetState; }
 #include "State/AnalysisPreferences.h"
 #include "State/ParameterEditHistory.h"
+namespace synthcat::gui::fineq { struct MatchRequest; struct MatchProposal; }
 
 class SynthCatProcessor final : public juce::AudioProcessor
 {
@@ -90,6 +91,9 @@ public:
     void cancelMatchCapture() noexcept { analysis->cancelMatchCapture(); }
     std::uint64_t matchCaptureCommand() const noexcept { return analysis->matchCaptureCommand(); }
     bool readMatchCapture(MatchCapture::Snapshot& snapshot) noexcept { return analysis->readMatchCapture(snapshot); }
+    // Message thread only. Snapshot -> worker request -> explicit transaction.
+    juce::Result prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest&);
+    juce::Result applyMatchProposal(const synthcat::gui::fineq::MatchProposal&);
     synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
     void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept
