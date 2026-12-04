@@ -10,6 +10,7 @@
 #include "State/PluginState.h"
 #include "State/ParameterCanonicalisation.h"
 #include "Presets/EQPresetState.h"
+#include "GUI/Modules/FineQMatchSession.h"
 
 SynthCatProcessor::BusesProperties SynthCatProcessor::makeBuses()
 {
@@ -379,6 +380,51 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
                                   static_cast<synthcat::dsp::AnalysisWindow> (a.window));
     setDisplayPreferences (a.display);
     setAnalysisVisible (a.analysisVisible);
+}
+
+juce::Result SynthCatProcessor::prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest& out)
+{
+    using namespace synthcat::eq;
+    namespace fq=synthcat::gui::fineq;
+    out={};
+    EQPresetState before;MatchCapture::Snapshot snapshot;
+    if(!eqStreamActive()||!captureEQPreset(apvts,before))return juce::Result::fail("FineQ unavailable");
+    readMatchCapture(snapshot);
+    HostControls defaults;
+    for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
+        auto* p=apvts.getParameter(bandParameterId(i,j));
+        if(!p)return juce::Result::fail("Missing EQ parameter");
+        defaults.bands[i][j]=p->convertFrom0to1(p->getDefaultValue());
+        if(p->getValue()==p->getDefaultValue()&&p->convertTo0to1(before.controls.base.bands[i][j])==p->getDefaultValue())
+            defaults.bands[i][j]=before.controls.base.bands[i][j];
+    }
+    const auto result=fq::makeMatchRequest(snapshot,matchCaptureCommand(),before.controls,before.bypass,getSampleRate(),
+                    unsigned(getMainBusNumInputChannels()),strength,maxBands,defaults,out);
+    if(result==fq::Result::unsupported)return juce::Result::fail("EQ Match requires active Minimum phase EQ");
+    if(result!=fq::Result::ok)return juce::Result::fail("Capture both valid profiles at the current sample rate");
+    return juce::Result::ok();
+}
+
+juce::Result SynthCatProcessor::applyMatchProposal(const synthcat::gui::fineq::MatchProposal& proposal)
+{
+    using namespace synthcat::eq;
+    namespace fq=synthcat::gui::fineq;
+    if(proposal.result!=fq::Result::ok)return juce::Result::fail("Invalid EQ Match proposal");
+    const auto& r=proposal.request;
+    EQPresetState current;MatchCapture::Snapshot snapshot;
+    if(!eqStreamActive()||getSampleRate()!=r.source.rate||unsigned(getMainBusNumInputChannels())!=r.channels||
+       !captureEQPreset(apvts,current)||current.bypass!=r.bypass||!fq::sameState(current.controls,r.before))
+        return juce::Result::fail("EQ changed; calculate a new match");
+    readMatchCapture(snapshot);
+    if(!fq::matchCaptureCurrent(r,snapshot,matchCaptureCommand()))return juce::Result::fail("Captures changed; calculate a new match");
+    fq::State next;fq::Selection slots;fq::MatchFit actual;
+    if(fq::proposeMatchBands(r,proposal.fit,next,slots,actual)!=fq::Result::ok||slots!=proposal.added||!fq::sameState(next,proposal.after))
+        return juce::Result::fail("Invalid match transaction");
+    if(matchCaptureCommand()!=r.command)return juce::Result::fail("Capture changed");
+    if(slots.none())return juce::Result::ok();
+    // Existing EQ preset transaction checks current state and latency reserve,
+    // groups host gestures in one global history batch; no auto gain write.
+    return applyEQPreset({next,current.bypass},&current);
 }
 
 juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset,const synthcat::eq::EQPresetState* expected,
