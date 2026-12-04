@@ -11,7 +11,7 @@ int main(){
     ck(dock.graph.w==floating.graph.w);ck(floating.graph.h>=dock.graph.h);
     if(initial.empty()){ck(floating.graph.h==dock.graph.h);ck(floating.bandSelect.h==dock.bandSelect.h);continue;}
     ck(floating.graph.h==full.graph.h&&floating.bandSelect.empty()&&floating.bandValues.empty());
-    ck(contains(full.graph,initial));ck(initial.w>=320&&initial.w<=400&&initial.h==116);
+    ck(contains(full.graph,initial));ck(initial.w>=320&&initial.w<=400&&initial.h==islandHeight);
     for(int x:{-10000,0,w/2,w,10000})for(int y:{-10000,0,h/2,h,10000}){
         const auto moved=placeBandIsland(full.graph,x,y);ck(contains(full.graph,moved));ck(moved.w==initial.w&&moved.h==initial.h);
         ck(moved.x>=full.graph.x+6&&moved.right()<=full.graph.right()-6);ck(moved.y>=full.graph.y+6&&moved.bottom()<=full.graph.bottom()-6);

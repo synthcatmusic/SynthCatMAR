@@ -26,16 +26,43 @@ inline GraphFirstLayout graphFirstLayout(int width,int height,bool showInspector
     l.graph=area.inset(32,8);l.graph.bottomRow(14); // frequency ruler below plot
     return l;
 }
+inline constexpr int islandHeight=152;
+struct IslandControlsLayout {
+    LayoutRect header,band,enabled,mode,shape;
+    LayoutRect frequencyLabel,gainLabel,qLabel,rangeLabel;
+    LayoutRect frequency,gain,q,range;
+};
+inline IslandControlsLayout islandControlsLayout(LayoutRect island,bool hasGain,bool hasRange) noexcept {
+    IslandControlsLayout l;
+    if(island.empty())return l;
+    auto area=island.inset(8,4);
+    l.header=area.top(16);
+    auto selectors=area.top(24);
+    const int width=selectors.w;
+    const auto left=[](LayoutRect& r,int w){w=std::clamp(w,0,r.w);LayoutRect a{r.x,r.y,w,r.h};r.x+=w;r.w-=w;return a;};
+    l.band=left(selectors,width*22/100).inset(1,1);
+    l.enabled=left(selectors,width*20/100).inset(1,1);
+    l.mode=left(selectors,width*28/100).inset(1,1);
+    l.shape=selectors.inset(1,1);
+    area.top(3);auto labels=area.top(14);
+    const int count=2+int(hasGain)+int(hasRange),cell=area.w/count;
+    auto take=[&](LayoutRect& label,LayoutRect& control,bool last){label=left(labels,last?labels.w:cell);control=left(area,last?area.w:cell).inset(2,1);};
+    take(l.frequencyLabel,l.frequency,false);
+    if(hasGain)take(l.gainLabel,l.gain,false);
+    take(l.qLabel,l.q,!hasRange);
+    if(hasRange)take(l.rangeLabel,l.range,true);
+    return l;
+}
 // Reserve an unobstructed plot margin. An island that cannot fit docks instead.
 inline LayoutRect placeBandIsland(LayoutRect graph,int x,int y) noexcept {
     const auto area=graph.inset(6,6);
-    if(area.w<320||area.h<116)return {};
-    const int w=std::min(400,area.w),h=116;
+    if(area.w<320||area.h<islandHeight)return {};
+    const int w=std::min(400,area.w),h=islandHeight;
     return {std::clamp(x,area.x,area.right()-w),std::clamp(y,area.y,area.bottom()-h),w,h};
 }
 inline LayoutRect defaultBandIsland(LayoutRect graph) noexcept {
     const int w=std::min(400,std::max(0,graph.w-12));
-    return placeBandIsland(graph,graph.x+(graph.w-w)/2,graph.bottom()-122);
+    return placeBandIsland(graph,graph.x+(graph.w-w)/2,graph.bottom()-islandHeight-6);
 }
 inline GraphFirstLayout bandControlLayout(int width,int height,bool inspector,bool floating) noexcept {
     if(floating){const auto l=graphFirstLayout(width,height,inspector,false);if(!defaultBandIsland(l.graph).empty())return l;}

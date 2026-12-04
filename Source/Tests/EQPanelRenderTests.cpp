@@ -19,6 +19,10 @@ void runTest() override {
  auto* panel=dynamic_cast<synthcat::gui::EQPanel*>(e->findChildWithID("eq_panel"));expect(panel&&panel->isVisible());if(!panel)return;expect((p->eqProgrammeToken()&1u)!=0u);
  auto* sel=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_band_select"));auto* shape=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_shape"));auto* on=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_band_enabled"));auto* hzControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_frequency"));auto* gainControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_gain"));auto* qControl=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_q"));auto* bypass=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_local_bypass"));
  expect(sel&&shape&&on&&hzControl&&gainControl&&qControl&&bypass);if(!sel||!shape||!on||!hzControl||!gainControl||!qControl||!bypass)return;
+ auto* defaultFloat=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_float_controls"));
+ expect(defaultFloat&&defaultFloat->getToggleState());expect(panel->floatingControlsActive());
+ // Exercise the existing docked controls independently of the new default.
+ panel->setFloatingControls(false);
  logMessage("FineQ: editing band controls");
  sel->setSelectedId(24,juce::sendNotificationSync);shape->setSelectedId(2,juce::sendNotificationSync);on->setToggleState(true,juce::sendNotificationSync);hzControl->setValue(1200.,juce::sendNotificationSync);gainControl->setValue(-12.,juce::sendNotificationSync);qControl->setValue(1.5,juce::sendNotificationSync);bypass->setToggleState(false,juce::sendNotificationSync);
  auto raw=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(bandParameterId(i,f))->load();};
@@ -77,7 +81,7 @@ void runTest() override {
     expect(!panel->floatingPositionPinned());panel->clearGraphSelection();expect(!island->isVisible()&&!hzControl->isVisible());
     panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);expect(island->isVisible()&&hzControl->isVisible());
     expect(panel->graphBounds().getHeight()>fullGraph.getHeight());expect(panel->graphBounds().contains(island->getBounds().toFloat()));
-    expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);
+    expect(hzControl->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);expect(hzControl->getHeight()>=80);expect(qControl->getHeight()>=80);expect(hzControl->findColour(juce::Slider::rotarySliderFillColourId)==qControl->findColour(juce::Slider::rotarySliderFillColourId));
     expect(panel->moveFloatingControls(-10000,-10000));const auto corner=island->getPosition();
     expect(panel->moveFloatingControls(10000,10000));expect(island->getPosition()!=corner);expect(panel->graphBounds().contains(island->getBounds().toFloat()));
     const auto pinned=island->getPosition();expect(panel->floatingPositionPinned());panel->clearGraphSelection();
@@ -222,6 +226,13 @@ void runTest() override {
     expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  }
  panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expectEquals(p->getLatencySamples(),spectralLatency);
+ begin("Floating island hides irrelevant gain for cut filters without erasing it");
+ panel->selectGraphNode(0,Action::select);const auto storedGain=raw(0,gain);
+ shape->setSelectedId(4,juce::sendNotificationSync);
+ expect(!gainControl->isVisible()&&gainControl->getBounds().isEmpty());expectEquals(raw(0,gain),storedGain);
+ expect(hzControl->isVisible()&&qControl->isVisible());
+ shape->setSelectedId(1,juce::sendNotificationSync);expect(gainControl->isVisible());expectEquals(raw(0,gain),storedGain);
+ expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;

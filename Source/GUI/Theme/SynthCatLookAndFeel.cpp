@@ -26,7 +26,9 @@ namespace synthcat::gui
                                                 float sliderPos, float startAngle, float endAngle,
                                                 juce::Slider& slider)
     {
-        const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (6.0f);
+        const auto id=slider.getComponentID();
+        const bool fineq=(id.startsWith("eq_edit_")||id=="eq_float_range")&&slider.isColourSpecified(juce::Slider::rotarySliderFillColourId);
+        const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (fineq ? 3.0f : 6.0f);
         const float radius = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.5f;
         const auto centre  = bounds.getCentre();
         const float arcWidth = juce::jmax (3.0f, radius * 0.12f);
@@ -36,7 +38,7 @@ namespace synthcat::gui
 
         // The value arc starts at the 0 position when the range straddles zero (bipolar dB knobs).
         float anchorPos = 0.0f;
-        if (slider.getMinimum() < 0.0 && slider.getMaximum() > 0.0)
+        if (slider.getMinimum() < 0.0 && (slider.getMaximum() > 0.0 || (fineq && slider.getMaximum() == 0.0)))
             anchorPos = (float) slider.valueToProportionOfLength (0.0);
         const float anchorAngle = startAngle + anchorPos * (endAngle - startAngle);
 
@@ -48,8 +50,9 @@ namespace synthcat::gui
         juce::Path value;
         value.addCentredArc (centre.x, centre.y, arcRadius, arcRadius, 0.0f,
                              juce::jmin (anchorAngle, angle), juce::jmax (anchorAngle, angle), true);
-        g.setGradientFill (juce::ColourGradient (t::electricBlue, bounds.getBottomLeft(),
-                                                 t::cyan, bounds.getTopRight(), false));
+        const auto accent=fineq?slider.findColour(juce::Slider::rotarySliderFillColourId):t::cyan;
+        g.setGradientFill (juce::ColourGradient (fineq?accent.darker(.35f):t::electricBlue, bounds.getBottomLeft(),
+                                                 accent, bounds.getTopRight(), false));
         g.strokePath (value, juce::PathStrokeType (arcWidth, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
         // Knob body
