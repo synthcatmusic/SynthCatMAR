@@ -28,6 +28,9 @@ void runTest() override {
  auto raw=[&](unsigned i,unsigned f){return p->apvts.getRawParameterValue(bandParameterId(i,f))->load();};
  expectEquals(raw(23,enabled),1.f);expectEquals(raw(23,synthcat::eq::shape),1.f);expectWithinAbsoluteError(raw(23,hz),1200.f,.01f);expectWithinAbsoluteError(raw(23,gain),-12.f,.01f);expectWithinAbsoluteError(raw(23,q),1.5f,.001f);expectEquals(raw(0,enabled),0.f);expectEquals(p->apvts.getRawParameterValue(hostBypassId)->load(),0.f);
  begin("Advanced inspector routes edits to independent band and spectral indices");
+ // A previously empty slot is not a graph node until configured. Select the occupied node explicitly.
+ panel->selectGraphNode(23,synthcat::gui::fineq::Action::select);
+ expect(panel->selectedGraphBands()[23]);
  auto* inspector=panel->findChildWithID("eq_inspector");expect(inspector!=nullptr);if(!inspector)return;
  auto* advanced=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_advanced_toggle"));expect(advanced!=nullptr);if(!advanced)return;
  expect(!inspector->isVisible());const auto closedGraph=panel->graphBounds();
