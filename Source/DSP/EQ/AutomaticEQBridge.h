@@ -33,7 +33,7 @@ private:
                 if(minimum->prepare(fs,ch,budget,c)){kind=Kind::staticIncremental;return true;}
                 minimum.reset();
                 hybrid=std::make_unique<InteractiveHybridEQBridge>();
-                if(hybrid->prepare(fs,ch,budget,c)){kind=Kind::hybridIncremental;return true;}
+                if(hybrid->prepare(fs,ch,budget,c,true)||hybrid->prepare(fs,ch,budget,c)){kind=Kind::hybridIncremental;return true;}
                 hybrid.reset();
                 // Do not silently downgrade an invalid minimum configuration.
                 return false;

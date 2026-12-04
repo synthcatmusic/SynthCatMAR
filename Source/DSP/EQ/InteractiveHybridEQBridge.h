@@ -1,8 +1,8 @@
 #pragma once
 #include "LiveFixedLatencyEQBridge.h"
 namespace synthcat::eq {
-// 8.9d.3: opt-in Minimum Phase hybrid with fixed static cascade and dynamic
-// detector geometry. Single control producer / single audio owner; prepare
+// Minimum-phase hybrid. Optional local geometry edits reuse the static and
+// dynamic band engines. Single control producer / single audio owner; prepare
 // and destruction only while quiescent. No host automation registration.
 class InteractiveHybridEQBridge {
 public:
@@ -10,7 +10,10 @@ public:
 private:
     using Controls=AdaptiveRoutedDynamicDetector::PreparedControls;
     struct Frame {std::array<Controls,slotCount> controls{};std::array<double,slotCount> gain{};
-        std::array<AdaptiveSettings,slotCount> adaptive{};std::uint64_t revision=0;};
+        std::array<AdaptiveSettings,slotCount> adaptive{};
+        std::array<PreparedDynamicGeometry,slotCount> geometry{};
+        std::array<PreparedStaticGainSlot,slotCount> stationary{};
+        std::uint64_t revision=0;};
     static constexpr unsigned count=4,none=count,cap=64;
     std::array<Frame,count> messages{};
     std::array<std::atomic<bool>,count> free{};
@@ -18,16 +21,24 @@ private:
     std::uint64_t nextRevision=0;
     std::unique_ptr<AdaptiveHybridSlotEngine> engine;
     AdaptiveHybridConfiguration topology{};
-    std::array<bool,slotCount> dynamic{};
+    std::array<bool,slotCount> dynamic{},editable{};bool localEdits=false;
     std::array<std::vector<float>,2> padding{};
     std::array<double,cap> l{},r{};std::array<KeyPair,cap> keys{};
     unsigned width=0,budget=0,cursor=0;double rate=0.;
     static float toFloat(double x) noexcept{return std::isfinite(x)&&std::abs(x)<=std::numeric_limits<float>::max()?static_cast<float>(x):0.f;}
     void release(unsigned i) noexcept{free[i].store(true,std::memory_order_release);}
     void poll() noexcept {
+        // A complete frame can edit both categories. Never interrupt a local
+        // fade; the newest pending frame replaces older queued snapshots.
+        if(localEdits&&(engine->geometryBusy()||engine->staticGainBusy()))return;
         const auto i=pending.exchange(none,std::memory_order_acq_rel);if(i==none)return;
-        const auto& f=messages[i];for(unsigned j=0;j<slotCount;++j)if(dynamic[j])
-            engine->adoptDynamicControls(j,f.controls[j],f.gain[j],f.adaptive[j]);
+        const auto& f=messages[i];for(unsigned j=0;j<slotCount;++j){
+            if(dynamic[j]){
+                const auto& live=engine->settings().audio.slots[j];const auto& p=f.geometry[j];
+                if(localEdits&&(p.slot.hz!=live.hz||p.slot.q!=live.q))engine->adoptPreparedGeometry(j,p);
+                else engine->adoptDynamicControls(j,f.controls[j],f.gain[j],f.adaptive[j]);
+            }else if(editable[j])engine->adoptStaticGainSlot(j,f.stationary[j]);
+        }
         const auto rev=f.revision;release(i);adopted.store(rev,std::memory_order_release);
     }
     static bool validSlot(const SlotSettings& s) noexcept {
@@ -45,12 +56,19 @@ private:
     }
 public:
     static_assert(std::atomic<unsigned>::is_always_lock_free&&std::atomic<bool>::is_always_lock_free&&std::atomic<std::uint64_t>::is_always_lock_free);
-    bool prepare(double fs,unsigned ch,unsigned reserved,const FixedEQConfiguration& c) noexcept {
+    bool prepare(double fs,unsigned ch,unsigned reserved,const FixedEQConfiguration& c,bool enableLocalEdits=false) noexcept {
         if(c.mode!=HostEQMode::minimum||c.spectralEnabled||reserved>LiveFixedLatencyEQBridge::maxBudget)return false;
-        try{auto e=std::make_unique<AdaptiveHybridSlotEngine>();if(!e->configure(fs,ch,c.eq))return false;
+        if(enableLocalEdits)for(unsigned i=0;i<slotCount;++i){const auto& b=c.eq.audio.slots[i];const auto& d=c.eq.dynamics[i];
+            if(b.enabled&&d.enabled&&(b.hz!=d.detector.hz||b.q!=d.detector.q))return false;
+        }
+        try{auto e=std::make_unique<AdaptiveHybridSlotEngine>();if(!e->configure(fs,ch,c.eq,enableLocalEdits))return false;
             std::array<std::vector<float>,2> p;for(unsigned i=0;i<ch;++i)p[i].assign(reserved,0.f);
             engine=std::move(e);padding=std::move(p);topology=c.eq;rate=fs;width=ch;budget=reserved;cursor=0;
-            for(unsigned i=0;i<slotCount;++i)dynamic[i]=topology.audio.slots[i].enabled&&topology.dynamics[i].enabled;
+            localEdits=enableLocalEdits;
+            for(unsigned i=0;i<slotCount;++i){const auto& b=topology.audio.slots[i];
+                dynamic[i]=b.enabled&&topology.dynamics[i].enabled;
+                editable[i]=localEdits&&b.enabled&&!topology.dynamics[i].enabled&&localStaticGainShape(b.shape);
+            }
             pending.store(none,std::memory_order_relaxed);for(auto& x:free)x.store(true,std::memory_order_relaxed);
             nextRevision=1;adopted.store(1,std::memory_order_relaxed);return true;
         }catch(...){return false;}
@@ -62,10 +80,15 @@ public:
         for(unsigned i=0;i<slotCount;++i){const auto& a=topology.audio.slots[i];const auto& b=c.eq.audio.slots[i];
             const auto& d=topology.dynamics[i];const auto& n=c.eq.dynamics[i];
             if(!validSlot(b)||!validDynamicSettings(n.detector)||!validAdaptiveSettings(n.adaptive)||!validKeySource(n.source))return Submit::invalid;
-            if(a.enabled!=b.enabled||a.shape!=b.shape||a.placement!=b.placement||a.hz!=b.hz||a.q!=b.q||a.shelfSlope!=b.shelfSlope||a.order!=b.order||d.enabled!=n.enabled)return Submit::structural;
+            if(a.enabled!=b.enabled||a.shape!=b.shape||a.placement!=b.placement||a.shelfSlope!=b.shelfSlope||a.order!=b.order||d.enabled!=n.enabled)return Submit::structural;
+            if(!editable[i]&&!(localEdits&&dynamic[i])&&(a.hz!=b.hz||a.q!=b.q))return Submit::structural;
+            if(editable[i]){if(!f.stationary[i].prepare(rate,width,b))return Submit::invalid;continue;}
             if(!dynamic[i]){if(a.gainDb!=b.gainDb||!sameDetector(d.detector,n.detector)||!sameAdaptive(d.adaptive,n.adaptive)||d.source!=n.source)return Submit::structural;continue;}
             auto s=n.detector;s.placement=b.placement;
-            if(d.detector.hz!=s.hz||d.detector.q!=s.q||d.detector.mode!=s.mode||d.detector.controlFrames!=s.controlFrames)return Submit::structural;
+            if(d.detector.mode!=s.mode||d.detector.controlFrames!=s.controlFrames)return Submit::structural;
+            if(localEdits){
+                if(s.hz!=b.hz||s.q!=b.q||!f.geometry[i].prepare(rate,width,b,n))return Submit::structural;
+            }else if(d.detector.hz!=s.hz||d.detector.q!=s.q)return Submit::structural;
             if(!AdaptiveRoutedDynamicDetector::prepareControls(rate,s,n.source,n.adaptive,f.controls[i]))return Submit::invalid;
             f.gain[i]=b.gainDb;f.adaptive[i]=n.adaptive;
         }
