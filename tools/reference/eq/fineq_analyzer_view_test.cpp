@@ -26,5 +26,13 @@ int main(){
  frame.endSample+=2048;frame.input.fill(-40.f);ck(cache.update(frame,AnalyzerSmoothing::soft)&&cache.result.input==frame.input,"fresh frame");
  frame.captureToken=3;frame.input.fill(-20.f);ck(cache.update(frame,AnalyzerSmoothing::soft)&&cache.result.input==frame.input,"capture token");cache.clear();ck(!cache.valid,"clear");ck(cache.update(frame,AnalyzerSmoothing::soft),"restore");
  ck(analyzerY(-100.)==1.&&analyzerY(-160.)==1.&&analyzerY(0.)==0.&&analyzerY(12.)==0.&&analyzerY(-50.)==.5,"fixed dBFS axis");
+ AnalyzerMotion motion;frame.input.fill(-60.f);frame.output.fill(-20.f);frame.endSample+=2048;cache.update(frame,AnalyzerSmoothing::detail);
+ motion.update(cache,1.);ck(motion.valid&&motion.result.input==frame.input,"initial snap");
+ frame.endSample+=2048;frame.input.fill(-20.f);frame.output.fill(-60.f);cache.update(frame,AnalyzerSmoothing::detail);
+ motion.update(cache,2.);ck(motion.result.input[0]==-60.f,"continuous start");
+ motion.update(cache,2.+AnalyzerMotion::duration*.5);ck(std::abs(motion.result.input[0]+40.f)<.001f&&std::abs(motion.result.output[0]+40.f)<.001f,"midpoint");
+ motion.update(cache,3.);ck(motion.result.input==frame.input&&motion.result.output==frame.output,"target reached");
+ frame.captureToken++;frame.input.fill(-90.f);cache.update(frame,AnalyzerSmoothing::detail);motion.update(cache,4.);ck(motion.result.input==frame.input,"capture reset");
+ cache.clear();motion.update(cache,5.);ck(!motion.valid,"invalid cleared");
  std::cout<<checks<<" checks passed\n";
 }
