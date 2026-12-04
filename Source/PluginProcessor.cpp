@@ -231,7 +231,7 @@ void SynthCatProcessor::prepareToPlay (double sampleRate, int /*maximumExpectedS
     chain.prepare (sampleRate, channels);
     eqPreparedReserve.store(eqModule ? unsigned(eqModule->getLatencySamples()) : 0u,std::memory_order_release);
     metering.prepare (sampleRate, channels);
-    analysis->prepare (sampleRate); // optional analysis; audio remains available if worker startup fails
+    analysis->prepare (sampleRate, apvts.getParameter(synthcat::eq::hostBudgetId)!=nullptr); // optional analysis; Match capture only in automatic EQ
     const int latency=chain.getLatencySamples();
     setLatencySamples (latency); // total chain latency, reported to the host
     const double hundredths=sampleRate>0.0?100000.0*latency/sampleRate:0.0;
@@ -286,6 +286,19 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     inputPeak.update (inPeak);
 
     const auto count = static_cast<std::uint32_t> (totalSamples);
+    if (analysis->matchCaptureRequested())
+    {
+        bool playing = true; // Hosts without transport metadata: callback continuity only.
+        std::optional<std::int64_t> hostSample;
+        if (auto* hostPlayHead = getPlayHead())
+            if (const auto position = hostPlayHead->getPosition())
+            {
+                playing = position->getIsPlaying();
+                if (const auto sample = position->getTimeInSamples()) hostSample = *sample;
+            }
+        analysis->captureMatchInput(buffer.getReadPointer(0),numChannels==2?buffer.getReadPointer(1):nullptr,
+                                    external.left,external.right,count,isNonRealtime(),playing,hostSample);
+    }
     analysis->begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples, external);
     analysis->finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
@@ -463,6 +476,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     parameterHistory.invalidate();
+    cancelMatchCapture();
     stopBandSolo();
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
