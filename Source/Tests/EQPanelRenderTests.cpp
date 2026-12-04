@@ -289,14 +289,18 @@ void runTest() override {
     panel->enableRenderProfiling(false);expect(panel->renderStatistics().paint.count==0);
  }
  begin("FineQ mixed 24-band native stress with live programme and effective response");
- auto mixed=stress;
- mixed.controls.global[spectralEnabled]=0.f;
+ // Independent fixture: earlier inspector tests intentionally leave routing
+ // and adaptive settings that are incompatible with spectral node mode.
+ EQPresetState mixed;
  mixed.controls.global[spectralFFT]=3.f;
  mixed.controls.global[spectralOverlap]=1.f;
  for(unsigned i=0;i<slotCount;++i){
-    auto& b=mixed.controls.base.bands[i];b[dynamic]=i%3==1?1.f:0.f;b[range]=-6.f;b[attack]=10.f+i;
+    auto& b=mixed.controls.base.bands[i];b[enabled]=1.f;
+    b[hz]=float(40.*std::pow(300.,double(i)/(slotCount-1)));b[q]=1.f;b[gain]=i%2?3.f:-3.f;
+    b[dynamic]=i%3==1?1.f:0.f;b[range]=-6.f;b[attack]=10.f+i;
     mixed.controls.nodeModes[i]=i%3==2?1.f:0.f;
  }
+ unsigned mixedRequired=0;expect(validateEQPreset(mixed,48000.,2,mixedRequired));
  const auto mixedLoaded=p->applyEQPreset(mixed);expect(mixedLoaded.wasOk(),mixedLoaded.getErrorMessage());
  if(mixedLoaded.wasOk()){
     programmeChoice->setSelectedId(7,juce::sendNotificationSync);
@@ -322,17 +326,22 @@ void runTest() override {
     if(ready()){
         expect(captureEQPreset(p->apvts,before));
         panel->enableRenderProfiling(true);
-        unsigned effectiveFrames=0;
+        unsigned effectiveFrames=0,spectralFrames=0,programmeFrames=0;
         for(int frame=0;frame<120;++frame){
             feedMixed();
             if(frame==40)expect(panel->zoomFrequencyView(.5,2.));
             if(frame==80){panel->resetFrequencyView();expect(panel->setVerticalRange(12.));}
             auto image=panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f);expect(image.isValid());
             if(panel->hasEffectiveResponse())++effectiveFrames;
+            if(panel->hasSelectedSpectralDetail())++spectralFrames;
+            if(panel->hasProgrammeSpectrum())++programmeFrames;
         }
         const auto m=panel->renderStatistics();expect(m.paint.count>=120&&m.refresh.count>=120);
         expect(m.pathHits>0&&m.gridHits>0&&m.gridMisses>=2);
         expect(effectiveFrames>0,"effective response observed during mixed stress");
+        expect(spectralFrames>0&&programmeFrames>0,"spectral detail and programme observed during mixed stress");
+        logMessage("FineQ mixed frames with effective/spectral/programme: "+juce::String(effectiveFrames)+" / "+juce::String(spectralFrames)+" / "+juce::String(programmeFrames)+" of 120");
+        logMessage("FineQ mixed paint over 16.67 ms: "+juce::String(static_cast<int>(m.paint.overBudget))+" / "+juce::String(static_cast<int>(m.paint.count)));
         expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
         expectEquals(p->getLatencySamples(),spectralLatency);
         logMessage("FineQ mixed offscreen paint mean/P95/P99/max ms: "+juce::String(m.paint.meanMs,3)+" / "+juce::String(m.paint.p95Ms,3)+" / "+juce::String(m.paint.p99Ms,3)+" / "+juce::String(m.paint.maxMs,3));
