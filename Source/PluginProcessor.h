@@ -98,6 +98,7 @@ public:
     // Message-thread measurement commands; applied gain is an automatable parameter.
     std::uint64_t requestEQAutoGain() noexcept;
     void cancelEQAutoGain() noexcept;
+    std::uint64_t eqAutoGainCommand() const noexcept;
     bool readEQAutoGain(synthcat::eq::EQAutoGain::Result&) noexcept;
     bool setEQAutoGainDb(float);
     bool applyMeasuredEQAutoGain(std::uint64_t token);
