@@ -47,5 +47,33 @@ struct AnalyzerDisplay {
         result=next;smoothing=mode;valid=true;return true;
     }
 };
+// Display-only interpolation between already measured, frequency-smoothed frames.
+// A new capture or view mode snaps immediately; no blending across streams.
+struct AnalyzerMotion {
+    EQSpectrumResult result{},from{},target{};
+    AnalyzerSmoothing mode=AnalyzerSmoothing::detail;
+    bool valid=false;
+    double start=0.;
+    static constexpr double duration=1./30.;
+    void clear() noexcept {valid=false;}
+    void advance(double now) noexcept {
+        if(!valid||!std::isfinite(now))return;
+        const double mix=std::clamp((now-start)/duration,0.,1.);
+        for(std::size_t i=0;i<result.input.size();++i){
+            result.input[i]=float(double(from.input[i])+mix*(double(target.input[i])-double(from.input[i])));
+            result.output[i]=float(double(from.output[i])+mix*(double(target.output[i])-double(from.output[i])));
+        }
+    }
+    void update(const AnalyzerDisplay& display,double now) noexcept {
+        if(!display.valid||!std::isfinite(now)){clear();return;}
+        const auto& next=display.result;
+        if(!valid||mode!=display.smoothing||target.epoch!=next.epoch||target.captureToken!=next.captureToken||target.rate!=next.rate||target.channels!=next.channels||next.endSample<target.endSample){
+            result=from=target=next;mode=display.smoothing;start=now;valid=true;return;
+        }
+        advance(now);
+        if(next.endSample==target.endSample)return;
+        from=result;target=next;result=next;result.input=from.input;result.output=from.output;start=now;
+    }
+};
 inline double analyzerY(double db) noexcept {return std::clamp(-db/100.,0.,1.);}
 }
