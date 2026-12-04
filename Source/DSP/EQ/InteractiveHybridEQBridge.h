@@ -80,10 +80,15 @@ public:
         for(unsigned i=0;i<slotCount;++i){const auto& a=topology.audio.slots[i];const auto& b=c.eq.audio.slots[i];
             const auto& d=topology.dynamics[i];const auto& n=c.eq.dynamics[i];
             if(!validSlot(b)||!validDynamicSettings(n.detector)||!validAdaptiveSettings(n.adaptive)||!validKeySource(n.source))return Submit::invalid;
-            if(a.enabled!=b.enabled||a.shape!=b.shape||a.placement!=b.placement||a.shelfSlope!=b.shelfSlope||a.order!=b.order||d.enabled!=n.enabled)return Submit::structural;
+            if(a.enabled!=b.enabled||a.shape!=b.shape||a.placement!=b.placement||a.order!=b.order||d.enabled!=n.enabled)return Submit::structural;
+            // Validated dormant values are preserved in the host snapshot, not
+            // in the immutable prepared topology. They must not force a rebuild
+            // on a later audible edit. Enabling the slot still rebuilds.
+            if(localEdits&&!b.enabled)continue;
+            if(a.shelfSlope!=b.shelfSlope)return Submit::structural;
             if(!editable[i]&&!(localEdits&&dynamic[i])&&(a.hz!=b.hz||a.q!=b.q))return Submit::structural;
             if(editable[i]){if(!f.stationary[i].prepare(rate,width,b))return Submit::invalid;continue;}
-            if(!dynamic[i]){if(a.gainDb!=b.gainDb||!sameDetector(d.detector,n.detector)||!sameAdaptive(d.adaptive,n.adaptive)||d.source!=n.source)return Submit::structural;continue;}
+            if(!dynamic[i]){if(a.gainDb!=b.gainDb||(!localEdits&&(!sameDetector(d.detector,n.detector)||!sameAdaptive(d.adaptive,n.adaptive)||d.source!=n.source)))return Submit::structural;continue;}
             auto s=n.detector;s.placement=b.placement;
             if(d.detector.mode!=s.mode||d.detector.controlFrames!=s.controlFrames)return Submit::structural;
             if(localEdits){
