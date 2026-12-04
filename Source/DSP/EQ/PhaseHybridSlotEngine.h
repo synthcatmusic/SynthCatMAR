@@ -36,6 +36,9 @@ public:
     void reset() noexcept {std::visit([](auto& p){if(p)p->reset();},bank);}
     StereoFrame process(StereoFrame x,KeyPair k={}) noexcept {return std::visit([&](auto& p){return p?p->process(x,k):x;},bank);}
     bool processBlock(double* l,double* r,std::size_t n,const KeyPair* keys=nullptr) noexcept {return std::visit([&](auto& p){return p&&p->processBlock(l,r,n,keys);},bank);}
+    bool adoptDynamicControls(unsigned id,const AdaptiveRoutedDynamicDetector::PreparedControls& p,double gain,const AdaptiveSettings& a) noexcept {
+        return std::visit([&](auto& engine){return engine&&engine->adoptDynamicControls(id,p,gain,a);},bank);
+    }
     bool setSource(unsigned id,KeySource s) noexcept {return std::visit([&](auto& p){return p&&p->setSource(id,s);},bank);}
     AdaptiveHybridReading reading(unsigned id) const noexcept {return std::visit([&](const auto& p){return p?p->reading(id):AdaptiveHybridReading{};},bank);}
     unsigned channels() const noexcept {return std::visit([](const auto& p){return p?p->channels():0u;},bank);}

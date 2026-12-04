@@ -104,6 +104,20 @@ inline bool spectralDepthOnly(const AutomaticHostControls& a,const AutomaticHost
     }
     return changed;
 }
+// Only active conventional dynamic controls with immutable detector geometry.
+// This also excludes any simultaneous spectral edit, preserving independent
+// mailbox coherence. Dormant fields have already been masked for comparison.
+inline bool fixedDynamicControlsOnly(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
+    if(a.budgetChoice!=b.budgetChoice||a.fixed.base.phase!=0.f||b.fixed.base.phase!=0.f||a.fixed.nodeModes!=b.fixed.nodeModes||a.fixed.global!=b.fixed.global||a.fixed.spectral!=b.fixed.spectral)return false;
+    bool changed=false;
+    for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
+        const auto& x=a.fixed.base.bands[i];const auto& y=b.fixed.base.bands[i];if(x[j]==y[j])continue;
+        if(a.fixed.nodeModes[i]!=0.f||x[enabled]!=1.f||y[enabled]!=1.f||x[dynamic]!=1.f||y[dynamic]!=1.f)return false;
+        if(j!=gain&&j!=source&&j!=threshold&&j!=ratio&&j!=knee&&j!=attack&&j!=release&&j!=range&&j!=rms&&j!=autoThreshold&&j!=autoTiming)return false;
+        changed=true;
+    }
+    return changed;
+}
 // Suppress raw parameter snapshots crossing a known bulk APVTS restore.
 // This does not make ordinary parameter gestures atomic. Lifecycle prepare is
 // still quiescent; a complete pre-restore snapshot may already be queued.
@@ -169,6 +183,9 @@ public:
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         if((spectralTimingOnly(comparable,lastAccepted)||spectralMaskOnly(comparable,lastAccepted)||spectralDepthOnly(comparable,lastAccepted))&&bridge.submitSpectralTiming(cfg.spectral,true)){
+            lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
+        }
+        if(fixedDynamicControlsOnly(comparable,lastAccepted)&&bridge.submitFixedDynamicControls(cfg.eq)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         const auto result=bridge.submit(cfg);

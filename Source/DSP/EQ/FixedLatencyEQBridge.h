@@ -3,6 +3,7 @@
 #include "LinearMatrixConvolver.h"
 #include "StagedSpectralEngine.h"
 #include <limits>
+#include <atomic>
 
 namespace synthcat::eq {
 // 8.9b. Stopped-prepare topology candidate. Audio-thread-only process/reset.
@@ -26,6 +27,27 @@ class FixedLatencyEQBridge {
         std::unique_ptr<LinearMatrixConvolver> linear;
         std::unique_ptr<StagedSpectralEngine> spectral;
     };
+    struct DynamicFrame {
+        std::array<AdaptiveRoutedDynamicDetector::PreparedControls,slotCount> controls{};
+        std::array<AdaptiveSettings,slotCount> adaptive{};
+        std::array<double,slotCount> gain{};
+        std::uint64_t revision=0;
+    };
+    static constexpr unsigned messageCount=4,noMessage=messageCount;
+    std::array<DynamicFrame,messageCount> messages{};
+    std::array<std::atomic<bool>,messageCount> free{};
+    std::atomic<unsigned> pending{noMessage};
+    std::uint64_t nextRevision=0,adopted=0;
+    AdaptiveHybridConfiguration dynamicTopology{};
+    std::array<bool,slotCount> dynamicActive{};
+    double controlRate=0.;bool dynamicRoute=false;
+    void releaseMessage(unsigned i) noexcept {free[i].store(true,std::memory_order_release);}
+    void pollDynamic() noexcept {
+        const auto i=pending.exchange(noMessage,std::memory_order_acq_rel);if(i==noMessage)return;
+        const auto& f=messages[i];
+        for(unsigned j=0;j<slotCount;++j)if(dynamicActive[j])state->hybrid->adoptDynamicControls(j,f.controls[j],f.gain[j],f.adaptive[j]);
+        adopted=f.revision;releaseMessage(i);
+    }
     std::unique_ptr<State> state;
     static constexpr unsigned cap=256;
     std::array<double,cap> l{},r{};
@@ -55,7 +77,11 @@ public:
                 if(!s->spectral->prepare(fs,c.fft,c.overlap,ch,c.spectral))return false;
                 s->spectralDelay=s->spectral->latency();
             }
-            state=std::move(s);return true;
+            state=std::move(s);
+            dynamicTopology=c.eq;controlRate=fs;dynamicRoute=c.mode==HostEQMode::minimum&&c.spectralEnabled;
+            for(unsigned i=0;i<slotCount;++i)dynamicActive[i]=c.eq.audio.slots[i].enabled&&c.eq.dynamics[i].enabled;
+            pending.store(noMessage,std::memory_order_relaxed);for(auto& x:free)x.store(true,std::memory_order_relaxed);
+            nextRevision=adopted=0;return true;
         }catch(...){return false;}
     }
     unsigned channels() const noexcept{return state?state->width:0;}
@@ -68,6 +94,31 @@ public:
     void selectSpectralDisplayLane(unsigned lane) noexcept {if(state&&state->spectral)state->spectral->selectDisplayLane(lane);}
     // Control producer; the spectral engine pointer is stable until stopped prepare.
     bool submitSpectralTiming(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {return state&&state->spectral&&state->spectral->submitTiming(cfg,allowEnvelope);}
+    // Control owner only. Only dynamic controls are submitted; the host
+    // classifier excludes changes to static audio and spectral settings.
+    bool submitDynamicControls(const AdaptiveHybridConfiguration& cfg) noexcept {
+        if(!dynamicRoute)return false;
+        DynamicFrame f;bool any=false;
+        for(unsigned i=0;i<slotCount;++i){
+            const auto& b=cfg.audio.slots[i];const auto& d=cfg.dynamics[i];
+            const auto& a=dynamicTopology.audio.slots[i];const auto& old=dynamicTopology.dynamics[i];
+            if((b.enabled&&d.enabled)!=dynamicActive[i])return false;
+            if(!dynamicActive[i])continue;
+            any=true;auto detector=d.detector;detector.placement=b.placement;
+            if(b.shape!=a.shape||b.placement!=a.placement||b.hz!=a.hz||b.q!=a.q||b.shelfSlope!=a.shelfSlope||b.order!=a.order||
+               detector.hz!=old.detector.hz||detector.q!=old.detector.q||detector.mode!=old.detector.mode||detector.controlFrames!=old.detector.controlFrames||
+               !std::isfinite(b.gainDb)||std::abs(b.gainDb)>30.||!AdaptiveRoutedDynamicDetector::prepareControls(controlRate,detector,d.source,d.adaptive,f.controls[i]))return false;
+            f.gain[i]=b.gainDb;f.adaptive[i]=d.adaptive;
+        }
+        if(!any)return false;
+        unsigned i=noMessage;for(unsigned j=0;j<messageCount;++j){bool expected=true;if(free[j].compare_exchange_strong(expected,false,std::memory_order_acquire,std::memory_order_relaxed)){i=j;break;}}
+        if(i==noMessage)return false;
+        f.revision=++nextRevision;messages[i]=f;
+        const auto old=pending.exchange(i,std::memory_order_acq_rel);if(old!=noMessage)releaseMessage(old);return true;
+    }
+    // Audio owner only. Independent mailbox revisions are monotonic within
+    // a bank. The sum denotes adoption progress, not a host request ID.
+    std::uint64_t incrementalRevision() const noexcept {return adopted+(state&&state->spectral?state->spectral->timingRevision():0);}
     void reset() noexcept {
         if(!state)return;
         if(state->hybrid)state->hybrid->reset();
@@ -85,7 +136,7 @@ public:
         // the spectral engine knows which auxiliary analyses were prepared.
         const bool baseNeedsKeys=s.hybrid&&s.hybrid->dynamicSlots()!=0;
         const bool spectralNeedsKeys=s.spectral&&s.spectral->usesAuxiliaryKeys();
-        for(int off=0;off<n;){const int k=std::min(n-off,static_cast<int>(cap));
+        for(int off=0;off<n;){pollDynamic();const int k=std::min(n-off,static_cast<int>(cap));
             for(int j=0;j<k;++j){l[j]=ch[0][off+j];if(count==2)r[j]=ch[1][off+j];
                 if(baseNeedsKeys)baseKeys[j]=read(off+j,0u);
                 if(spectralNeedsKeys)spectralKeys[j]=baseNeedsKeys&&s.baseDelay==0?baseKeys[j]:read(off+j,s.baseDelay);

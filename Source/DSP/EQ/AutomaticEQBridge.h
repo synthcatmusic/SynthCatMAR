@@ -86,7 +86,7 @@ private:
         display.publish([&](EQDisplaySnapshot& d) noexcept {
             d.sampleClock=clock;d.bankRevision=b.revision;d.targetRevision=target==none?0:banks[target]->revision;
             d.kind=static_cast<unsigned>(b.kind);d.mode=b.mode;d.channels=width;d.latency=budget;d.sampleRate=rate;
-            d.incrementalRevision=b.minimum?b.minimum->adoptedRevision():b.hybrid?b.hybrid->adoptedRevision():b.fixed&&b.fixed->spectralEngine()?b.fixed->spectralEngine()->timingRevision():0;
+            d.incrementalRevision=b.minimum?b.minimum->adoptedRevision():b.hybrid?b.hybrid->adoptedRevision():b.fixed?b.fixed->incrementalRevision():0;
             for(unsigned i=0;i<slotCount;++i)d.dynamic[i]=b.hybrid?b.hybrid->reading(i):b.fixed?b.fixed->reading(i):AdaptiveHybridReading{};
             auto& sp=d.spectral;sp.frames=0;sp.bins=0;sp.channels=0;sp.bandPeak.fill(0.f);sp.effective.fill(KeySource::internal);
             d.spectralNodePeak.fill(0.f);d.spectralNodeSource.fill(KeySource::internal);d.spectralNodeActive.fill(false);d.spectralDetailSlot=slotCount;
@@ -143,6 +143,9 @@ public:
     // Only the latest bank is eligible, as for the other incremental paths.
     bool submitSpectralTiming(const SpectralBandConfiguration& cfg,bool allowEnvelope=false) noexcept {
         return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitSpectralTiming(cfg,allowEnvelope);
+    }
+    bool submitFixedDynamicControls(const AdaptiveHybridConfiguration& cfg) noexcept {
+        return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitDynamicControls(cfg);
     }
     unsigned latencySamples() const noexcept{return budget;}
     unsigned warmFrames() const noexcept{return warm;}
