@@ -473,7 +473,7 @@ public:
             showPresetMessage(result==fineq::Result::full?"No free EQ bands or spectral lanes":result==fineq::Result::unsupported?"Spectral mode requires Bell/Shelf, stereo and nonpositive range":"Band incompatible with current EQ mode");
             return false;
         }
-        const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
+        const auto applied=processor.applyEQPreset({edit.after,before.bypass,before.autoGainDb},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         select(edit.slot);showPresetMessage(before.bypass!=0?"Band created | EQ bypassed":"Band created");return true;
     }
@@ -483,7 +483,7 @@ public:
         fineq::Edit edit;const double sr=processor.getSampleRate()>0?processor.getSampleRate():48000.;
         const auto result=fineq::proposeMode(before.controls,i,mode,sr,unsigned(processor.getMainBusNumInputChannels()),edit);
         if(result!=fineq::Result::ok){showPresetMessage(result==fineq::Result::full?"No free spectral lanes":"Mode incompatible with band settings or phase");return false;}
-        const auto applied=processor.applyEQPreset({edit.after,before.bypass},&before);
+        const auto applied=processor.applyEQPreset({edit.after,before.bypass,before.autoGainDb},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         showPresetMessage("Band mode requested");return true;
     }
@@ -506,7 +506,7 @@ public:
         const double sr=processor.getSampleRate()>0?processor.getSampleRate():48000.;
         const auto result=fineq::proposeWheel(before.controls,targets,amount,modifiers.shift,action,sr,unsigned(processor.getMainBusNumInputChannels()),next);
         if(result!=fineq::Result::ok){showPresetMessage("Wheel adjustment incompatible with selected bands");return false;}
-        const auto applied=processor.applyEQPreset({next,before.bypass},&before);
+        const auto applied=processor.applyEQPreset({next,before.bypass,before.autoGainDb},&before);
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         graphSelection=targets;selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);refreshNow();return true;
     }
@@ -539,7 +539,7 @@ public:
         if(sr!=d.rate||unsigned(processor.getMainBusNumInputChannels())!=d.channels){endGestures();return false;}
         eq::FixedHostControls next;const auto result=fineq::proposeGroupDrag(d.base.controls,d.targets,dx*d.viewSpan,dy,d.axis,d.modifiers.shift,d.rate,d.channels,next,d.verticalDb);
         if(result!=fineq::Result::ok){endGestures();showPresetMessage("Group drag incompatible with selected bands");return false;}
-        const auto applied=processor.applyEQPreset({next,d.base.bypass},&d.expected,&d.hostGestures);
+        const auto applied=processor.applyEQPreset({next,d.base.bypass,d.base.autoGainDb},&d.expected,&d.hostGestures);
         if(applied.failed()){processor.parameterHistory.invalidate();endGestures();showPresetMessage(applied.getErrorMessage());return false;}
         if(!eq::captureEQPreset(processor.apvts,d.expected)){processor.parameterHistory.invalidate();endGestures();return false;}
         d.lastWrite=now;refreshNow(false);return true;
@@ -662,7 +662,7 @@ public:
         if(result!=fineq::Result::ok||edit.added.none()){
             cancelSketch();showPresetMessage("Sketch cannot add bands");return false;
         }
-        const auto applied=processor.applyEQPreset({edit.after,current.bypass},&current);
+        const auto applied=processor.applyEQPreset({edit.after,current.bypass,current.autoGainDb},&current);
         cancelSketch();
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         graphSelection=edit.added;
@@ -879,9 +879,9 @@ private:
         auto text=juce::String::fromUTF8(p.category.data(),int(p.category.size()))+" | "+juce::String(bands)+" bands, "+juce::String(dyn)+" dynamic, "+juce::String(sp)+" spectral | "+(c.base.phase==2?"Linear":c.base.phase==1?"Analog (exp.)":"Minimum");
         if(p.stereoOnly)text+=" | Stereo only";return text;
     }
-    static bool samePreset(const eq::EQPresetState& a,const eq::EQPresetState& b){eq::AutomaticHostControls x,y;x.fixed=a.controls;y.fixed=b.controls;return a.bypass==b.bypass&&x==y;}
+    static bool samePreset(const eq::EQPresetState& a,const eq::EQPresetState& b){eq::AutomaticHostControls x,y;x.fixed=a.controls;y.fixed=b.controls;return a.bypass==b.bypass&&a.autoGainDb==b.autoGainDb&&x==y;}
     void refreshPresetIndicators(){
-        if(currentFactoryId>0&&(!factoryReference||!samePreset(*factoryReference,{controls.fixed,processor.apvts.getRawParameterValue(eq::hostBypassId)->load()})))currentFactoryId=0;
+        if(currentFactoryId>0&&(!factoryReference||!samePreset(*factoryReference,{controls.fixed,processor.apvts.getRawParameterValue(eq::hostBypassId)->load(),processor.getEQAutoGainDb()})))currentFactoryId=0;
         const auto name=currentFactoryId>0?juce::String::fromUTF8(factoryBank()[size_t(currentFactoryId-1)].name.data(),int(factoryBank()[size_t(currentFactoryId-1)].name.size())):juce::String("Custom");
         if(presetChoice.getTextWhenNothingSelected()!=name)presetChoice.setTextWhenNothingSelected(name);
         presetChoice.setTooltip(currentFactoryId>0?factoryDescription(currentFactoryId):"Custom EQ settings; choose a factory preset");
