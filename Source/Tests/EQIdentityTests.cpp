@@ -44,15 +44,12 @@ public:
                         expectEquals(q->getDefaultValue(),old->getDefaultValue());
                         expectEquals(q->getNumSteps(),old->getNumSteps());
                         expect(q->isAutomatable()==old->isAutomatable());
+                        expect(q->isAutomatable()==(q->paramID!=synthcat::params::id::multibandLatencyPolicy));
                         const auto& a=q->getNormalisableRange();const auto& b=old->getNormalisableRange();
                         expect(a.start==b.start&&a.end==b.end&&a.interval==b.interval&&a.skew==b.skew&&a.symmetricSkew==b.symmetricSkew);
                     } else {
                         expect(q->paramID.startsWith("eq_"));
-                        bool live=q->paramID=="eq_bypass";
-                        if(v==3)for(unsigned b=0;b<synthcat::eq::slotCount;++b)
-                            for(unsigned f:{synthcat::eq::hz,synthcat::eq::gain,synthcat::eq::q,synthcat::eq::threshold,synthcat::eq::ratio,synthcat::eq::knee,synthcat::eq::attack,synthcat::eq::release,synthcat::eq::rms})
-                                live|=q->paramID==synthcat::eq::bandParameterId(b,f);
-                        expect(q->isAutomatable()==live);
+                        expect(q->isAutomatable()==(q->paramID=="eq_bypass"||(v==3&&q->paramID!="eq_latency_budget")));
                     }
                 }
                 expect(p->getBypassParameter()!=nullptr);

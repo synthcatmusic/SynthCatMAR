@@ -29,9 +29,13 @@ void runTest() override {
  begin("FineQ automation flags and one host gesture for a complete drag");
  e->setEQVisible(true);auto* panel=dynamic_cast<synthcat::gui::EQPanel*>(e->findChildWithID("eq_panel"));expect(panel!=nullptr);if(!panel)return;
  for(unsigned b=0;b<slotCount;++b){
-    for(unsigned f:{hz,gain,q,threshold,ratio,knee,attack,release,rms}){auto* param=p->apvts.getParameter(bandParameterId(b,f));expect(param&&param->isAutomatable());}
-    for(unsigned f:{enabled,dynamic,shape,placement,source,range}){auto* param=p->apvts.getParameter(bandParameterId(b,f));expect(param&&!param->isAutomatable());}
+    for(unsigned f=0;f<fieldCount;++f){auto* param=p->apvts.getParameter(bandParameterId(b,f));expect(param&&param->isAutomatable());}
+    for(unsigned f=0;f<spFieldCount;++f){auto* param=p->apvts.getParameter(spectralParameterId(b,f));expect(param&&param->isAutomatable());}
+    auto* mode=p->apvts.getParameter(spectralNodeModeId(b));expect(mode&&mode->isAutomatable());
  }
+ int automatable=0;for(auto* param:p->getParameters())if(param->isAutomatable())++automatable;
+ expectEquals(p->getParameters().size(),926);expectEquals(automatable,924);
+ auto* latencyPolicy=p->apvts.getParameter(synthcat::params::id::multibandLatencyPolicy);expect(latencyPolicy&&!latencyPolicy->isAutomatable());
  auto* budget=p->apvts.getParameter(hostBudgetId);expect(budget&&!budget->isAutomatable());
  expect(panel->createBandAt(.5,.4,Mode::stationary));
  auto* g=p->apvts.getParameter(bandParameterId(0,gain));expect(g!=nullptr);if(!g)return;

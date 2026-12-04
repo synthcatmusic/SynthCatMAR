@@ -30,7 +30,7 @@ public:
             set (p, id::saturationFactor, static_cast<float> ((factor+1)%3));
             expectEquals (static_cast<int> (p.getActiveSaturationFactor().load()), 2 << factor);
             expect (p.apvts.getRawParameterValue (id::saturationBypass)->load() >= .5f);
-            expect (!p.apvts.getParameter (id::saturationFactor)->isAutomatable());
+            expect (p.apvts.getParameter (id::saturationFactor)->isAutomatable());
             juce::AudioBuffer<float> b (2, n);
             juce::MidiBuffer midi;
             const auto sample = [](int i){ return .7f*static_cast<float> (std::sin (.13*i)); };

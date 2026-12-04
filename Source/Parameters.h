@@ -119,7 +119,7 @@ namespace synthcat::params
             StringArray { "Tube", "Tape", "Transformer", "Clean" }, 0));
         layout.add (std::make_unique<AudioParameterChoice> (
             ParameterID { id::saturationFactor, kParameterVersionPhase5 }, "Saturation Oversampling",
-            StringArray { "2x", "4x", "8x" }, 0, AudioParameterChoiceAttributes().withAutomatable (false)));
+            StringArray { "2x", "4x", "8x" }, 0, AudioParameterChoiceAttributes().withAutomatable (true)));
         const auto addSat = [&](const char* paramId, const char* name, float lo, float hi, float step, float def, bool db)
         {
             layout.add (std::make_unique<AudioParameterFloat> (
@@ -247,7 +247,7 @@ namespace synthcat::params
             {
                 layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandPhase,version},
                     "Multiband Phase Mode",StringArray{"Minimum Phase","Linear Phase"},0,
-                    AudioParameterChoiceAttributes().withAutomatable(false)));
+                    AudioParameterChoiceAttributes().withAutomatable(true)));
                 layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandLatencyPolicy,version},
                     "Multiband Latency Policy (on prepare)",StringArray{"Minimum Latency","Live Switch (experimental)"},0,
                     AudioParameterChoiceAttributes().withAutomatable(false)));

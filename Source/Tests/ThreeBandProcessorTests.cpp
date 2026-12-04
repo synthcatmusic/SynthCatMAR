@@ -222,7 +222,7 @@ public:
         for(double fs:{44100.,48000.,88200.,96000.,176400.,192000.})for(int nc:{1,2}){
             auto pOwner=std::make_unique<SynthCatProcessor>(Mode::selectable);auto& p=*pOwner;auto fixedIIROwner=std::make_unique<SynthCatProcessor>(Mode::minimumPhase);auto& fixedIIR=*fixedIIROwner;auto fixedFIROwner=std::make_unique<SynthCatProcessor>(Mode::linearPhase);auto& fixedFIR=*fixedFIROwner;
             expectEquals(p.getParameters().size(),78);
-            auto* phase=p.apvts.getParameter(id::multibandPhase);expect(phase&&!phase->isAutomatable());
+            auto* phase=p.apvts.getParameter(id::multibandPhase);expect(phase&&phase->isAutomatable());
             expectEquals(p.activeMultibandPhase(),-1);expectEquals(raw(p,id::multibandPhase),0.f);
             for(auto* q:{&p,&fixedIIR,&fixedFIR}){set(*q,id::multibandBypass,0);prepare(*q,fs,nc);}
             set(p,id::multibandLowCut,420);set(p,id::multibandHighCut,3900);

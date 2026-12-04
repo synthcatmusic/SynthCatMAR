@@ -16,7 +16,7 @@ void runTest()override{
  auto p=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);
  expectEquals(p->getParameters().size(),old->getParameters().size()+1+int(slotCount));
  for(int i=0;i<old->getParameters().size();++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(old->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
- for(unsigned i=0;i<slotCount;++i){auto* mode=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[old->getParameters().size()+1+int(i)]);expect(mode&&mode->paramID==spectralNodeModeId(i)&&mode->getVersionHint()==12&&mode->getDefaultValue()==0.f&&!mode->isAutomatable());}
+ for(unsigned i=0;i<slotCount;++i){auto* mode=dynamic_cast<juce::RangedAudioParameter*>(p->getParameters()[old->getParameters().size()+1+int(i)]);expect(mode&&mode->paramID==spectralNodeModeId(i)&&mode->getVersionHint()==12&&mode->getDefaultValue()==0.f&&mode->isAutomatable());}
  auto set=[&](const juce::String& id,float value){auto* q=p->apvts.getParameter(id);expect(q!=nullptr);if(q)q->setValueNotifyingHost(q->convertTo0to1(value));};
  set(hostBudgetId,1);set(bandParameterId(0,enabled),1);set(bandParameterId(0,gain),-6);set(hostBypassId,0);
  juce::MemoryBlock state;p->getStateInformation(state);auto restored=std::make_unique<SynthCatProcessor>(M::disabled,false,false,true);restored->setStateInformation(state.getData(),int(state.getSize()));
