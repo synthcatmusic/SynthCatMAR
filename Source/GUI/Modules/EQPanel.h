@@ -154,7 +154,7 @@ public:
         setWantsKeyboardFocus(true);refreshNow();
     }
     ~EQPanel() override {stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
-    void visibilityChanged() override {if(isVisible()){refreshNow();startTimerHz(30);}else{stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
     bool hasEffectiveResponse() const noexcept {
@@ -184,18 +184,18 @@ public:
         return i<eq::slotCount&&hasCurrentCurve()&&curve.dynamic[i]?&curve.dynamicEndpoint[i]:nullptr;
     }
     bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
-    void refreshNow(){
+    void refreshNow(bool pollTelemetry=true){
         processor.setEQProgrammeEnabled(isVisible()&&spectrumChoice.getSelectedId()!=1);
         const auto now=std::chrono::steady_clock::now();const auto epoch=processor.eqProgrammeEpoch(),token=processor.eqProgrammeToken();
         if(!processor.eqStreamActive()||spectrum.epoch!=epoch||spectrum.captureToken!=token||spectrumChoice.getSelectedId()==1||now-lastSpectrum>std::chrono::milliseconds(750))spectrumValid=false;
-        if(spectrumChoice.getSelectedId()!=1&&processor.readEQProgramme(programmeFrame))spectrumWorker.request(programmeFrame);
+        if(pollTelemetry&&spectrumChoice.getSelectedId()!=1&&processor.readEQProgramme(programmeFrame))spectrumWorker.request(programmeFrame);
         EQSpectrumResult result;if(spectrumWorker.read(result)&&processor.eqStreamActive()&&result.epoch==epoch&&result.captureToken==token&&spectrumChoice.getSelectedId()!=1){spectrum=result;spectrumValid=true;lastSpectrum=now;}
 
         // A failed prepare may leave the stream active but no EQ bank. Never
         // continue displaying the preceding bank in that case.
         if(!processor.eqStreamActive()||processor.eqAcceptedRevision()==0)hasLive=false;
-        else if(processor.readEQDisplay(snapshot)){hasLive=true;lastDisplay=now;}
-        if(spectrumValid)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);
+        else if(pollTelemetry&&processor.readEQDisplay(snapshot)){hasLive=true;lastDisplay=now;}
+        if(spectrumValid){if(pollTelemetry)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);}
         else analyzerDisplay.clear();
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
@@ -213,7 +213,9 @@ public:
             }else {if(validRequest||responseChanged)++revision;validRequest=false;curve.valid=false;}
         }
         EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision)curve=std::move(next);}
-        syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();
+        // Intermediate visual ticks still accept worker results and host edits.
+        // Explicit refreshes retain the complete control synchronisation contract.
+        if(pollTelemetry||changed){syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();}
         // Frozen response with requested geometry and last applied total gain.
         // Never present it as a measured output curve or a crossfaded bank.
         liveDynamicValid=false;
@@ -622,7 +624,7 @@ private:
                     else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
             }safe->presetChooser.reset();});
     }
-    void timerCallback() override {if(isShowing())refreshNow();else{processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
@@ -796,6 +798,7 @@ private:
     IslandSurface island;
     std::optional<juce::Point<int>> islandPosition;
     bool floatingRequested=true,floatingActive=false;
+    bool telemetryNextTick=true;
     juce::TextButton advanced{"Advanced"},floatControls{"Float"};
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
