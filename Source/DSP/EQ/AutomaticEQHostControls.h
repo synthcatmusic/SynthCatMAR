@@ -104,7 +104,8 @@ inline bool spectralDepthOnly(const AutomaticHostControls& a,const AutomaticHost
     }
     return changed;
 }
-// Only active conventional dynamic controls with immutable detector geometry.
+// Active conventional dynamic controls, including frequency and Q.
+// The fixed-bank bridge prepares a spare filter/detector for geometry changes.
 // This also excludes any simultaneous spectral edit, preserving independent
 // mailbox coherence. Dormant fields have already been masked for comparison.
 inline bool fixedDynamicControlsOnly(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
@@ -113,7 +114,7 @@ inline bool fixedDynamicControlsOnly(const AutomaticHostControls& a,const Automa
     for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
         const auto& x=a.fixed.base.bands[i];const auto& y=b.fixed.base.bands[i];if(x[j]==y[j])continue;
         if(a.fixed.nodeModes[i]!=0.f||x[enabled]!=1.f||y[enabled]!=1.f||x[dynamic]!=1.f||y[dynamic]!=1.f)return false;
-        if(j!=gain&&j!=source&&j!=threshold&&j!=ratio&&j!=knee&&j!=attack&&j!=release&&j!=range&&j!=rms&&j!=autoThreshold&&j!=autoTiming)return false;
+        if(j!=hz&&j!=q&&j!=gain&&j!=source&&j!=threshold&&j!=ratio&&j!=knee&&j!=attack&&j!=release&&j!=range&&j!=rms&&j!=autoThreshold&&j!=autoTiming)return false;
         changed=true;
     }
     return changed;

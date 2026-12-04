@@ -39,6 +39,10 @@ public:
     bool adoptDynamicControls(unsigned id,const AdaptiveRoutedDynamicDetector::PreparedControls& p,double gain,const AdaptiveSettings& a) noexcept {
         return std::visit([&](auto& engine){return engine&&engine->adoptDynamicControls(id,p,gain,a);},bank);
     }
+    bool geometryBusy()const noexcept {return std::visit([](const auto& p){return p&&p->geometryBusy();},bank);}
+    bool adoptPreparedGeometry(unsigned id,const PreparedDynamicGeometry& p) noexcept {
+        return std::visit([&](auto& engine){return engine&&engine->adoptPreparedGeometry(id,p);},bank);
+    }
     bool setSource(unsigned id,KeySource s) noexcept {return std::visit([&](auto& p){return p&&p->setSource(id,s);},bank);}
     AdaptiveHybridReading reading(unsigned id) const noexcept {return std::visit([&](const auto& p){return p?p->reading(id):AdaptiveHybridReading{};},bank);}
     unsigned channels() const noexcept {return std::visit([](const auto& p){return p?p->channels():0u;},bank);}

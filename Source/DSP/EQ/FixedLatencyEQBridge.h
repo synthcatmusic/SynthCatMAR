@@ -31,6 +31,7 @@ class FixedLatencyEQBridge {
         std::array<AdaptiveRoutedDynamicDetector::PreparedControls,slotCount> controls{};
         std::array<AdaptiveSettings,slotCount> adaptive{};
         std::array<double,slotCount> gain{};
+        std::array<PreparedDynamicGeometry,slotCount> geometry{};
         std::uint64_t revision=0;
     };
     static constexpr unsigned messageCount=4,noMessage=messageCount;
@@ -38,14 +39,21 @@ class FixedLatencyEQBridge {
     std::array<std::atomic<bool>,messageCount> free{};
     std::atomic<unsigned> pending{noMessage};
     std::uint64_t nextRevision=0,adopted=0;
+    std::array<double,slotCount> liveHz{},liveQ{};
     AdaptiveHybridConfiguration dynamicTopology{};
     std::array<bool,slotCount> dynamicActive{};
     double controlRate=0.;bool dynamicRoute=false;
     void releaseMessage(unsigned i) noexcept {free[i].store(true,std::memory_order_release);}
     void pollDynamic() noexcept {
+        if(!dynamicRoute||pending.load(std::memory_order_acquire)==noMessage||state->hybrid->geometryBusy())return;
         const auto i=pending.exchange(noMessage,std::memory_order_acq_rel);if(i==noMessage)return;
         const auto& f=messages[i];
-        for(unsigned j=0;j<slotCount;++j)if(dynamicActive[j])state->hybrid->adoptDynamicControls(j,f.controls[j],f.gain[j],f.adaptive[j]);
+        for(unsigned j=0;j<slotCount;++j)if(dynamicActive[j]){
+            const auto& p=f.geometry[j];
+            if(p.slot.hz!=liveHz[j]||p.slot.q!=liveQ[j]){
+                state->hybrid->adoptPreparedGeometry(j,p);liveHz[j]=p.slot.hz;liveQ[j]=p.slot.q;
+            }else state->hybrid->adoptDynamicControls(j,f.controls[j],f.gain[j],f.adaptive[j]);
+        }
         adopted=f.revision;releaseMessage(i);
     }
     std::unique_ptr<State> state;
@@ -79,7 +87,8 @@ public:
             }
             state=std::move(s);
             dynamicTopology=c.eq;controlRate=fs;dynamicRoute=c.mode==HostEQMode::minimum&&c.spectralEnabled;
-            for(unsigned i=0;i<slotCount;++i)dynamicActive[i]=c.eq.audio.slots[i].enabled&&c.eq.dynamics[i].enabled;
+            for(unsigned i=0;i<slotCount;++i){dynamicActive[i]=c.eq.audio.slots[i].enabled&&c.eq.dynamics[i].enabled;
+                liveHz[i]=c.eq.audio.slots[i].hz;liveQ[i]=c.eq.audio.slots[i].q;}
             pending.store(noMessage,std::memory_order_relaxed);for(auto& x:free)x.store(true,std::memory_order_relaxed);
             nextRevision=adopted=0;return true;
         }catch(...){return false;}
@@ -105,9 +114,10 @@ public:
             if((b.enabled&&d.enabled)!=dynamicActive[i])return false;
             if(!dynamicActive[i])continue;
             any=true;auto detector=d.detector;detector.placement=b.placement;
-            if(b.shape!=a.shape||b.placement!=a.placement||b.hz!=a.hz||b.q!=a.q||b.shelfSlope!=a.shelfSlope||b.order!=a.order||
-               detector.hz!=old.detector.hz||detector.q!=old.detector.q||detector.mode!=old.detector.mode||detector.controlFrames!=old.detector.controlFrames||
+            if(b.shape!=a.shape||b.placement!=a.placement||b.shelfSlope!=a.shelfSlope||b.order!=a.order||
+               detector.hz!=b.hz||detector.q!=b.q||detector.mode!=old.detector.mode||detector.controlFrames!=old.detector.controlFrames||
                !std::isfinite(b.gainDb)||std::abs(b.gainDb)>30.||!AdaptiveRoutedDynamicDetector::prepareControls(controlRate,detector,d.source,d.adaptive,f.controls[i]))return false;
+            if(!f.geometry[i].prepare(controlRate,state->width,b,d))return false;
             f.gain[i]=b.gainDb;f.adaptive[i]=d.adaptive;
         }
         if(!any)return false;

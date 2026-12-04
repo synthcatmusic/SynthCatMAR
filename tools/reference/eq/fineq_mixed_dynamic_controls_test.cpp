@@ -26,9 +26,9 @@ int main(){
     ck(adopted&&snap.bankRevision==1);std::cout<<fs<<" Hz / "<<ch<<"ch adoption "<<1000.*samples/fs<<" ms\n";
     feed(12000+unsigned(fs*.1));energy=0;count=0;feed(unsigned(fs*.1),true);
     ck(std::abs(10.*std::log10(energy/count/before)+6.)<.08);ck(maxStep<.04);
-    auto geometry=next;geometry.fixed.base.bands[0][hz]=2000;ck(!fixedDynamicControlsOnly(geometry,next));
+    auto geometry=next;geometry.fixed.base.bands[0][hz]=2000;ck(fixedDynamicControlsOnly(geometry,next));
     auto mixed=next;mixed.fixed.base.bands[0][gain]=-3;mixed.fixed.base.bands[1][hz]=2000;ck(!fixedDynamicControlsOnly(mixed,next));
-    submit(geometry);ck(c->requestedBank().revision==2&&c->latencySamples()==12000);
+    submit(geometry);ck(c->requestedBank().revision==1&&c->latencySamples()==12000);
  }
  std::cout<<checks<<" checks passed\n";
 }
