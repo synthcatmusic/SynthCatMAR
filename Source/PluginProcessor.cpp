@@ -385,8 +385,20 @@ void SynthCatProcessor::setAnalysisSettings (synthcat::state::AnalysisSettings s
 std::uint64_t SynthCatProcessor::requestEQAutoGain() noexcept{return eqModule&&eqStreamActive()?eqModule->requestAutoGain():0;}
 void SynthCatProcessor::cancelEQAutoGain() noexcept{if(eqModule)eqModule->cancelAutoGain();}
 bool SynthCatProcessor::readEQAutoGain(synthcat::eq::EQAutoGain::Result& out) noexcept{return eqModule&&eqStreamActive()&&eqModule->readAutoGain(out);}
-bool SynthCatProcessor::setEQAutoGainDb(float db) noexcept{return eqModule&&eqStreamActive()&&eqModule->setAutoGainDb(db);}
-float SynthCatProcessor::getEQAutoGainDb() const noexcept{return eqModule?eqModule->getAutoGainDb():0.f;}
+bool SynthCatProcessor::setEQAutoGainDb(float db)
+{
+    auto* p=apvts.getParameter(synthcat::eq::hostAutoGainId);
+    if(!p||!std::isfinite(db)||std::abs(db)>12.f)return false;
+    const float value=p->convertTo0to1(db);
+    if(p->getValue()==value)return true;
+    auto batch=parameterHistory.batch();p->beginChangeGesture();p->setValueNotifyingHost(value);p->endChangeGesture();return true;
+}
+bool SynthCatProcessor::applyMeasuredEQAutoGain(std::uint64_t token)
+{
+    synthcat::eq::EQAutoGain::Result result;
+    return token!=0&&readEQAutoGain(result)&&result.token==token&&result.status==synthcat::eq::EQAutoGain::Status::complete&&setEQAutoGainDb(float(result.db));
+}
+float SynthCatProcessor::getEQAutoGainDb() const noexcept{const auto* raw=apvts.getRawParameterValue(synthcat::eq::hostAutoGainId);return raw?raw->load(std::memory_order_relaxed):0.f;}
 
 juce::Result SynthCatProcessor::prepareMatchRequest(double strength,std::size_t maxBands,synthcat::gui::fineq::MatchRequest& out)
 {
@@ -430,7 +442,7 @@ juce::Result SynthCatProcessor::applyMatchProposal(const synthcat::gui::fineq::M
     if(slots.none())return juce::Result::ok();
     // Existing EQ preset transaction checks current state and latency reserve,
     // groups host gestures in one global history batch; no auto gain write.
-    return applyEQPreset({next,current.bypass},&current);
+    return applyEQPreset({next,current.bypass,current.autoGainDb},&current);
 }
 
 juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState& preset,const synthcat::eq::EQPresetState* expected,
@@ -450,7 +462,7 @@ juce::Result SynthCatProcessor::applyEQPreset(const synthcat::eq::EQPresetState&
     const auto stillCurrent=[&]{
         if(!expected)return true;
         EQPresetState current;
-        return captureEQPreset(apvts,current)&&current.bypass==expected->bypass&&
+        return captureEQPreset(apvts,current)&&current.bypass==expected->bypass&&current.autoGainDb==expected->autoGainDb&&
             current.controls.base==expected->controls.base&&current.controls.global==expected->controls.global&&current.controls.spectral==expected->controls.spectral&&current.controls.nodeModes==expected->controls.nodeModes;
     };
     if(!stillCurrent())return juce::Result::fail("EQ changed; retry edit");
@@ -529,7 +541,7 @@ void SynthCatProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     parameterHistory.invalidate();
     cancelMatchCapture();
-    if(eqModule)eqModule->clearAutoGain();
+    if(eqModule)eqModule->cancelAutoGain();
     stopBandSolo();
     setMonitorMode (MonitorMode::Stereo);
     setAnalysisSettings (parsed->analysis);
