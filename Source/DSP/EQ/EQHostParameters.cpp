@@ -52,5 +52,6 @@ void appendHostParameters(juce::AudioProcessorValueTreeState::ParameterLayout& l
     if(automatic)layout.add(std::make_unique<AudioParameterChoice>(ParameterID{hostBudgetId,11},"EQ Latency Budget (on prepare)",StringArray{"Minimum (on prepare)","4096 samples","Preset-ready (12000 samples)","20992 samples"},juce::jlimit(0,3,defaultBudgetChoice),AudioParameterChoiceAttributes().withAutomatable(false)));
     if(automatic)for(unsigned i=0;i<slotCount;++i)
         layout.add(std::make_unique<AudioParameterBool>(ParameterID{spectralNodeModeId(i),12},"EQ "+String(static_cast<int>(i+1))+" Spectral Mode",false,AudioParameterBoolAttributes().withAutomatable(automatic)));
+    if(automatic)layout.add(std::make_unique<AudioParameterFloat>(ParameterID{hostAutoGainId,13},"EQ Auto Gain",NormalisableRange<float>(-12.f,12.f,.01f),0.f,AudioParameterFloatAttributes().withLabel("dB").withAutomatable(true)));
 }
 }
