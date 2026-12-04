@@ -79,10 +79,6 @@ void runTest() override {
  search->setText("Subtle bass foundation",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),1);select->setSelectedId(80,juce::sendNotificationSync);
  expectWithinAbsoluteError(p->apvts.getRawParameterValue(bandParameterId(0,gain))->load(),.6f,.001f);expectEquals(other->getValue(),original);
  search->setText("Hybrid EQ",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),8);
- select->setSelectedId(205,juce::sendNotificationSync);
- expectEquals(p->apvts.getRawParameterValue(bandParameterId(1,autoThreshold))->load(),1.f);
- expectEquals(p->apvts.getRawParameterValue(bandParameterId(1,detector))->load(),1.f);
- expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(2))->load(),1.f);
  search->setText("",false);if(search->onTextChange)search->onTextChange();expectEquals(select->getNumItems(),212);
  for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){e->setSize(size.x,size.y);for(const char* id:{"eq_preset_search","eq_factory_presets","eq_preset_save","eq_preset_open"}){auto* c=panel->findChildWithID(id);expect(c&&!c->getBounds().isEmpty()&&panel->getLocalBounds().contains(c->getBounds()));}}
  begin("FineQ branding and session A/B navigation");
@@ -115,6 +111,23 @@ void runTest() override {
     expect(validateEQPreset(state,48000.,2,required));expect(required<=reservedBudgets[factoryPresetBudgetChoice]);
     const auto result=fresh->applyEQPreset(state);expect(result.wasOk(),juce::String::fromUTF8(item.name.data(),int(item.name.size()))+": "+result.getErrorMessage());
     expectEquals(fresh->getLatencySamples(),pdc);
+ }
+ begin("Hybrid factory preset recalls adaptive and spectral nodes through the editor with reserved PDC");
+ {
+    auto hybridEditor=std::unique_ptr<juce::AudioProcessorEditor>(fresh->createEditor());
+    auto* hybridView=dynamic_cast<SynthCatEditor*>(hybridEditor.get());expect(hybridView!=nullptr);
+    if(hybridView){
+        hybridView->setEQVisible(true);
+        auto* hybridChoice=dynamic_cast<juce::ComboBox*>(hybridView->findChildWithID("eq_factory_presets"));
+        expect(hybridChoice!=nullptr);
+        if(hybridChoice){
+            hybridChoice->setSelectedId(205,juce::sendNotificationSync);
+            expectEquals(fresh->apvts.getRawParameterValue(bandParameterId(1,autoThreshold))->load(),1.f);
+            expectEquals(fresh->apvts.getRawParameterValue(bandParameterId(1,detector))->load(),1.f);
+            expectEquals(fresh->apvts.getRawParameterValue(spectralNodeModeId(2))->load(),1.f);
+            expectEquals(fresh->getLatencySamples(),pdc);
+        }
+    }
  }
  fresh->releaseResources();expect(fresh->applyEQPreset(EQPresetState{}).wasOk());fresh->prepareToPlay(48000.,256);
  begin("Spectral and combined linear spectral presets become active without restarting or changing host PDC");
