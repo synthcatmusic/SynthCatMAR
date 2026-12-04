@@ -163,6 +163,7 @@ public:
     BankStatus requestedBank()const noexcept{return acceptedRevision()?bridge.requestedBank():BankStatus{};}
     unsigned latencySamples()const noexcept{return prepared?bridge.latencySamples():0;}
     bool tryReadDisplay(EQDisplaySnapshot& out) noexcept{return bridge.tryReadDisplay(out);}
+    void selectSpectralDetail(unsigned slot) noexcept {bridge.selectSpectralDetail(slot);}
     void reset()noexcept{if(prepared)bridge.reset();}
     template<class Reader> bool processFloat(float*const* p,int ch,int n,Reader&& read)noexcept{return prepared&&bridge.processFloat(p,ch,n,read);}
 private:

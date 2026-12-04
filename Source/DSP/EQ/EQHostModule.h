@@ -85,6 +85,7 @@ public:
     std::uint64_t programmeToken() const noexcept{return programme.token();}
     std::uint64_t programmeEpoch() const noexcept{return programme.epoch();}
     bool tryReadDisplay(eq::EQDisplaySnapshot& out) noexcept{return automatic&&displayAvailable.load(std::memory_order_acquire)&&automaticController.tryReadDisplay(out)&&displayAvailable.load(std::memory_order_acquire);}
+    void selectSpectralDetail(unsigned slot) noexcept {if(automatic)automaticController.selectSpectralDetail(slot);}
     Status getStatus() const noexcept{return status.load(std::memory_order_acquire);}
     unsigned appliedRevision() const noexcept{return automatic?static_cast<unsigned>(automaticController.activeBank().revision):fixed?fixedRevision.load(std::memory_order_acquire):bridge.appliedRevision();}
     // Accepted controls and active structural bank are different clocks.

@@ -11,6 +11,7 @@ class StagedSpectralEngine {
     static constexpr unsigned jobs=40;
     unsigned n=0,h=0,width=0,pos=0,elapsed=0,job=jobs,start=0;
     double rate=0.;std::uint64_t frames=0;
+    unsigned displayLane=24; // audio owner only
     std::array<unsigned,3> validRun{};
     std::array<bool,3> used{},available{};
     std::vector<unsigned> reverse;
@@ -25,6 +26,8 @@ class StagedSpectralEngine {
         std::array<double,24> peaks{};
         std::array<KeySource,24> sources{};
         std::array<std::vector<double>,2> cuts;
+        unsigned nodeLane=24;
+        std::vector<float> nodeCuts; // max across programme channels, one selected lane
         double peak(unsigned i) const noexcept {return i<24?peaks[i]:0.;}
         KeySource effectiveSource(unsigned i) const noexcept {return i<24?sources[i]:KeySource::internal;}
         double attenuation(unsigned c,unsigned k) const noexcept {return c<2&&k<cuts[c].size()?cuts[c][k]:0.;}
@@ -58,7 +61,12 @@ class StagedSpectralEngine {
             for(unsigned k=0;k<=n/2;++k)w[k]={clean(w[k].real(),1e105),clean(w[k].imag(),1e105)};
             w[0]=w[0].real();w[n/2]=w[n/2].real();for(unsigned k=1;k<n/2;++k)w[n-k]=std::conj(w[k]);fft(w,true);}
         else if(j<39){const unsigned c=j-37;if(c>=width)return;for(unsigned i=0;i<n;++i)output[c][(start+i)&(2*n-1)]+=work[0][c][i].real()*synthesis[i];}
-        else {for(unsigned i=0;i<24;++i){completed.peaks[i]=dynamics.peak(i);completed.sources[i]=dynamics.effectiveSource(i);}for(unsigned c=0;c<width;++c)for(unsigned k=0;k<=n/2;++k)completed.cuts[c][k]=dynamics.attenuation(c,k);++frames;}
+        else {for(unsigned i=0;i<24;++i){completed.peaks[i]=dynamics.peak(i);completed.sources[i]=dynamics.effectiveSource(i);}for(unsigned c=0;c<width;++c)for(unsigned k=0;k<=n/2;++k)completed.cuts[c][k]=dynamics.attenuation(c,k);
+            // Capture at frame completion: live band state is partially updated
+            // during staged jobs 10..33 and must never be published directly.
+            completed.nodeLane=displayLane;
+            if(displayLane<24)for(unsigned k=0;k<=n/2;++k){double cut=dynamics.bandAttenuation(displayLane,0,k);if(width==2)cut=std::max(cut,dynamics.bandAttenuation(displayLane,1,k));completed.nodeCuts[k]=static_cast<float>(cut);}
+            ++frames;}
     }
     void pushKey(unsigned s,KeySample k) noexcept {
         if(!used[s])return;
@@ -83,6 +91,7 @@ public:
         for(unsigned j=0;j<next.h;++j){double sum=0.;for(unsigned i=j;i<fftSize;i+=next.h)sum+=next.analysis[i]*next.analysis[i];for(unsigned i=j;i<fftSize;i+=next.h)next.synthesis[i]=next.analysis[i]/sum;}
         for(unsigned s=0;s<3;++s)if(next.used[s])for(unsigned c=0;c<(s==0?channels:2);++c){next.ring[s][c].resize(fftSize);next.work[s][c].resize(fftSize);}
         for(unsigned c=0;c<channels;++c){next.output[c].resize(2*fftSize);next.completed.cuts[c].resize(fftSize/2+1);}
+        next.completed.nodeCuts.resize(fftSize/2+1);
         *this=std::move(next);return true;
     }
     // Control producer only; never reads audio-owned mutable state.
@@ -94,7 +103,8 @@ public:
     unsigned channels() const noexcept {return width;}
     std::uint64_t frameCount() const noexcept {return frames;}
     const Completed& telemetry() const noexcept {return completed;}
-    void reset() noexcept {pos=elapsed=start=0;job=jobs;frames=0;validRun={};available={};dynamics.reset();completed.peaks={};completed.sources={};
+    void selectDisplayLane(unsigned lane) noexcept {displayLane=lane<24?lane:24;}
+    void reset() noexcept {pos=elapsed=start=0;job=jobs;frames=0;validRun={};available={};dynamics.reset();completed.peaks={};completed.sources={};completed.nodeLane=24;
         for(auto& s:ring)for(auto& c:s)std::fill(c.begin(),c.end(),0.);
         for(auto& c:output)std::fill(c.begin(),c.end(),0.);
         for(auto& c:completed.cuts)std::fill(c.begin(),c.end(),0.);

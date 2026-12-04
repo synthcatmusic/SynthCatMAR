@@ -88,6 +88,9 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool exper
 bool SynthCatProcessor::readEQDisplay(synthcat::eq::EQDisplaySnapshot& out) noexcept
 { return processingStreamActive.load(std::memory_order_acquire) && eqModule && eqModule->tryReadDisplay(out) && processingStreamActive.load(std::memory_order_acquire); }
 
+void SynthCatProcessor::selectEQSpectralDetail(unsigned slot) noexcept
+{ if(eqModule) eqModule->selectSpectralDetail(slot); }
+
 bool SynthCatProcessor::readEQProgramme(synthcat::eq::EQProgrammeFrame& out) noexcept
 { return eqStreamActive() && eqModule && eqModule->tryReadProgramme(out) && eqStreamActive(); }
 

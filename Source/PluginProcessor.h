@@ -103,6 +103,7 @@ public:
     // Message-thread-only EQ preset loading; the rest of the chain is untouched.
     juce::Result applyEQPreset(const synthcat::eq::EQPresetState&,const synthcat::eq::EQPresetState* expected=nullptr);
     bool readEQDisplay(synthcat::eq::EQDisplaySnapshot&) noexcept;
+    void selectEQSpectralDetail(unsigned slot) noexcept;
     bool readEQProgramme(synthcat::eq::EQProgrammeFrame&) noexcept;
     void setEQProgrammeEnabled(bool enabled) noexcept;
     std::uint64_t eqProgrammeToken() const noexcept;

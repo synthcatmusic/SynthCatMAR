@@ -201,6 +201,16 @@ void runTest() override {
  modeChoice->setSelectedId(3,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),0.);
  panel->clearGraphSelection();expect(!contextualRange->isVisible()&&!hzControl->isVisible());
  expectEquals(p->getLatencySamples(),spectralLatency);
+ begin("FineQ selected spectral trace follows completed node telemetry");
+ panel->selectGraphNode(nodeSlot,Action::select);panel->refreshNow();
+ juce::AudioBuffer<float> spectralAudio(2,257);const auto detailDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+ const auto detailHz=double(raw(nodeSlot,hz));unsigned detailClock=0;
+ while(!panel->hasSelectedSpectralDetail()&&std::chrono::steady_clock::now()<detailDeadline){
+    for(int i=0;i<257;++i){const float v=.2f*float(std::sin(6.283185307179586*detailHz*detailClock++/48000.));spectralAudio.setSample(0,i,v);spectralAudio.setSample(1,i,v);}
+    p->processBlock(spectralAudio,midi);panel->refreshNow();
+ }
+ expect(panel->hasSelectedSpectralDetail());
+ panel->clearGraphSelection();expect(!panel->hasSelectedSpectralDetail());expectEquals(p->getLatencySamples(),spectralLatency);
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;

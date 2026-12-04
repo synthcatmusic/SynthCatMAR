@@ -78,6 +78,7 @@ private:
     double rate=0.;
     std::array<std::array<float,blockCap>,2> scratch{};
     EQDisplayMailbox display;
+    std::atomic<unsigned> detailSlot{slotCount}; // UI requests, audio maps slot to lane
     std::uint64_t clock=0;
     unsigned displayInterval=1, displayElapsed=0;
     void publishDisplay() noexcept {
@@ -88,7 +89,7 @@ private:
             d.incrementalRevision=b.minimum?b.minimum->adoptedRevision():b.hybrid?b.hybrid->adoptedRevision():b.fixed&&b.fixed->spectralEngine()?b.fixed->spectralEngine()->timingRevision():0;
             for(unsigned i=0;i<slotCount;++i)d.dynamic[i]=b.hybrid?b.hybrid->reading(i):b.fixed?b.fixed->reading(i):AdaptiveHybridReading{};
             auto& sp=d.spectral;sp.frames=0;sp.bins=0;sp.channels=0;sp.bandPeak.fill(0.f);sp.effective.fill(KeySource::internal);
-            d.spectralNodePeak.fill(0.f);d.spectralNodeSource.fill(KeySource::internal);d.spectralNodeActive.fill(false);
+            d.spectralNodePeak.fill(0.f);d.spectralNodeSource.fill(KeySource::internal);d.spectralNodeActive.fill(false);d.spectralDetailSlot=slotCount;
             if(const auto* e=b.fixed?b.fixed->spectralEngine():nullptr){
                 sp.frames=e->frameCount();sp.channels=e->channels();sp.bins=e->fftSize()/2+1;
                 const auto& t=e->telemetry();
@@ -98,6 +99,10 @@ private:
                     sp.bandPeak[lane]=0.f;sp.effective[lane]=KeySource::internal;
                 }
                 for(unsigned c=0;c<sp.channels;++c)for(unsigned k=0;k<sp.bins;++k)sp.attenuation[c][k]=static_cast<float>(t.attenuation(c,k));
+                const auto slot=detailSlot.load(std::memory_order_relaxed);
+                if(slot<slotCount&&d.spectralNodeActive[slot]&&sp.frames&&t.nodeLane==b.nodeLane[slot]&&sp.bins<=d.spectralDetail.size()&&t.nodeCuts.size()==sp.bins){
+                    d.spectralDetailSlot=slot;std::copy_n(t.nodeCuts.data(),sp.bins,d.spectralDetail.data());
+                }
             }
         });
     }
@@ -146,6 +151,7 @@ public:
     BankStatus activeBank() const noexcept{return decode(active.load(std::memory_order_acquire));}
     BankStatus requestedBank() const noexcept{return decode(requested.load(std::memory_order_acquire));}
     bool tryReadDisplay(EQDisplaySnapshot& out) noexcept{return display.tryRead(out);}
+    void selectSpectralDetail(unsigned slot) noexcept {detailSlot.store(slot<slotCount?slot:slotCount,std::memory_order_relaxed);}
     void reset() noexcept {if(width){banks[current]->reset();if(target!=none)banks[target]->reset();age=0;publishDisplay();}}
     template<class Reader> bool processFloat(float* const* p,int ch,int n,Reader&& read) noexcept {
         if(!width||ch!=static_cast<int>(width)||n<0)return false;
@@ -153,6 +159,8 @@ public:
         if(!p||!p[0]||(width==2&&(!p[1]||p[0]==p[1])))return false;
         for(int off=0;off<n;){unsigned k=std::min(blockCap,static_cast<unsigned>(n-off));
             if(target==none){target=pending.exchange(none,std::memory_order_acq_rel);age=0;}
+            auto& currentBank=*banks[current];
+            if(currentBank.fixed){const auto slot=detailSlot.load(std::memory_order_relaxed);currentBank.fixed->selectSpectralDisplayLane(slot<slotCount?currentBank.nodeLane[slot]:slotCount);}
             float* main[]{p[0]+off,width==2?p[1]+off:nullptr};
             auto key=[&](int i,unsigned extra) noexcept{return read(off+i,extra);};
             if(target==none){banks[current]->process(main,static_cast<int>(k),key);advanceDisplay(k);off+=static_cast<int>(k);continue;}

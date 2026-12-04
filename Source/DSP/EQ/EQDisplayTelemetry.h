@@ -15,6 +15,10 @@ struct EQDisplaySnapshot {
     std::array<float,slotCount> spectralNodePeak{};
     std::array<KeySource,slotCount> spectralNodeSource{};
     std::array<bool,slotCount> spectralNodeActive{};
+    // Selected node, max attenuation across channels, same completed STFT frame
+    // as spectral.attenuation. Valid only for slot<slotCount and bins>0.
+    unsigned spectralDetailSlot=slotCount;
+    std::array<float,SpectralTelemetrySnapshot::maxBins> spectralDetail{};
 };
 class EQDisplayMailbox {
     static_assert(std::atomic<unsigned>::is_always_lock_free);
