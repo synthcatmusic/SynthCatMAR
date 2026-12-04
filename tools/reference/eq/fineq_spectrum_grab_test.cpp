@@ -27,6 +27,8 @@ int main(){
     power[100]=-1.;ck(detectSpectrumPeaks(power,rate).count==0);
     ck(detectSpectrumPeaks(power,0.).count==0);
  }
+ std::array<double,n> subsonic{};subsonic.fill(1.e-12);subsonic[4]=.5;
+ ck(detectSpectrumPeaks(subsonic,8000.).count==0);
  // Real Hann-window FFT path: stereo antiphase must not cancel detection.
  for(double rate:{44100.,48000.,96000.}){
     synthcat::gui::EQSpectrumModel model;synthcat::eq::EQProgrammeFrame frame;

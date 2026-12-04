@@ -44,7 +44,7 @@ template<std::size_t N> SpectrumPeaks detectSpectrumPeaks(const std::array<doubl
                 if(i==j){const double curvature=db[i-1]-2.*db[i]+db[i+1];
                     if(curvature<0.)offset=std::clamp(.5*(db[i-1]-db[i+1])/curvature,-.5,.5);}
                 const double hz=(centre+offset)*bin;
-                if(hz>=3.*bin&&hz<=top)candidates[n++]={hz,db[i],prominence};
+                if(hz>=std::max(10.,3.*bin)&&hz<=top)candidates[n++]={hz,db[i],prominence};
             }
         }
         i=j+1;

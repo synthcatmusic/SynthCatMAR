@@ -47,6 +47,7 @@ target_sources(SynthCatTests PRIVATE
     EQPanelRenderTests.cpp
     MARHistoryTests.cpp
     FineQBandAuditionTests.cpp
+    FineQSpectrumGrabTests.cpp
     EQPresetManagerTests.cpp
     FineQBandModelTests.cpp
     EQIdentityTests.cpp

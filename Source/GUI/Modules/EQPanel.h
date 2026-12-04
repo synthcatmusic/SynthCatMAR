@@ -454,6 +454,7 @@ public:
         graphSelection=targets;selected=hit;selectionAnchor=hit;band.setSelectedId(int(hit+1),juce::dontSendNotification);refreshNow();return true;
     }
     void mouseWheelMove(const juce::MouseEvent& e,const juce::MouseWheelDetails& wheel) override{
+        if(grabFrame&&graph.contains(e.position))return;
         if(wheel.deltaY==0.f)return;
         if(frequencyRuler().contains(e.position)){zoomFrequencyView(double(e.position.x-graph.getX())/graph.getWidth(),std::exp2(std::clamp(double(wheel.deltaY),-1.,1.)*2.));return;}
         if(!graph.contains(e.position))return;
