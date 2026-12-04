@@ -16,7 +16,7 @@ class FineQMatchPanel final : public juce::Component, private juce::Timer {
 public:
     explicit FineQMatchPanel(SynthCatProcessor& p):processor(p) {
         setComponentID("eq_match_panel");setTitle("FineQ EQ Match and Auto Gain");
-        setInterceptsMouseClicks(true,true);
+        setInterceptsMouseClicks(true,true);setWantsKeyboardFocus(true);
         title.setText("EQ MATCH  /  AUTO GAIN",juce::dontSendNotification);
         title.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));
         for(auto* label:{&sourceStatus,&referenceStatus,&message,&gainStatus}){
@@ -67,7 +67,7 @@ public:
     std::function<void(const fineq::Selection&)> onApplied;
     void setOpen(bool open) {
         if(open==isVisible())return;
-        if(open){setVisible(true);poll();startTimerHz(10);}
+        if(open){setVisible(true);grabKeyboardFocus();poll();startTimerHz(10);}
         else {shutdown();setVisible(false);}
     }
     void shutdown() {
@@ -98,13 +98,14 @@ public:
         g.setColour(theme::textDim);g.setFont(juce::Font(juce::FontOptions(11.f)));
         g.drawText("Strength",10,79,70,27,juce::Justification::centredLeft);
         if(plots.getHeight()<32||plots.getWidth()<20)return;
-        auto area=plots;const bool split=area.getHeight()>=105;
-        auto profile=split?area.removeFromTop(area.getHeight()/2):area;
-        drawGrid(g,profile,"Relative cell power (dB) | Source cyan / Reference orange");
+        auto area=plots;const bool horizontal=area.getWidth()>=440;
+        const bool split=horizontal||area.getHeight()>=105;
+        auto profile=horizontal?area.removeFromLeft(area.getWidth()/2).withTrimmedRight(3):split?area.removeFromTop(area.getHeight()/2):area;
+        drawGrid(g,profile,"Cell power, peak-relative dB | Source cyan / Ref orange");
         if(snapshot.takes[0].status==Status::complete)drawPower(g,profile,snapshot.takes[0].power,theme::cyan);
         if(snapshot.takes[1].status==Status::complete)drawPower(g,profile,snapshot.takes[1].power,theme::warning);
         if(split){
-            auto response=area.withTrimmedTop(4);drawGrid(g,response,"Proposed additive correction | +/-18 dB");
+            auto response=horizontal?area.withTrimmedLeft(3):area.withTrimmedTop(4);drawGrid(g,response,"Proposed additive correction | +/-18 dB");
             if(proposal){
                 auto inner=response.reduced(4).withTrimmedTop(13);
                 drawCurve(g,inner,proposal->fit.response,theme::cyan,-18.,18.);
@@ -132,7 +133,7 @@ private:
         if(captureToken&&processor.matchCaptureCommand()==captureToken)processor.cancelMatchCapture();
         captureToken=0;
         if(gainToken)processor.cancelEQAutoGain();
-        gainToken=0;
+        gainToken=0;measuredToken=0;gainStatus.setText("No current measurement",juce::dontSendNotification);
     }
     void startCapture(Bridge::Slot slot,Bridge::Input input){
         discardFit();
@@ -175,7 +176,7 @@ private:
         if(gainToken){processor.cancelEQAutoGain();gainToken=0;}
         const auto t=processor.requestEQAutoGain();
         if(!t){gainStatus.setText("Measurement unavailable",juce::dontSendNotification);return;}
-        gainToken=t;gainStatus.setText("Measuring 3 seconds of aligned RMS...",juce::dontSendNotification);syncButtons();
+        measuredToken=0;gainToken=t;gainStatus.setText("Measuring 3 seconds of aligned RMS...",juce::dontSendNotification);syncButtons();
     }
     void syncButtons(){
         const bool active=processor.eqStreamActive();
@@ -220,12 +221,18 @@ private:
             Gain::Result r;
             if(processor.readEQAutoGain(r)&&r.token==gainToken){
                 if(r.status==Gain::Status::complete||r.status==Gain::Status::invalid){
-                    gainToken=0;
+                    measuredToken=r.status==Gain::Status::complete?r.token:0;gainToken=0;
                     gainStatus.setText(r.status==Gain::Status::complete?
                         "Suggested "+juce::String(r.db,2)+" dB RMS"+(r.limited?" (limited)":"")+" | Not applied":
                         "Measurement invalid. Check active EQ and playback.",juce::dontSendNotification);
                 }else gainStatus.setText("Measuring "+juce::String(r.seconds,1)+" / 3 s",juce::dontSendNotification);
             }else if(!processor.eqStreamActive()){gainToken=0;gainStatus.setText("Measurement stopped",juce::dontSendNotification);}
+        }
+        if(measuredToken){
+            Gain::Result r;
+            if(!processor.readEQAutoGain(r)||r.token!=measuredToken||r.status!=Gain::Status::complete){
+                measuredToken=0;gainStatus.setText("Measurement no longer current. Measure again.",juce::dontSendNotification);
+            }
         }
         syncButtons();if(fresh)repaint();
     }
@@ -263,7 +270,7 @@ private:
     std::unique_ptr<fineq::MatchWorker> worker;
     std::optional<fineq::MatchRequest> pending;
     std::optional<fineq::MatchProposal> proposal;
-    std::uint64_t ticket=0,captureToken=0,gainToken=0,appliedSource=0,appliedReference=0;
+    std::uint64_t ticket=0,captureToken=0,gainToken=0,measuredToken=0,appliedSource=0,appliedReference=0;
     unsigned captureSlot=0,fitRevision=0;
 };
 }
