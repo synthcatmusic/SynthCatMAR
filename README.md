@@ -4,6 +4,10 @@ JUCE 8.0.8 / C++17 / CMake VST3 mastering toolkit. **v0.7.1 — adaptive routing
 
 See [CHANGELOG](CHANGELOG.md), [architecture](docs/ARCHITECTURE.md), [measurement](docs/MEASUREMENT.md), [spectrum and stereo analysis](docs/ANALYSIS.md), [validation](docs/VALIDATION.md), [Phase 4 audit](docs/PHASE_4_AUDIT.md), [technical debt](docs/TECHNICAL_DEBT.md) and [roadmap](docs/ROADMAP.md).
 
+## FineQ development checkpoint — Build #86
+
+On `feature/phase-8`, MAR includes the FineQ automatic EQ preview, with 24 static/dynamic/spectral slots, 212 factory presets, EQ Match and measured Auto Gain. Windows Release Build #86 passed 494,122 checks (zero failures; one missing official EBU corpus test skipped); the owner reports smooth operation in FL Studio. The exact validated source is [32e771d](https://github.com/synthcatmusic/SynthCatMAR/commit/32e771dfab482b72e8aaaeb175532cba795f770e). See the [baseline record](docs/FINEQ_BUILD_86_BASELINE.md) and [extraction / next-work plan](docs/FINEQ_STANDALONE_AND_MAR_NEXT.md). Not yet merged or released; the stable v0.7.1 description below remains historical.
+
 ## Signal Chain update (v0.7.1)
 ANALYSIS and PROCESSING footer modes replace RETURN and the separate Signal Chain page. Fixed Loudness/Spectrum/Stereo tabs and horizontal draggable processor tabs share the existing visual style. The visible processing order is the requested DSP order; Input Gain, Pre-limiter Gain and Limiter stay anchored. Alt+Left/Right offers keyboard reordering; RESET ORDER restores registration order. Pending/transitioning/applied status remains visible in Processing. No DSP, latency, parameter IDs or state format changes. Build #68 passed and owner accepted DAW checks; see [UI design](docs/UI_DESIGN.md) and [validation](docs/VALIDATION.md).
 

@@ -2,6 +2,12 @@
 
 All notable changes to SynthCat Mastering Toolkit. Versions follow `MAJOR.MINOR.PATCH`; a MINOR bump marks one development phase. Candidate entries are not public releases.
 
+## [Unreleased] — FineQ preview checkpoint — Build #86
+
+- 24-slot static/dynamic/spectral EQ, original graph-first interface, 212 factory presets (eight hybrid additions), Match and measured Auto Gain, global parameter history and right-click host context menu.
+- Retain last navigation and logical window dimensions per live instance, without changing project-state format. Smaller floating knobs and drag-over opacity.
+- Windows Release at 32e771d: 264 sections, 494,122 checks passed, zero failed, one permitted missing EBU corpus skip. Owner reports smooth operation in FL Studio. No main merge, distribution version bump or release; full host and release gates remain open. See [baseline](docs/FINEQ_BUILD_86_BASELINE.md).
+
 ## [0.7.1] — Owner-approved navigation integration (2026-12-02)
 
 - Replace the separately validated Signal Chain page with two footer modes and fixed analysis tabs or draggable processing tabs, matching the approved layout.
