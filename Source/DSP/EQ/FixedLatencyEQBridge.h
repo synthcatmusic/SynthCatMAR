@@ -56,6 +56,20 @@ class FixedLatencyEQBridge {
         }
         adopted=f.revision;releaseMessage(i);
     }
+    struct StaticFrame {std::array<PreparedStaticGainSlot,slotCount> slots{};std::uint64_t revision=0;};
+    std::array<StaticFrame,messageCount> staticMessages{};
+    std::array<std::atomic<bool>,messageCount> staticFree{};
+    std::atomic<unsigned> staticPending{noMessage};
+    std::array<bool,slotCount> staticEditable{};
+    std::uint64_t nextStaticRevision=0,staticAdopted=0;
+    void releaseStaticMessage(unsigned i) noexcept {staticFree[i].store(true,std::memory_order_release);}
+    void pollStatic() noexcept {
+        if(!dynamicRoute||staticPending.load(std::memory_order_acquire)==noMessage||state->hybrid->staticGainBusy())return;
+        const auto i=staticPending.exchange(noMessage,std::memory_order_acq_rel);if(i==noMessage)return;
+        const auto& f=staticMessages[i];
+        for(unsigned j=0;j<slotCount;++j)if(staticEditable[j])state->hybrid->adoptStaticGainSlot(j,f.slots[j]);
+        staticAdopted=f.revision;releaseStaticMessage(i);
+    }
     std::unique_ptr<State> state;
     static constexpr unsigned cap=256;
     std::array<double,cap> l{},r{};
@@ -72,7 +86,7 @@ public:
             switch(c.mode){
                 case HostEQMode::minimum:case HostEQMode::analogExperimental:
                     s->hybrid=std::make_unique<PhaseHybridSlotEngine>();
-                    if(!s->hybrid->configure(fs,ch,c.eq,c.mode==HostEQMode::minimum?PhaseMode::minimum:PhaseMode::analogExperimental))return false;
+                    if(!s->hybrid->configure(fs,ch,c.eq,c.mode==HostEQMode::minimum?PhaseMode::minimum:PhaseMode::analogExperimental,c.mode==HostEQMode::minimum&&c.spectralEnabled))return false;
                     break;
                 case HostEQMode::linear:
                     s->linear=std::make_unique<LinearMatrixConvolver>();
@@ -90,7 +104,9 @@ public:
             for(unsigned i=0;i<slotCount;++i){dynamicActive[i]=c.eq.audio.slots[i].enabled&&c.eq.dynamics[i].enabled;
                 liveHz[i]=c.eq.audio.slots[i].hz;liveQ[i]=c.eq.audio.slots[i].q;}
             pending.store(noMessage,std::memory_order_relaxed);for(auto& x:free)x.store(true,std::memory_order_relaxed);
-            nextRevision=adopted=0;return true;
+            for(unsigned i=0;i<slotCount;++i){const auto& b=c.eq.audio.slots[i];staticEditable[i]=b.enabled&&!c.eq.dynamics[i].enabled&&localStaticGainShape(b.shape);}
+            staticPending.store(noMessage,std::memory_order_relaxed);for(auto& x:staticFree)x.store(true,std::memory_order_relaxed);
+            nextStaticRevision=staticAdopted=0;nextRevision=adopted=0;return true;
         }catch(...){return false;}
     }
     unsigned channels() const noexcept{return state?state->width:0;}
@@ -126,9 +142,27 @@ public:
         f.revision=++nextRevision;messages[i]=f;
         const auto old=pending.exchange(i,std::memory_order_acq_rel);if(old!=noMessage)releaseMessage(old);return true;
     }
+    // Separate complete static frame; no changes to the dynamic or spectral mailboxes.
+    bool submitStaticGainControls(const AdaptiveHybridConfiguration& cfg) noexcept {
+        if(!dynamicRoute||cfg.audio.order!=dynamicTopology.audio.order)return false;
+        StaticFrame f;bool any=false;
+        for(unsigned i=0;i<slotCount;++i){
+            const auto& b=cfg.audio.slots[i];const auto& a=dynamicTopology.audio.slots[i];
+            if((b.enabled&&!cfg.dynamics[i].enabled&&localStaticGainShape(b.shape))!=staticEditable[i])return false;
+            if(!staticEditable[i])continue;
+            any=true;
+            if(b.shape!=a.shape||b.placement!=a.placement||b.shelfSlope!=a.shelfSlope||b.order!=a.order||
+               !f.slots[i].prepare(controlRate,state->width,b))return false;
+        }
+        if(!any)return false;
+        unsigned i=noMessage;for(unsigned j=0;j<messageCount;++j){bool expected=true;if(staticFree[j].compare_exchange_strong(expected,false,std::memory_order_acquire,std::memory_order_relaxed)){i=j;break;}}
+        if(i==noMessage)return false;
+        f.revision=++nextStaticRevision;staticMessages[i]=f;
+        const auto old=staticPending.exchange(i,std::memory_order_acq_rel);if(old!=noMessage)releaseStaticMessage(old);return true;
+    }
     // Audio owner only. Independent mailbox revisions are monotonic within
     // a bank. The sum denotes adoption progress, not a host request ID.
-    std::uint64_t incrementalRevision() const noexcept {return adopted+(state&&state->spectral?state->spectral->timingRevision():0);}
+    std::uint64_t incrementalRevision() const noexcept {return adopted+staticAdopted+(state&&state->spectral?state->spectral->timingRevision():0);}
     void reset() noexcept {
         if(!state)return;
         if(state->hybrid)state->hybrid->reset();
@@ -146,7 +180,7 @@ public:
         // the spectral engine knows which auxiliary analyses were prepared.
         const bool baseNeedsKeys=s.hybrid&&s.hybrid->dynamicSlots()!=0;
         const bool spectralNeedsKeys=s.spectral&&s.spectral->usesAuxiliaryKeys();
-        for(int off=0;off<n;){pollDynamic();const int k=std::min(n-off,static_cast<int>(cap));
+        for(int off=0;off<n;){pollDynamic();pollStatic();const int k=std::min(n-off,static_cast<int>(cap));
             for(int j=0;j<k;++j){l[j]=ch[0][off+j];if(count==2)r[j]=ch[1][off+j];
                 if(baseNeedsKeys)baseKeys[j]=read(off+j,0u);
                 if(spectralNeedsKeys)spectralKeys[j]=baseNeedsKeys&&s.baseDelay==0?baseKeys[j]:read(off+j,s.baseDelay);

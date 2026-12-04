@@ -119,6 +119,19 @@ inline bool fixedDynamicControlsOnly(const AutomaticHostControls& a,const Automa
     }
     return changed;
 }
+// Only enabled ordinary minimum-phase gain shapes, with unchanged topology.
+// Zero gain is supported; enable, shape, placement and slope changes are not.
+inline bool fixedStaticGainOnly(const AutomaticHostControls& a,const AutomaticHostControls& b) noexcept {
+    if(a.budgetChoice!=b.budgetChoice||a.fixed.base.phase!=0.f||b.fixed.base.phase!=0.f||a.fixed.nodeModes!=b.fixed.nodeModes||a.fixed.global!=b.fixed.global||a.fixed.spectral!=b.fixed.spectral)return false;
+    bool changed=false;
+    for(unsigned i=0;i<slotCount;++i)for(unsigned j=0;j<fieldCount;++j){
+        const auto& x=a.fixed.base.bands[i];const auto& y=b.fixed.base.bands[i];if(x[j]==y[j])continue;
+        if(a.fixed.nodeModes[i]!=0.f||x[enabled]!=1.f||y[enabled]!=1.f||x[dynamic]!=0.f||y[dynamic]!=0.f||x[shape]>2.f||y[shape]>2.f)return false;
+        if(j!=hz&&j!=gain&&j!=q)return false;
+        changed=true;
+    }
+    return changed;
+}
 // Suppress raw parameter snapshots crossing a known bulk APVTS restore.
 // This does not make ordinary parameter gestures atomic. Lifecycle prepare is
 // still quiescent; a complete pre-restore snapshot may already be queued.
@@ -187,6 +200,9 @@ public:
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         if(fixedDynamicControlsOnly(comparable,lastAccepted)&&bridge.submitFixedDynamicControls(cfg.eq)){
+            lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
+        }
+        if(fixedStaticGainOnly(comparable,lastAccepted)&&bridge.submitFixedStaticGainControls(cfg.eq)){
             lastAccepted=c;accepted.fetch_add(1,std::memory_order_release);finish(c,Status::ready);return;
         }
         const auto result=bridge.submit(cfg);

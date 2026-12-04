@@ -40,7 +40,7 @@ template<class StaticEngine=BlockSlotEngine>
 class AdaptiveHybridSlotEngineT {
 public:
     static constexpr unsigned blockCap=256;
-    bool configure(double fs,unsigned channels,const AdaptiveHybridConfiguration& cfg) noexcept {
+    bool configure(double fs,unsigned channels,const AdaptiveHybridConfiguration& cfg,bool localStaticEdits=false) noexcept {
         if(!std::isfinite(fs)||fs<8000.||fs>384000.||(channels!=1&&channels!=2))return false;
         // Transactional construction on the control/owning thread, stopped.
         AdaptiveHybridSlotEngineT next;
@@ -58,7 +58,7 @@ public:
             }
         }
         // Also validates the full slot permutation and every stored static field.
-        if(!next.statics.configure(fs,channels,staticCfg))return false;
+        if(!next.statics.configure(fs,channels,staticCfg,localStaticEdits))return false;
         next.config=cfg;next.width=channels;next.rate=fs;
         next.geometryWarm=static_cast<unsigned>(std::llround(fs*.050));
         next.geometryFade=std::max(1u,static_cast<unsigned>(std::llround(fs*.020)));
@@ -121,6 +121,11 @@ public:
         filters[id].setBaseGain(baseGain);config.audio.slots[id].gainDb=baseGain;
         config.dynamics[id].detector=p.settings;config.dynamics[id].source=p.source;config.dynamics[id].adaptive=a;
         return true;
+    }
+    bool staticGainBusy()const noexcept{return statics.gainEditBusy();}
+    bool adoptStaticGainSlot(unsigned id,const PreparedStaticGainSlot& p) noexcept {
+        if(id>=slotCount||dynamicActive[id]||!statics.adoptPreparedGainSlot(id,p))return false;
+        config.audio.slots[id]=p.slot;return true;
     }
     // Geometry requests are serialized by the owner; never interrupt a local fade.
     bool geometryBusy()const noexcept {for(const auto& t:transitions)if(t.remaining)return true;return false;}

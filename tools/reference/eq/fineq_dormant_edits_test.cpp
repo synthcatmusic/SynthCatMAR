@@ -27,14 +27,14 @@ int main(){
     auto invalid=next;invalid.fixed.base.bands[3][q]=NAN;submit(*a,invalid);ck(a->getStatus()==C::Status::rejected&&a->acceptedRevision()==2);
     next.fixed.base.bands[1][hz]=1700;next.fixed.base.bands[2][hz]=4000;auto spectral=initial;spectral.fixed.base.bands[1][hz]=1700;
     submit(*a,next);submit(*ref,spectral);ck(a->acceptedRevision()==3&&a->requestedBank().revision==1&&ref->requestedBank().revision==1);feed(16000);
-    // Making the neutral gain audible still requires a real structural update.
+    // Making the neutral gain audible now uses the local static transition.
     next.fixed.base.bands[2][gain]=5;submit(*a,next);submit(*ref,next);
-    ck(a->acceptedRevision()==4&&a->requestedBank().revision==2&&ref->requestedBank().revision==2);feed(24000+unsigned(fs*.071)+64);
-    ck(a->activeBank().revision==2&&a->latencySamples()==12000);
+    ck(a->acceptedRevision()==4&&a->requestedBank().revision==1&&ref->requestedBank().revision==1);feed(24000+unsigned(fs*.071)+64);
+    ck(a->activeBank().revision==1&&a->latencySamples()==12000);
     // Disabled edits are retained in the next complete request.
     next.fixed.base.bands[3][enabled]=1;submit(*a,next);submit(*ref,next);
-    ck(a->requestedBank().revision==3);feed(24000+unsigned(fs*.071)+64);
-    ck(a->activeBank().revision==3);
+    ck(a->requestedBank().revision==2);feed(24000+unsigned(fs*.071)+64);
+    ck(a->activeBank().revision==2);
  }
  AutomaticHostControls x,y; x.fixed.base.bands[0][enabled]=y.fixed.base.bands[0][enabled]=1; x.fixed.base.bands[0][hz]=3000;
  ck(withoutDormantEdits(x,y,K::staticIncremental).fixed.base.bands[0][hz]==3000);

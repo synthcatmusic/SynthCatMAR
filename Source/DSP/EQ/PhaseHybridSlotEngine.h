@@ -21,16 +21,16 @@ class PhaseHybridSlotEngine {
     using Analog=std::unique_ptr<AnalogAdaptiveEngine>;
     std::variant<Min,Analog> bank{};
     PhaseMode requested=PhaseMode::minimum;
-    template<class P> bool prepare(double fs,unsigned ch,const AdaptiveHybridConfiguration& cfg,PhaseMode mode) noexcept {
+    template<class P> bool prepare(double fs,unsigned ch,const AdaptiveHybridConfiguration& cfg,PhaseMode mode,bool localStaticEdits) noexcept {
         P candidate(new(std::nothrow) typename P::element_type);
-        if(!candidate||!candidate->configure(fs,ch,cfg))return false;
+        if(!candidate||!candidate->configure(fs,ch,cfg,localStaticEdits))return false;
         bank=std::move(candidate);requested=mode;return true;
     }
 public:
     static constexpr unsigned blockCap=AdaptiveHybridSlotEngine::blockCap;
-    bool configure(double fs,unsigned ch,const AdaptiveHybridConfiguration& cfg,PhaseMode mode=PhaseMode::minimum) noexcept {
-        switch(mode){case PhaseMode::minimum:return prepare<Min>(fs,ch,cfg,mode);
-        case PhaseMode::analogExperimental:return prepare<Analog>(fs,ch,cfg,mode);}
+    bool configure(double fs,unsigned ch,const AdaptiveHybridConfiguration& cfg,PhaseMode mode=PhaseMode::minimum,bool localStaticEdits=false) noexcept {
+        switch(mode){case PhaseMode::minimum:return prepare<Min>(fs,ch,cfg,mode,localStaticEdits);
+        case PhaseMode::analogExperimental:return prepare<Analog>(fs,ch,cfg,mode,false);}
         return false;
     }
     void reset() noexcept {std::visit([](auto& p){if(p)p->reset();},bank);}
@@ -38,6 +38,10 @@ public:
     bool processBlock(double* l,double* r,std::size_t n,const KeyPair* keys=nullptr) noexcept {return std::visit([&](auto& p){return p&&p->processBlock(l,r,n,keys);},bank);}
     bool adoptDynamicControls(unsigned id,const AdaptiveRoutedDynamicDetector::PreparedControls& p,double gain,const AdaptiveSettings& a) noexcept {
         return std::visit([&](auto& engine){return engine&&engine->adoptDynamicControls(id,p,gain,a);},bank);
+    }
+    bool staticGainBusy()const noexcept{return std::visit([](const auto& p){return p&&p->staticGainBusy();},bank);}
+    bool adoptStaticGainSlot(unsigned id,const PreparedStaticGainSlot& p) noexcept {
+        return std::visit([&](auto& engine){return engine&&engine->adoptStaticGainSlot(id,p);},bank);
     }
     bool geometryBusy()const noexcept {return std::visit([](const auto& p){return p&&p->geometryBusy();},bank);}
     bool adoptPreparedGeometry(unsigned id,const PreparedDynamicGeometry& p) noexcept {

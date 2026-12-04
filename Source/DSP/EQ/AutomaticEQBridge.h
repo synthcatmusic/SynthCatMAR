@@ -147,6 +147,9 @@ public:
     bool submitFixedDynamicControls(const AdaptiveHybridConfiguration& cfg) noexcept {
         return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitDynamicControls(cfg);
     }
+    bool submitFixedStaticGainControls(const AdaptiveHybridConfiguration& cfg) noexcept {
+        return width&&banks[latest]&&banks[latest]->fixed&&banks[latest]->fixed->submitStaticGainControls(cfg);
+    }
     unsigned latencySamples() const noexcept{return budget;}
     unsigned warmFrames() const noexcept{return warm;}
     unsigned fadeIntervals() const noexcept{return fade;}

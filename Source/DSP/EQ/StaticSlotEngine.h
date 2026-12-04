@@ -23,6 +23,35 @@ struct SlotConfiguration {
     std::array<unsigned,slotCount> order=[] {std::array<unsigned,slotCount> a{};for(unsigned i=0;i<slotCount;++i)a[i]=i;return a;}();
 };
 struct StereoFrame {double left=0.,right=0.;};
+// Only enabled minimum-phase Bell/shelf slots support local gain/geometry edits.
+inline bool localStaticGainShape(SlotShape shape) noexcept {
+    return shape==SlotShape::bell||shape==SlotShape::lowShelf||shape==SlotShape::highShelf;
+}
+struct PreparedStaticGainSlot {
+    SlotSettings slot{};std::array<Section,2> lanes{};
+    double rate=0.;unsigned channels=0;
+    bool prepare(double fs,unsigned ch,const SlotSettings& s) noexcept {
+        rate=0.;channels=0;
+        if(!s.enabled||!localStaticGainShape(s.shape)||(ch!=1&&ch!=2)||static_cast<unsigned>(s.placement)>4||
+           (ch==1&&s.placement!=Placement::stereo&&s.placement!=Placement::left)||
+           !std::isfinite(s.order)||s.order<1.||s.order>16.)return false;
+        Coeff c;if(!design(fs,{static_cast<Shape>(s.shape),s.hz,s.gainDb,s.q,s.shelfSlope},c))return false;
+        for(auto& lane:lanes)if(!lane.set(c))return false;
+        slot=s;rate=fs;channels=ch;return true;
+    }
+    void process(StereoFrame& x) noexcept {
+        if(slot.gainDb==0.)return;
+        if(channels==1){x.left=lanes[0].process(x.left);return;}
+        switch(slot.placement){
+            case Placement::stereo:x.left=lanes[0].process(x.left);x.right=lanes[1].process(x.right);break;
+            case Placement::left:x.left=lanes[0].process(x.left);break;
+            case Placement::right:x.right=lanes[0].process(x.right);break;
+            case Placement::mid:{const double m=.5*x.left+.5*x.right,d=lanes[0].process(m)-m;x.left+=d;x.right+=d;break;}
+            case Placement::side:{const double v=.5*x.left-.5*x.right,d=lanes[0].process(v)-v;x.left+=d;x.right-=d;break;}
+        }
+        if(!std::isfinite(x.left)||!std::isfinite(x.right)){for(auto& lane:lanes)lane.reset();x={};}
+    }
+};
 struct MinimumBiquadDesigner {
     static bool make(double fs,Settings s,Coeff& d) noexcept {return design(fs,s,d);}
 };
@@ -98,22 +127,34 @@ public:
     // All-or-nothing transaction. Slot index is identity, not chain position.
     // All stored settings (including disabled slots) must be valid; inactive
     // shape-specific fields are range checked but not used in the response.
-    bool configure(double fs,unsigned channels,const SlotConfiguration& cfg) noexcept {
+    bool configure(double fs,unsigned channels,const SlotConfiguration& cfg,bool localGainEdits=false) noexcept {
         if(!std::isfinite(fs)||fs<8000.||fs>384000.||(channels!=1&&channels!=2))return false;
         std::array<bool,slotCount> seen{};
         for(auto id:cfg.order){if(id>=slotCount||seen[id])return false;seen[id]=true;}
         std::array<Band,slotCount> next{};
         std::array<unsigned,slotCount> active{};unsigned count=0;
         for(unsigned id=0;id<slotCount;++id)if(!next[id].set(fs,channels,cfg.slots[id]))return false;
-        for(auto id:cfg.order)if(next[id].enabled)active[count++]=id;
-        bands=next;activeIds=active;activeCount=count;configuration=cfg;rate=fs;width=channels;return true;
+        localGainEdits=localGainEdits&&std::is_same_v<BiquadDesigner,MinimumBiquadDesigner>;
+        for(auto id:cfg.order)if(next[id].enabled||(localGainEdits&&cfg.slots[id].enabled&&localStaticGainShape(cfg.slots[id].shape)))active[count++]=id;
+        bands=next;activeIds=active;activeCount=count;configuration=cfg;rate=fs;width=channels;
+        editableGain=localGainEdits;transitions={};warm=static_cast<unsigned>(std::llround(fs*.050));
+        fade=std::max(1u,static_cast<unsigned>(std::llround(fs*.020)));return true;
     }
-    void reset() noexcept {for(auto& b:bands)b.reset();}
+    void reset() noexcept {for(unsigned i=0;i<slotCount;++i){if(transitions[i].remaining)finishGainEdit(i);bands[i].reset();}}
+    bool gainEditBusy()const noexcept {for(const auto& t:transitions)if(t.remaining)return true;return false;}
+    bool adoptPreparedGainSlot(unsigned id,const PreparedStaticGainSlot& p) noexcept {
+        if(!editableGain||id>=slotCount||transitions[id].remaining||p.rate!=rate||p.channels!=width||!p.slot.enabled)return false;
+        const auto& a=configuration.slots[id];const auto& b=p.slot;
+        if(!a.enabled||!localStaticGainShape(a.shape)||a.shape!=b.shape||a.placement!=b.placement||a.shelfSlope!=b.shelfSlope||a.order!=b.order)return false;
+        if(a.hz==b.hz&&a.q==b.q&&a.gainDb==b.gainDb)return true;
+        if(a.gainDb==0.&&b.gainDb==0.){configuration.slots[id]=b;return true;}
+        transitions[id]={p,warm+fade};return true;
+    }
     StereoFrame process(StereoFrame x) noexcept {
         if(rate==0.)return x;
         if(!std::isfinite(x.left))x.left=0.;
         if(width==1||!std::isfinite(x.right))x.right=0.;
-        for(unsigned i=0;i<activeCount;++i)bands[activeIds[i]].process(x,width);
+        for(unsigned i=0;i<activeCount;++i)processGainSlot(activeIds[i],x);
         return x;
     }
     // Planar in-place doubles; caller must supply nonoverlapping arrays of n samples.
@@ -130,19 +171,20 @@ public:
         return x;
     }
     StereoFrame processRange(StereoFrame x,unsigned begin,unsigned end) noexcept {
-        for(unsigned i=begin;i<end;++i)bands[activeIds[i]].process(x,width);
+        for(unsigned i=begin;i<end;++i)processGainSlot(activeIds[i],x);
         return x;
     }
     void sanitizePlanar(double* l,double* r,unsigned n) const noexcept {
         for(unsigned i=0;i<n;++i){if(!std::isfinite(l[i]))l[i]=0.;if(width==2&&!std::isfinite(r[i]))r[i]=0.;}
     }
     void processPlanarRange(double* l,double* r,unsigned n,unsigned begin,unsigned end) noexcept {
-        for(unsigned i=begin;i<end;++i)bands[activeIds[i]].processPlanar(l,r,n,width);
+        for(unsigned i=begin;i<end;++i)processPlanarSlot(l,r,n,activeIds[i]);
     }
     // Stable-ID helpers for the staged live engine. Both banks audio-owned.
-    bool slotActive(unsigned id) const noexcept {return bands[id].enabled;}
+    bool slotActive(unsigned id) const noexcept {return bands[id].enabled||(editableGain&&configuration.slots[id].enabled&&localStaticGainShape(configuration.slots[id].shape));}
     void processPlanarSlot(double* l,double* r,unsigned n,unsigned id) noexcept {
-        if(bands[id].enabled)bands[id].processPlanar(l,r,n,width);
+        if(!transitions[id].remaining){if(bands[id].enabled)bands[id].processPlanar(l,r,n,width);return;}
+        for(unsigned i=0;i<n;++i){StereoFrame x{l[i],width==2?r[i]:0.};processGainSlot(id,x);l[i]=x.left;if(width==2)r[i]=x.right;}
     }
     void adoptSlot(const StaticSlotEngineT& source,unsigned id) noexcept {
         bands[id]=source.bands[id];
@@ -166,6 +208,24 @@ public:
     unsigned channels() const noexcept {return width;}
     double sampleRate() const noexcept {return rate;}
 private:
+    struct GainTransition {PreparedStaticGainSlot prepared;unsigned remaining=0;};
+    std::array<GainTransition,slotCount> transitions{};
+    bool editableGain=false;unsigned warm=0,fade=1;
+    void finishGainEdit(unsigned id) noexcept {
+        auto& t=transitions[id];auto& b=bands[id];
+        for(unsigned c=0;c<2;++c)b.lanes[c].template emplace<Section>(t.prepared.lanes[c]);
+        b.enabled=t.prepared.slot.gainDb!=0.;b.placement=t.prepared.slot.placement;
+        configuration.slots[id]=t.prepared.slot;t.remaining=0;
+    }
+    void processGainSlot(unsigned id,StereoFrame& x) noexcept {
+        auto& t=transitions[id];const auto input=x;
+        if(bands[id].enabled)bands[id].process(x,width);
+        if(!t.remaining)return;
+        auto y=input;t.prepared.process(y);const unsigned elapsed=warm+fade-t.remaining+1;
+        if(elapsed==warm+fade)x=y;
+        else if(elapsed>warm){const double a=double(elapsed-warm)/fade,w=a*a*(3.-2.*a);x.left+=(y.left-x.left)*w;x.right+=(y.right-x.right)*w;}
+        if(--t.remaining==0)finishGainEdit(id);
+    }
     std::array<Band,slotCount> bands{};
     std::array<unsigned,slotCount> activeIds{};
     SlotConfiguration configuration{};
