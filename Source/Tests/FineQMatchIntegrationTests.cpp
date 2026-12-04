@@ -3,6 +3,7 @@
 #include "GUI/Modules/FineQMatchSession.h"
 #include "Presets/EQPresetState.h"
 #include <chrono>
+#include <cstdlib>
 #include <thread>
 
 namespace {
@@ -32,6 +33,13 @@ void runTest() override {
         expect(!overlay->getBounds().intersects(toggle->getBounds()));
         for(const auto* id:{"eq_match_capture_source","eq_match_capture_reference","eq_match_strength","eq_match_duration","eq_match_band_limit","eq_match_reference_input","eq_match_calculate","eq_match_apply","eq_match_cancel","eq_match_measure_gain","eq_match_apply_gain","eq_match_reset_gain","eq_match_close"}){
             auto* c=overlay->findChildWithID(id);expect(c&&c->isVisible()&&!c->getBounds().isEmpty()&&overlay->getLocalBounds().contains(c->getBounds()),id);
+        }
+        if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){
+            juce::File folder{juce::String(dir)};folder.createDirectory();
+            auto file=folder.getChildFile("editor_eq_match_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");
+            file.deleteFile();auto image=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            if(auto stream=file.createOutputStream())expect(juce::PNGImageFormat().writeImageToStream(image,*stream));
+            else expect(false,"Cannot write EQ Match screenshot");
         }
         panel->setMatchVisible(false);expect(!overlay->isVisible());
     }
