@@ -139,7 +139,7 @@ private:
         discardFit();
         if(captureToken&&processor.matchCaptureCommand()==captureToken)processor.cancelMatchCapture();
         captureToken=0;
-        if(gainToken)processor.cancelEQAutoGain();
+        if(gainToken&&processor.eqAutoGainCommand()==gainToken)processor.cancelEQAutoGain();
         gainToken=0;measuredToken=0;gainStatus.setText("No current measurement",juce::dontSendNotification);
     }
     void startCapture(Bridge::Slot slot,Bridge::Input input){
@@ -229,18 +229,19 @@ private:
         if(gainToken){
             Gain::Result r;
             if(processor.readEQAutoGain(r)&&r.token==gainToken){
-                if(r.status==Gain::Status::complete||r.status==Gain::Status::invalid){
+                if(r.status==Gain::Status::complete||r.status==Gain::Status::invalid||r.status==Gain::Status::idle){
                     measuredToken=r.status==Gain::Status::complete?r.token:0;gainToken=0;
+                    if(r.status!=Gain::Status::complete)setMessage("Measurement invalid. Check active EQ and playback.");
                     gainStatus.setText(r.status==Gain::Status::complete?
                         "Suggested "+juce::String(r.db,2)+" dB RMS"+(r.limited?" (limited)":"")+" | Not applied":
                         "Measurement invalid. Check active EQ and playback.",juce::dontSendNotification);
                 }else gainStatus.setText("Measuring "+juce::String(r.seconds,1)+" / 3 s",juce::dontSendNotification);
-            }else if(!processor.eqStreamActive()){gainToken=0;gainStatus.setText("Measurement stopped",juce::dontSendNotification);}
+            }else if(!processor.eqStreamActive()||processor.eqAutoGainCommand()!=gainToken){gainToken=0;setMessage("Measurement stopped or superseded.");}
         }
         if(measuredToken){
             Gain::Result r;
             if(!processor.readEQAutoGain(r)||r.token!=measuredToken||r.status!=Gain::Status::complete){
-                measuredToken=0;gainStatus.setText("Measurement no longer current. Measure again.",juce::dontSendNotification);
+                measuredToken=0;setMessage("Measurement no longer current. Measure again.");
             }
         }
         if(!gainToken&&!measuredToken)gainStatus.setText("Applied "+juce::String(processor.getEQAutoGainDb(),2)+" dB",juce::dontSendNotification);
