@@ -110,15 +110,17 @@ public:
     }
     // Applied gain belongs to APVTS; lifecycle changes only invalidate measurement.
     float getAutoGainDb() const noexcept{return autoGainRaw?autoGainRaw->load(std::memory_order_relaxed):0.f;}
+    std::uint64_t getAutoGainCommand() const noexcept{return autoGainCommand.load(std::memory_order_acquire);}
     bool readAutoGain(eq::EQAutoGain::Result& out) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return false;
-        autoGainMailbox.read(out);
+        AutoGainPublication published;autoGainMailbox.read(published);out=published.result;
         if(out.token!=autoGainCommand.load(std::memory_order_acquire)||!autoGainAvailable.load(std::memory_order_acquire))return false;
-        if(out.status==eq::EQAutoGain::Status::complete&&!autoGainEligible(autoGainResultRevision.load(std::memory_order_acquire)))out.status=eq::EQAutoGain::Status::invalid;
+        if(out.status==eq::EQAutoGain::Status::complete&&!autoGainEligible(published.revision))out.status=eq::EQAutoGain::Status::invalid;
         return true;
     }
 private:
-    void publishAutoGain() noexcept{autoGainResultRevision.store(autoGainRevision,std::memory_order_release);autoGainMailbox.beginWrite()=autoGain->read();autoGainMailbox.publish();}
+    struct AutoGainPublication {eq::EQAutoGain::Result result{};unsigned revision=0;};
+    void publishAutoGain() noexcept{autoGainMailbox.beginWrite()={autoGain->read(),autoGainRevision};autoGainMailbox.publish();}
     bool autoGainEligible(unsigned revision) const noexcept {
         return revision!=0&&revision==automaticController.acceptedRevision()&&getStatus()==Status::ready&&
             automaticController.activeBank().revision==automaticController.requestedBank().revision&&
@@ -185,9 +187,8 @@ private:
     std::atomic<std::uint64_t> autoGainCommand{0};
     static_assert(std::atomic<float>::is_always_lock_free&&std::atomic<std::uint64_t>::is_always_lock_free);
     unsigned autoGainRevision=0;
-    std::atomic<unsigned> autoGainResultRevision{0};
     eq::EQAutoGain::Result publishedAutoGain{};
-    TripleBuffer<eq::EQAutoGain::Result> autoGainMailbox;
+    TripleBuffer<AutoGainPublication> autoGainMailbox;
     eq::HostRestoreGate restoreGate;
     std::unique_ptr<FixedLatencyEQModule> fixedModule;
     std::array<std::atomic<float>*,eq::fixedFieldCount> fixedRaw{};
