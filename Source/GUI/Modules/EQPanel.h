@@ -11,6 +11,7 @@
 #include "FineQSpectralRange.h"
 #include "FineQEffectiveResponse.h"
 #include "EQSpectrumModel.h"
+#include "FineQAnalyzerView.h"
 #include <chrono>
 #include "EQInspector.h"
 #include "../../Presets/EQPresetState.h"
@@ -110,7 +111,16 @@ public:
         compareA.onClick=[this]{switchCompare(0);};compareB.onClick=[this]{switchCompare(1);};copyCompare.onClick=[this]{copyComparison();};
         for(auto* c:std::array<juce::Component*,7>{&previousPreset,&nextPreset,&favourite,&onlyFavourites,&compareA,&compareB,&copyCompare})addAndMakeVisible(c);
         for(auto* c:{&favourite,&onlyFavourites,&compareA,&compareB}){c->setColour(juce::TextButton::buttonOnColourId,theme::cyan.darker(.7f));c->setColour(juce::TextButton::textColourOnId,theme::text);}
-        spectrumChoice.addItemList({"Off","Input","Output","Input + Output"},1);spectrumChoice.setSelectedId(4,juce::dontSendNotification);spectrumChoice.setComponentID("eq_spectrum_view");spectrumChoice.setTitle("Programme spectrum (wet, dBFS)");spectrumChoice.onChange=[this]{spectrumValid=false;refreshNow();};addAndMakeVisible(spectrumChoice);
+        spectrumChoice.addItem("Off",1);
+        spectrumChoice.addSectionHeading("Detail (no extra smoothing)");
+        spectrumChoice.addItemList({"Input","Output","Input + Output"},2);
+        spectrumChoice.addSectionHeading("Soft (visual smoothing)");
+        spectrumChoice.addItemList({"In - Soft","Out - Soft","Both - Soft"},5);
+        spectrumChoice.addSectionHeading("Broad (visual smoothing)");
+        spectrumChoice.addItemList({"In - Broad","Out - Broad","Both - Broad"},8);
+        spectrumChoice.setSelectedId(7,juce::dontSendNotification);spectrumChoice.setComponentID("eq_spectrum_view");spectrumChoice.setTitle("Programme spectrum (wet, dBFS)");
+        spectrumChoice.setTooltip("Input / output spectrum, with optional visual frequency smoothing. Measurements and audio are unchanged.");
+        spectrumChoice.onChange=[this]{refreshNow();};addAndMakeVisible(spectrumChoice);
         verticalRange.addItemList({juce::String::fromUTF8("\xc2\xb1")+"3 dB",juce::String::fromUTF8("\xc2\xb1")+"6 dB",juce::String::fromUTF8("\xc2\xb1")+"12 dB",juce::String::fromUTF8("\xc2\xb1")+"30 dB"},1);
         verticalRange.setComponentID("eq_vertical_range");verticalRange.setTitle("Graph gain scale");verticalRange.setTooltip("Visual gain range only; stored gains and host latency are unchanged.");
         verticalRange.setSelectedId(4,juce::dontSendNotification);verticalRange.onChange=[this]{const int i=verticalRange.getSelectedId();if(i>=1&&i<=4)setVerticalRange(verticalChoices[unsigned(i-1)]);};addAndMakeVisible(verticalRange);
@@ -185,6 +195,8 @@ public:
         // continue displaying the preceding bank in that case.
         if(!processor.eqStreamActive()||processor.eqAcceptedRevision()==0)hasLive=false;
         else if(processor.readEQDisplay(snapshot)){hasLive=true;lastDisplay=now;}
+        if(spectrumValid)analyzerDisplay.update(spectrum,fineq::analyzerView(spectrumChoice.getSelectedId()).smoothing);
+        else analyzerDisplay.clear();
         const double nextRate=hasLive?snapshot.sampleRate:48000.;const unsigned nextChannels=hasLive?snapshot.channels:2;
         const auto previous=controls;readControls();graphSelection&=visibleBands();
         processor.selectEQSpectralDetail(isVisible()&&cuts.getToggleState()&&graphSelection[selected]&&controls.fixed.nodeModes[selected]!=0.f&&controls.fixed.base.bands[selected][eq::enabled]!=0.f?selected:eq::slotCount);
@@ -304,7 +316,11 @@ public:
         }
         for(int db=-int(verticalDb);db<=int(verticalDb);db+=fineq::VerticalRange::tickStep(verticalDb)){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));g.setColour(db==0?theme::textDim:theme::panelEdge);g.drawHorizontalLine(static_cast<int>(y),graph.getX(),graph.getRight());g.setColour(theme::textDim);g.drawText(juce::String(db),static_cast<int>(graph.getX())-30,static_cast<int>(y)-7,26,14,juce::Justification::centredRight);}
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
-         if(spectrumValid&&spectrum.rate==rate&&spectrum.channels==channels){const auto choice=spectrumChoice.getSelectedId();if(choice==2||choice==4)drawSpectrum(g,spectrum.input,theme::textDim.withAlpha(.65f));if(choice==3||choice==4)drawSpectrum(g,spectrum.output,theme::cyan.withAlpha(.8f));}
+         if(spectrumValid&&analyzerDisplay.valid&&spectrum.rate==rate&&spectrum.channels==channels){
+            const auto view=fineq::analyzerView(spectrumChoice.getSelectedId());
+            if(view.input)drawSpectrum(g,analyzerDisplay.result.input,theme::textDim,.17f,.65f);
+            if(view.output)drawSpectrum(g,analyzerDisplay.result.output,theme::cyan,.13f,.8f);
+         }
          if(cuts.getToggleState()&&!hasSelectedSpectralDetail()&&hasLive&&snapshot.spectral.frames&&snapshot.spectral.bins>1&&snapshot.spectral.bins<=eq::SpectralTelemetrySnapshot::maxBins&&snapshot.spectral.channels>=1&&snapshot.spectral.channels<=2){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
          if(curve.valid&&validRequest&&curve.rate==rate&&curve.channels==channels){const auto alpha=curve.revision==revision?1.f:.35f;
             // Each fill is the actual requested stationary band response.
@@ -756,7 +772,18 @@ private:
         g.setColour(c.withAlpha(alpha*(selected?.95f:.48f)));g.strokePath(outline,juce::PathStrokeType(selected?1.7f:1.f));
     }
     void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graphX(double(i)/double(v.size()-1)),y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
-    void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c){juce::Path p;for(unsigned i=0;i<data.size();++i){const float x=graphX(double(i)/double(data.size()-1)),y=graph.getY()+graph.getHeight()*std::clamp(-data[i]/100.f,0.f,1.f);if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(1.f));}
+    void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c,float fillAlpha,float lineAlpha){
+        const auto visible=fineq::visibleCurve(data,viewport);if(!visible.valid||visible.count<2)return;
+        juce::Path trace;
+        for(std::size_t i=0;i<visible.count;++i){
+            const auto& p=visible.points[i];const float x=graph.getX()+graph.getWidth()*static_cast<float>(p.x),
+                y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::analyzerY(p.db));
+            if(i==0)trace.startNewSubPath(x,y);else trace.lineTo(x,y);
+        }
+        auto area=trace;area.lineTo(graph.getRight(),graph.getBottom());area.lineTo(graph.getX(),graph.getBottom());area.closeSubPath();
+        g.setGradientFill(juce::ColourGradient(c.withAlpha(fillAlpha),graph.getTopLeft(),c.withAlpha(.025f),graph.getBottomLeft(),false));
+        g.fillPath(area);g.setColour(c.withAlpha(lineAlpha));g.strokePath(trace,juce::PathStrokeType(1.f));
+    }
     SynthCatProcessor& processor;
     std::array<std::array<std::atomic<float>*,eq::fieldCount>,eq::slotCount> raw{};
     std::array<std::array<Param*,eq::fieldCount>,eq::slotCount> params{};
@@ -776,7 +803,7 @@ private:
     juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice,verticalRange;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality,rangeControl;juce::Label status;
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
-    EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;
     std::array<float,EQGraphResult::points> liveDynamicCurve{};
     unsigned liveDynamicSlot=eq::slotCount;std::uint64_t liveDynamicRevision=0;

@@ -53,6 +53,11 @@ void runTest() override {
  auto* programmeChoice=dynamic_cast<juce::ComboBox*>(panel->findChildWithID("eq_spectrum_view"));auto* cutsToggle=dynamic_cast<juce::ToggleButton*>(panel->findChildWithID("eq_spectral_overlay"));expect(programmeChoice&&cutsToggle);if(!programmeChoice||!cutsToggle)return;
  juce::AudioBuffer<float> programme(2,257);juce::MidiBuffer midi;for(int b=0;b<80;++b){for(int c=0;c<2;++c)for(int i=0;i<257;++i)programme.setSample(c,i,.1f*std::sin(float(2.*3.141592653589793*1000.*(b*257+i)/48000.)));p->processBlock(programme,midi);}
  const auto spectrumDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);while(!panel->hasProgrammeSpectrum()&&std::chrono::steady_clock::now()<spectrumDeadline){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}expect(panel->hasProgrammeSpectrum());
+ begin("Analyzer visual smoothing changes only presentation");
+ const auto analyzerToken=p->eqProgrammeToken();const int analyzerLatency=p->getLatencySamples();EQPresetState analyzerBefore,analyzerAfter;
+ expect(captureEQPreset(p->apvts,analyzerBefore));expectEquals(programmeChoice->getSelectedId(),7);
+ for(int viewId:{4,7,10,5,9,7}){programmeChoice->setSelectedId(viewId,juce::sendNotificationSync);expect(panel->hasProgrammeSpectrum());expectEquals(p->eqProgrammeToken(),analyzerToken);}
+ expect(captureEQPreset(p->apvts,analyzerAfter));expectEquals(encodeEQPreset(analyzerAfter),encodeEQPreset(analyzerBefore));expectEquals(p->getLatencySamples(),analyzerLatency);
  const auto token=p->eqProgrammeToken();programmeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!panel->hasProgrammeSpectrum());expect((p->eqProgrammeToken()&1u)==0u);programmeChoice->setSelectedId(4,juce::sendNotificationSync);expect((p->eqProgrammeToken()&1u)!=0u);expect(p->eqProgrammeToken()!=token);
  begin("Bounds and offscreen snapshot at supported editor sizes");
  const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);while(!panel->hasCurrentCurve()&&std::chrono::steady_clock::now()<deadline){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}expect(panel->hasCurrentCurve(),"asynchronous response curve ready");
