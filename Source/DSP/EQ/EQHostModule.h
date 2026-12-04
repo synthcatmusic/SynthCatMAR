@@ -17,7 +17,7 @@ class EQHostModule final : public ProcessingModule {
 public:
     using Status = eq::AutomaticEQHostController::Status;
     explicit EQHostModule(juce::AudioProcessorValueTreeState& state,bool fixedTopology=false,bool automaticTopology=false):fixed(fixedTopology||automaticTopology),automatic(automaticTopology){
-        if(automatic){autoGainBypass=state.getRawParameterValue(eq::hostBypassId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);for(unsigned i=0;i<eq::slotCount;++i)nodeRaw[i]=state.getRawParameterValue(eq::spectralNodeModeId(i));programme.setEnabled(false);}
+        if(automatic){autoGainBypass=state.getRawParameterValue(eq::hostBypassId);autoGainRaw=state.getRawParameterValue(eq::hostAutoGainId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);for(unsigned i=0;i<eq::slotCount;++i)nodeRaw[i]=state.getRawParameterValue(eq::spectralNodeModeId(i));programme.setEnabled(false);}
         phase=state.getRawParameterValue(eq::hostPhaseId);
         for(unsigned i=0;i<eq::slotCount;++i)for(unsigned j=0;j<eq::fieldCount;++j)raw[i][j]=state.getRawParameterValue(eq::bandParameterId(i,j));
         if(fixed){for(unsigned j=0;j<eq::fixedFieldCount;++j)fixedRaw[j]=state.getRawParameterValue(eq::fixedFields[j].id);
@@ -32,7 +32,7 @@ public:
         StateRestoreScope& operator=(const StateRestoreScope&)=delete;
     private: EQHostModule* const owner;
     };
-    void stopControl() noexcept {autoGainAvailable.store(false,std::memory_order_release);clearAutoGain();displayAvailable.store(false,std::memory_order_release);stop.store(true,std::memory_order_release);if(worker.joinable())worker.join();status.store(Status::stopped,std::memory_order_release);}
+    void stopControl() noexcept {autoGainAvailable.store(false,std::memory_order_release);cancelAutoGain();displayAvailable.store(false,std::memory_order_release);stop.store(true,std::memory_order_release);if(worker.joinable())worker.join();status.store(Status::stopped,std::memory_order_release);}
     void prepare(double sr,int,int channels) override {
         stopControl();ready=false;programme.reset();
         if(channels!=1&&channels!=2){status.store(Status::unavailable);return;}
@@ -108,12 +108,8 @@ public:
         auto old=autoGainCommand.load(std::memory_order_acquire);
         while(!autoGainCommand.compare_exchange_weak(old,(old&~std::uint64_t(1))+2,std::memory_order_acq_rel)){}
     }
-    void clearAutoGain() noexcept{cancelAutoGain();autoGainDb.store(0.f,std::memory_order_release);}
-    bool setAutoGainDb(float db) noexcept{
-        if(!autoGainAvailable.load(std::memory_order_acquire)||!std::isfinite(db)||std::abs(db)>12.f)return false;
-        autoGainDb.store(db,std::memory_order_release);return true;
-    }
-    float getAutoGainDb() const noexcept{return autoGainDb.load(std::memory_order_acquire);}
+    // Applied gain belongs to APVTS; lifecycle changes only invalidate measurement.
+    float getAutoGainDb() const noexcept{return autoGainRaw?autoGainRaw->load(std::memory_order_relaxed):0.f;}
     bool readAutoGain(eq::EQAutoGain::Result& out) noexcept{
         if(!autoGainAvailable.load(std::memory_order_acquire))return false;
         autoGainMailbox.read(out);
@@ -141,7 +137,7 @@ private:
         if(autoGain->read().status==eq::EQAutoGain::Status::measuring&&
             (!autoGainEligible(autoGainRevision)||autoGainCommand.load(std::memory_order_acquire)!=autoGain->read().token))
             autoGain->before(ch,count,n,autoGain->read().token,false);
-        autoGain->after(ch,count,n,autoGainDb.load(std::memory_order_acquire));
+        autoGain->after(ch,count,n,getAutoGainDb());
         if(autoGain->read().token!=publishedAutoGain.token||autoGain->read().status!=publishedAutoGain.status||
             autoGain->read().seconds-publishedAutoGain.seconds>=.1){
             publishedAutoGain=autoGain->read();publishAutoGain();
@@ -184,9 +180,8 @@ private:
     static_assert(eq::EQProgrammeCapture::maxDelay>=eq::AutomaticEQBridge::maxBudget);
     eq::EQProgrammeCapture programme;
     std::unique_ptr<eq::EQAutoGain> autoGain;
-    std::atomic<float>* autoGainBypass=nullptr;
+    std::atomic<float>* autoGainBypass=nullptr,*autoGainRaw=nullptr;
     std::atomic<bool> autoGainAvailable{false};
-    std::atomic<float> autoGainDb{0.f};
     std::atomic<std::uint64_t> autoGainCommand{0};
     static_assert(std::atomic<float>::is_always_lock_free&&std::atomic<std::uint64_t>::is_always_lock_free);
     unsigned autoGainRevision=0;
