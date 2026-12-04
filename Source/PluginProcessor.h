@@ -83,6 +83,13 @@ public:
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
     std::uint64_t analysisDroppedSamples() const noexcept { return analysis->droppedSamples(); }
+    // Transient EQ Match capture, message-thread command and snapshot reader.
+    using MatchCapture = synthcat::dsp::AnalysisWorker::MatchCapture;
+    std::uint64_t requestMatchCapture(MatchCapture::Slot slot, MatchCapture::Input input, unsigned seconds) noexcept
+    { return analysis->requestMatchCapture(slot,input,seconds); }
+    void cancelMatchCapture() noexcept { analysis->cancelMatchCapture(); }
+    std::uint64_t matchCaptureCommand() const noexcept { return analysis->matchCaptureCommand(); }
+    bool readMatchCapture(MatchCapture::Snapshot& snapshot) noexcept { return analysis->readMatchCapture(snapshot); }
     synthcat::state::DisplayPreferences getDisplayPreferences() const noexcept
     { return synthcat::state::DisplayPreferences::unpack (displayPreferences.load (std::memory_order_acquire)); }
     void setDisplayPreferences (synthcat::state::DisplayPreferences p) noexcept
