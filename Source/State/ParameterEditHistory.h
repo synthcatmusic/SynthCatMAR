@@ -1,8 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
-#include "../GUI/Modules/FineQEditHistory.h"
+#include "ParameterTimeline.h"
 #include <atomic>
-#include <functional>
 #include <vector>
 
 namespace synthcat::state {
@@ -11,7 +10,7 @@ namespace synthcat::state {
 class ParameterEditHistory final : private juce::AudioProcessorParameter::Listener {
 public:
     using Snapshot=std::vector<float>;
-    using Result=gui::fineq::HistoryResult;
+    using Result=ParameterHistoryResult;
     ~ParameterEditHistory(){stopSession();}
     void startSession(juce::AudioProcessor& owner,juce::AudioProcessorValueTreeState& apvts){
         stopSession();
@@ -23,6 +22,8 @@ public:
             parameters.push_back(p);values.push_back(raw);
         }
         active.assign(parameters.size(),false);
+        history.initialise(values.size());
+        before.resize(values.size());after.resize(values.size());
         observed=external.load(std::memory_order_acquire);
         session=true;
         for(auto* p:parameters)p->addListener(this);
@@ -30,7 +31,7 @@ public:
     void stopSession(){
         if(session)for(auto* p:parameters)p->removeListener(this);
         session=false;parameters.clear();values.clear();active.clear();history.clear();
-        batchDepth=activeCount=0;replaying=false;before.clear();
+        batchDepth=activeCount=0;replaying=false;before.clear();after.clear();
     }
     // May be invoked during host state restoration on any thread.
     void invalidate() noexcept {external.fetch_add(1,std::memory_order_release);}
@@ -53,7 +54,8 @@ public:
         if(!session||busy()||replaying)return Result::rejected;
         reconcile();
         const auto token=external.load(std::memory_order_acquire);
-        const auto current=capture();
+        capture(after);
+        const auto& current=after;
         bool exact=true;
         Result result;
         {
@@ -76,8 +78,8 @@ private:
         return mm&&mm->isThisTheMessageThread();
     }
     bool busy()const noexcept{return batchDepth!=0||activeCount!=0;}
-    Snapshot capture()const{
-        Snapshot s;s.reserve(values.size());for(auto* v:values)s.push_back(v->load());return s;
+    void capture(Snapshot& s)const noexcept{
+        for(std::size_t i=0;i<values.size();++i)s[i]=values[i]->load();
     }
     void reconcile(){
         if(busy())return;
@@ -85,14 +87,14 @@ private:
         if(now!=observed){history.clear();observed=now;}
     }
     void openTransaction(){
-        reconcile();transactionToken=external.load(std::memory_order_acquire);before=capture();
+        reconcile();transactionToken=external.load(std::memory_order_acquire);capture(before);
     }
     void closeTransaction(){
         if(busy())return;
-        const auto after=capture();
+        capture(after);
         const auto token=external.load(std::memory_order_acquire);
         if(token==transactionToken)history.record(before,after);else history.clear();
-        observed=token;before.clear();
+        observed=token;
     }
     void beginBatch(){
         if(!session||replaying)return;
@@ -125,8 +127,8 @@ private:
     std::vector<juce::RangedAudioParameter*> parameters;
     std::vector<std::atomic<float>*> values;
     std::vector<bool> active;
-    gui::fineq::EditHistory<Snapshot,std::equal_to<Snapshot>> history;
-    Snapshot before;
+    ParameterTimeline<> history;
+    Snapshot before,after;
     static_assert(std::atomic<unsigned>::is_always_lock_free);
     std::atomic<unsigned> external{0};
     unsigned observed=0,transactionToken=0,batchDepth=0,activeCount=0;
