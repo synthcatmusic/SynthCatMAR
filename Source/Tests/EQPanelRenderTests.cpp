@@ -251,6 +251,40 @@ void runTest() override {
  expect(hzControl->isVisible()&&qControl->isVisible());
  shape->setSelectedId(1,juce::sendNotificationSync);expect(gainControl->isVisible());expectEquals(raw(0,gain),storedGain);
  expectEquals(p->getLatencySamples(),spectralLatency);
+ begin("FineQ render cache and profiler stress: full stationary bank");
+ EQPresetState stress;expect(captureEQPreset(p->apvts,stress));
+ stress.controls.base.phase=0.f;
+ for(unsigned i=0;i<slotCount;++i){
+    auto& b=stress.controls.base.bands[i];b[enabled]=1.f;b[synthcat::eq::shape]=0.f;
+    b[hz]=float(30.*std::pow(500.,double(i)/(slotCount-1)));b[gain]=i%2?3.f:-3.f;b[q]=1.f;b[dynamic]=0.f;
+    stress.controls.nodeModes[i]=0.f;stress.controls.spectral[i][spEnabled]=0.f;
+ }
+ stress.bypass=0.f;
+ const auto loaded=p->applyEQPreset(stress);expect(loaded.wasOk(),loaded.getErrorMessage());
+ if(loaded.wasOk()){
+    panel->resetFrequencyView();panel->setVerticalRange(30.);panel->refreshNow();
+    const auto until=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+    while(!panel->hasCurrentCurve()&&std::chrono::steady_clock::now()<until){panel->refreshNow();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+    expect(panel->hasCurrentCurve());
+    panel->enableRenderProfiling(true);
+    for(int i=0;i<12;++i){panel->refreshNow();auto image=panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f);expect(image.isValid());}
+    auto metrics=panel->renderStatistics();
+    expect(metrics.paint.count>=12&&metrics.refresh.count>=12);
+    expect(metrics.gridHits>0&&metrics.pathHits>0);
+    const auto misses=metrics.gridMisses;
+    expect(captureEQPreset(p->apvts,before));
+    for(double db:{3.,6.,12.,30.}){
+        expect(panel->setVerticalRange(db));expect(panel->zoomFrequencyView(.5,2.));
+        auto image=panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f);expect(image.isValid());
+        panel->resetFrequencyView();
+    }
+    expect(panel->renderStatistics().gridMisses>misses);
+    expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+    metrics=panel->renderStatistics();
+    logMessage("FineQ offscreen paint mean/P95/P99 ms: "+juce::String(metrics.paint.meanMs,3)+" / "+juce::String(metrics.paint.p95Ms,3)+" / "+juce::String(metrics.paint.p99Ms,3));
+    logMessage("FineQ refresh mean ms: "+juce::String(metrics.refresh.meanMs,3));
+    panel->enableRenderProfiling(false);expect(panel->renderStatistics().paint.count==0);
+ }
  e->setEQVisible(false);expect(!panel->isVisible());expect((p->eqProgrammeToken()&1u)==0u);editor.reset();p->releaseResources();
 }
 };static EQPanelRenderTests instance;
