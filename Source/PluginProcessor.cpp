@@ -38,7 +38,7 @@ SynthCatProcessor::SynthCatProcessor(ExperimentalMultiband multiband, bool exper
         soloEQBypass=apvts.getRawParameterValue(synthcat::eq::hostBypassId);
         for(unsigned i=0;i<soloNone;++i){
             using namespace synthcat::eq;
-            soloBands[i]={apvts.getRawParameterValue(bandParameterId(i,enabled)),apvts.getRawParameterValue(bandParameterId(i,hz)),apvts.getRawParameterValue(bandParameterId(i,q))};
+            soloBands[i]={apvts.getRawParameterValue(bandParameterId(i,enabled)),apvts.getRawParameterValue(bandParameterId(i,hz)),apvts.getRawParameterValue(bandParameterId(i,q)),apvts.getRawParameterValue(bandParameterId(i,shape))};
         }
     }
 
@@ -99,7 +99,7 @@ bool SynthCatProcessor::startBandSolo(unsigned slot) noexcept
     if(slot>=soloNone||!eqStreamActive()||isNonRealtime()||!soloEQBypass||soloEQBypass->load()!=0.f||
        (bypassParameter&&bypassParameter->get())||getMonitorMode()!=MonitorMode::Stereo||monitorIsActive())return false;
     const auto& b=soloBands[slot];
-    if(!b.enabled||!b.hz||!b.q||b.enabled->load()!=1.f)return false;
+    if(!b.enabled||!b.hz||!b.q||!b.shape||b.enabled->load()!=1.f)return false;
     soloRequested.store(slot,std::memory_order_release);return true;
 }
 
@@ -327,11 +327,17 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     }else{
         const auto slot=soloRequested.load(std::memory_order_acquire);
         bool listen=false;double frequency=0.,quality=0.;
+        auto region=synthcat::dsp::AuditionRegion::band;
         if(slot<soloNone){const auto& b=soloBands[slot];
-            listen=b.enabled&&b.hz&&b.q&&b.enabled->load()==1.f;
-            if(listen){frequency=b.hz->load();quality=b.q->load();}else stopBandSolo();
+            listen=b.enabled&&b.hz&&b.q&&b.shape&&b.enabled->load()==1.f;
+            if(listen){
+                frequency=b.hz->load();quality=b.q->load();const auto shape=b.shape->load();
+                listen=std::isfinite(frequency)&&frequency>0.&&std::isfinite(quality)&&quality>0.&&std::isfinite(shape)&&shape>=0.f&&shape<=9.f&&std::floor(shape)==shape;
+                if(listen)region=synthcat::dsp::auditionRegion(static_cast<unsigned>(shape));
+            }
+            if(!listen)stopBandSolo();
         }
-        bandAudition.process(buffer.getWritePointer(0),numChannels==2?buffer.getWritePointer(1):nullptr,totalSamples,listen,frequency,quality);
+        bandAudition.process(buffer.getWritePointer(0),numChannels==2?buffer.getWritePointer(1):nullptr,totalSamples,listen,frequency,quality,region);
     }
     soloActive.store(bandAudition.active(),std::memory_order_release);
 }

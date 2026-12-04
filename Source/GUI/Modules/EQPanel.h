@@ -96,7 +96,7 @@ public:
         advanced.onClick=[this]{setAdvancedInspectorVisible(advanced.getToggleState());};
         addAndMakeVisible(advanced);
         solo.setComponentID("eq_band_solo");solo.setTitle("Hold to audition selected band");
-        solo.setTooltip("Hold to hear a band-pass around the selected frequency and Q, after the master chain. Release before exporting.");
+        solo.setTooltip("Hold to hear the selected band's frequency region after the master chain. Release before exporting.");
         solo.onStateChange=[this]{if(solo.isDown()){if(graphSelection[selected])processor.startBandSolo(selected);}else processor.stopBandSolo();};
         addAndMakeVisible(solo);
         floatControls.setComponentID("eq_float_controls");floatControls.setTitle("Floating band controls");floatControls.setTooltip("Float the selected band controls. Drag the island header; narrow views dock automatically.");

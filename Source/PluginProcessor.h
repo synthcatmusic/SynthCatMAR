@@ -175,7 +175,7 @@ private:
     synthcat::dsp::MonitorMatrix monitor;
     synthcat::dsp::BandAudition bandAudition;
     static constexpr unsigned soloNone=24;
-    struct SoloBand {std::atomic<float>* enabled=nullptr,*hz=nullptr,*q=nullptr;};
+    struct SoloBand {std::atomic<float>* enabled=nullptr,*hz=nullptr,*q=nullptr,*shape=nullptr;};
     std::array<SoloBand,soloNone> soloBands{};
     std::atomic<float>* soloEQBypass=nullptr;
     std::atomic<unsigned> soloRequested{soloNone};

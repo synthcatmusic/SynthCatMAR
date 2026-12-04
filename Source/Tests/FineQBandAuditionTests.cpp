@@ -32,6 +32,19 @@ void runTest() override {
  expect(p->startBandSolo(0));feed(6);e->setLimiterVisible(true);expect(!p->bandSoloRequested());feed(10);expect(feed(2).first);
  p->setMonitorMode(SynthCatProcessor::MonitorMode::Mid);expect(!p->startBandSolo(0));p->setMonitorMode(SynthCatProcessor::MonitorMode::Stereo);
  e->setEQVisible(true);expect(p->startBandSolo(0));feed(6);editor.reset();expect(!p->bandSoloRequested());feed(10);expect(feed(2).first);
+ begin("Local/global bypass and project state restore cancel audition");
+ auto changeBypass=[](SynthCatProcessor& owner,const juce::String& id,bool value){
+    auto* param=owner.apvts.getParameter(id);if(!param)return false;
+    param->setValueNotifyingHost(param->convertTo0to1(value?1.f:0.f));return true;
+ };
+ for(const auto& id:{juce::String(hostBypassId),juce::String(synthcat::params::id::globalBypass)}){
+    expect(p->startBandSolo(0));feed(6);
+    expect(changeBypass(*p,id,true)&&changeBypass(*ref,id,true));
+    expect(feed(1).first);expect(!p->bandSoloActive()&&!p->bandSoloRequested());expect(!p->startBandSolo(0));
+    expect(changeBypass(*p,id,false)&&changeBypass(*ref,id,false));feed(20);
+ }
+ expect(p->startBandSolo(0));feed(6);p->setStateInformation(before.getData(),int(before.getSize()));
+ expect(!p->bandSoloRequested());feed(10);expect(!p->bandSoloActive());
  p->releaseResources();ref->releaseResources();expect(!p->bandSoloActive()&&!p->bandSoloRequested());expect(!p->startBandSolo(0));
 }
 };static FineQBandAuditionTests instance;

@@ -1,0 +1,7 @@
+# FineQ — shape-aware regional audition
+
+The post-master monitor now selects low-pass for Low Shelf/Low Cut, high-pass for High Shelf/High Cut, and constant-peak band-pass for Bell, Notch, Band Pass, Tilt Shelf, Flat Tilt and All Pass. Cuts listen to their rejected side; the monitor is not a pre-EQ delta, actual shape response, placement-specific audition or dynamic contribution. Shelves and cuts use fixed second-order Butterworth responses. Smooth frequency, damping and output weights; retain existing 20 ms dry/wet blend and -6.02 dB wet scaling. No extra latency or serialized parameters.
+
+Actual standalone validation: GCC 14.2 Linux x86-64, C++17 -O2 -Wall -Wextra -Wpedantic -Werror -ffp-contract=off, 3,238,249 checks passed. ASan/UBSan with leak detection also passed the same checks. Local source hashes: BandAudition.h 453120ea531d4f15375dfd297296400d1ba3d8fa; fineq_audition_regions_test.cpp 2bbf5add5c31dbe332de130013c41599a65085d1. Tests cover all ten shape mappings, Butterworth cutoff and rejection, constant centre band gain, stereo isolation, extreme transitions, mono, and exact dry return at 44.1/48/96 kHz.
+
+Headless test registered as suite 47. The previous complete 46-suite result is not a rerun of this revision. Native bypass/state-restore tests added but not compiled or run. Processor integration and real mouse/host testing remain unverified. No Actions requested, no merge. Real-time exports may not be detectable: always release Solo before exporting.
