@@ -1,6 +1,7 @@
 #pragma once
 #include "../../PluginProcessor.h"
 #include "FineQMatchSession.h"
+#include "../Components/HostParameterControl.h"
 #include "GUI/Theme/Colours.h"
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <functional>
@@ -49,6 +50,14 @@ public:
         applyGain.setComponentID("eq_match_apply_gain");applyGain.setTitle("Apply measured compensation as an automatable EQ parameter");
         resetGain.setComponentID("eq_match_reset_gain");resetGain.setTitle("Reset EQ gain compensation to zero");
         addAndMakeVisible(applyGain);addAndMakeVisible(resetGain);
+        appliedGain.setComponentID(eq::hostAutoGainId);appliedGain.setTitle("Applied EQ Auto Gain");
+        appliedGain.setTooltip("Applied EQ gain; right-click for host automation");
+        appliedGain.setSliderStyle(juce::Slider::LinearHorizontal);
+        appliedGain.setTextBoxStyle(juce::Slider::TextBoxRight,false,68,20);
+        appliedGain.setRange(-12.,12.,.01);appliedGain.setTextValueSuffix(" dB");
+        appliedGain.setDoubleClickReturnValue(true,0.);
+        addAndMakeVisible(appliedGain);
+        gainAttachment=std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(p.apvts,eq::hostAutoGainId,appliedGain);
         close.setComponentID("eq_match_close");close.setTitle("Close EQ Match");
         for(auto* c:std::array<juce::Component*,15>{&title,&source,&reference,&sourceStatus,&referenceStatus,&referenceInput,
             &duration,&strength,&bands,&calculate,&apply,&cancel,&measure,&gainStatus,&message})addAndMakeVisible(c);
@@ -95,7 +104,9 @@ public:
         measure.setBounds(row.removeFromLeft(std::min(140,row.getWidth()/3)).reduced(2,2));
         resetGain.setBounds(row.removeFromRight(std::min(70,row.getWidth()/4)).reduced(2,2));
         applyGain.setBounds(row.removeFromRight(std::min(96,row.getWidth()/3)).reduced(2,2));gainStatus.setBounds(row);
-        message.setBounds(area.removeFromBottom(25));
+        row=area.removeFromBottom(25);
+        appliedGain.setBounds(row.removeFromRight(std::min(175,row.getWidth()/3)).reduced(2,2));
+        message.setBounds(row);
         plots=area.reduced(2,2);
         repaint();
     }
@@ -276,6 +287,8 @@ private:
     juce::Label title,sourceStatus,referenceStatus,message,gainStatus;
     juce::TextButton source{"Capture source"},reference{"Capture reference"},calculate{"Calculate"},apply{"Apply bands"},cancel{"Cancel"},measure{"Measure Auto Gain"},close{"Close"},applyGain{"Apply gain"},resetGain{"Reset"};
     juce::ComboBox referenceInput,duration,bands;juce::Slider strength;
+    HostSlider appliedGain;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> gainAttachment;
     juce::Rectangle<int> plots;
     Bridge::Snapshot snapshot{};
     std::unique_ptr<fineq::MatchWorker> worker;

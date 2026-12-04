@@ -32,6 +32,7 @@ SynthCatEditor::SynthCatEditor (SynthCatProcessor& p)
     undoButton.onClick=[this]{replayEdit(false);};redoButton.onClick=[this]{replayEdit(true);};
     addAndMakeVisible(undoButton);addAndMakeVisible(redoButton);
     setWantsKeyboardFocus(true);
+    bypassButton.setComponentID(pid::globalBypass);
     bypassButton.setTooltip ("Global bypass. Crossfades to the unprocessed (latency-aligned) signal over 20 ms so it never clicks.");
 
     latencyLabel.setComponentID("processor_latency");
@@ -180,6 +181,17 @@ synthcat::gui::NavigationTab* SynthCatEditor::tabFor (const juce::String& id)
     if (id == "eq" && eqPanel) return &eqTab;
     if (id == "limiter") return &limiterTab;
     return nullptr;
+}
+
+int SynthCatEditor::getControlParameterIndex(juce::Component& component)
+{
+    // Resolve the live selected EQ band/region, not a cached parameter index.
+    for(auto* c=&component;c&&c!=this;c=c->getParentComponent()){
+        auto* parameter=eqPanel?eqPanel->parameterForControl(*c):nullptr;
+        if(!parameter)parameter=processor.apvts.getParameter(c->getComponentID());
+        if(parameter)return parameter->isAutomatable()?parameter->getParameterIndex():-1;
+    }
+    return -1;
 }
 
 void SynthCatEditor::showMode (bool processing)

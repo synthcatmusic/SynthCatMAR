@@ -159,7 +159,7 @@ private:
     SynthCatProcessor& processor;
     LabelledKnob attack,sustain,mix;
     juce::ComboBox presetSelector;int lastReflectedPreset=0;
-    juce::ToggleButton bypass{"BYPASS"};
+    HostToggleButton bypass{"BYPASS"};
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
     dynamics::TransientShaperTelemetry::Snapshot snapshot;
     dynamics::TransientShaperHistory::Snapshot history;

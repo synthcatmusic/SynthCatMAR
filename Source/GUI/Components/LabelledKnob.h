@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "HostParameterControl.h"
 
 namespace synthcat::gui
 {
@@ -14,7 +15,7 @@ namespace synthcat::gui
         void resized() override;
 
     private:
-        juce::Slider slider;
+        HostSlider slider;
         juce::Label  titleLabel;
         juce::AudioProcessorValueTreeState::SliderAttachment attachment;
     };

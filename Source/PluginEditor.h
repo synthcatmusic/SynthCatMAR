@@ -27,6 +27,7 @@ public:
     void paintOverChildren (juce::Graphics&) override;
     void resized() override;
     bool keyPressed(const juce::KeyPress&) override;
+    int getControlParameterIndex(juce::Component&) override;
     bool replayEdit(bool redo);
     void refreshHistoryButtons();
 
@@ -97,7 +98,7 @@ private:
     juce::TextButton resetOrderButton { "RESET ORDER" };
 
     juce::TextButton undoButton { juce::String::fromUTF8("\xe2\x86\xb6") }, redoButton { juce::String::fromUTF8("\xe2\x86\xb7") };
-    juce::ToggleButton bypassButton { "BYPASS" };
+    synthcat::gui::HostToggleButton bypassButton { "BYPASS" };
     juce::AudioProcessorValueTreeState::ButtonAttachment bypassAttachment;
 
     juce::Label latencyLabel, monitorWarning;

@@ -1,4 +1,5 @@
 #pragma once
+#include "../Components/HostParameterControl.h"
 #include "../../PluginProcessor.h"
 #include "../Theme/Colours.h"
 #include "../../DSP/Dynamics/CompressorPresets.h"
@@ -294,8 +295,8 @@ private:
     int lastReflectedPreset=0;
     std::array<double,3> curveTarget{1.,0.,-1.};
     bool showHistory=false;
-    juce::ToggleButton bypass{"BYPASS"};juce::ComboBox detector,sourceSelector;
-    std::array<juce::Slider,8> knobs;std::array<juce::Label,8> labels;
+    HostToggleButton bypass{"BYPASS"};HostComboBox detector,sourceSelector;
+    std::array<HostSlider,8> knobs;std::array<juce::Label,8> labels;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;

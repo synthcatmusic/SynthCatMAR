@@ -487,6 +487,19 @@ public:
         if(applied.failed()){showPresetMessage(applied.getErrorMessage());return false;}
         showPresetMessage("Band mode requested");return true;
     }
+    juce::RangedAudioParameter* parameterForControl(const juce::Component& c) const {
+        if(auto* p=inspector.parameterForControl(c))return p;
+        if(&c==&frequency)return params[selected][eq::hz];
+        if(&c==&gain)return params[selected][eq::gain];
+        if(&c==&quality)return params[selected][eq::q];
+        if(&c==&rangeControl)return params[selected][eq::range];
+        if(&c==&shape)return params[selected][eq::shape];
+        if(&c==&enabled)return params[selected][eq::enabled];
+        if(&c==&phase)return processor.apvts.getParameter(eq::hostPhaseId);
+        if(&c==&bypass)return processor.apvts.getParameter(eq::hostBypassId);
+        // Band mode changes multiple host parameters, so has no unique ID.
+        return nullptr;
+    }
     fineq::Selection selectedGraphBands() const noexcept {return graphSelection;}
     void selectGraphNode(unsigned hit,fineq::Action action){
         endGestures();readControls();const auto visible=visibleBands();
@@ -1138,7 +1151,7 @@ private:
     juce::TextButton previousPreset{"<"},nextPreset{">"},favourite{"Fav"},onlyFavourites{"Faves"},compareA{"A"},compareB{"B"},copyCompare{"Copy"};
     juce::TextEditor presetSearch;juce::ComboBox presetChoice;juce::TextButton savePreset{"Save"},openPreset{"Open"};
     std::unique_ptr<juce::FileChooser> presetChooser;juce::String presetMessage;std::chrono::steady_clock::time_point presetMessageTime{};
-    juce::ComboBox band,shape,bandMode,phase,budget,spectrumChoice,verticalRange;juce::ToggleButton cuts{"Spectral cuts"};juce::ToggleButton enabled{"Enabled"},bypass{"Bypass"};juce::Slider frequency,gain,quality,rangeControl;juce::Label status;
+    juce::ComboBox band,bandMode,budget,spectrumChoice,verticalRange;HostComboBox shape,phase;juce::ToggleButton cuts{"Spectral cuts"};HostToggleButton enabled{"Enabled"},bypass{"Bypass"};HostSlider frequency,gain,quality,rangeControl;juce::Label status;
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};

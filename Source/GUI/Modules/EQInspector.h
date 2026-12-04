@@ -1,5 +1,6 @@
 #pragma once
 #include "FineQInspectorContext.h"
+#include "../Components/HostParameterControl.h"
 #include "../../DSP/EQ/EQHostParameters.h"
 #include "GUI/Theme/Colours.h"
 namespace synthcat::gui {
@@ -32,6 +33,10 @@ public:
         syncRows();
     }
     ~EQInspector() override {endGestures();view.setViewedComponent(nullptr,false);}
+    Param* parameterForControl(const juce::Component& c) const {
+        for(const auto& row:rows)if(row->control.get()==&c)return parameter(row->key);
+        return nullptr;
+    }
     void endGestures(){for(auto& r:rows)end(*r);}
     void sync(const eq::FixedHostControls& c,unsigned b,unsigned ch,bool selected){
         if(b>=eq::slotCount)return;
@@ -61,9 +66,9 @@ private:
     Param* parameter(EQEditKey k) const {switch(k.scope){case Scope::band:return state.getParameter(eq::bandParameterId(bandIndex,k.field));case Scope::spectral:return state.getParameter(eq::spectralParameterId(regionIndex,k.field));case Scope::engine:return state.getParameter(eq::fixedFields[k.field].id);}return nullptr;}
     float value(EQEditKey k) const noexcept {switch(k.scope){case Scope::band:return controls.base.bands[bandIndex][k.field];case Scope::spectral:return controls.spectral[regionIndex][k.field];case Scope::engine:return controls.global[k.field];}return 0;}
     Row& add(int p,EQEditKey k,std::unique_ptr<juce::Component> c){auto row=std::make_unique<Row>(k,p);const auto* spec=inspectorSpec(k);row->label.setText(k.scope==Scope::engine?juce::String(spec->name).fromFirstOccurrenceOf("EQ ",false,false):juce::String(spec->name),juce::dontSendNotification);row->label.setFont(juce::Font(juce::FontOptions(11.f)));row->label.setColour(juce::Label::textColourId,theme::textDim);row->label.setTooltip(spec->name);c->setComponentID(id(k));c->setTitle(spec->name);row->control=std::move(c);body.addChildComponent(row->label);body.addChildComponent(*row->control);rows.push_back(std::move(row));return *rows.back();}
-    void addChoice(int p,EQEditKey k,const juce::StringArray& items){auto c=std::make_unique<juce::ComboBox>();auto* ptr=c.get();ptr->addItemList(items,1);auto& row=add(p,k,std::move(c));ptr->onChange=[this,&row,ptr]{if(ptr->getSelectedId()>0)edit(row,static_cast<float>(ptr->getSelectedId()-1));};}
-    void addToggle(int p,EQEditKey k){auto c=std::make_unique<juce::ToggleButton>("On");auto* ptr=c.get();auto& row=add(p,k,std::move(c));ptr->onClick=[this,&row,ptr]{edit(row,ptr->getToggleState()?1.f:0.f);};}
-    void addSlider(int p,EQEditKey k){auto c=std::make_unique<juce::Slider>();auto* ptr=c.get();const auto& f=*inspectorSpec(k);ptr->setSliderStyle(juce::Slider::LinearHorizontal);ptr->setTextBoxStyle(juce::Slider::TextBoxRight,false,69,22);ptr->setRange(f.lo,f.hi,f.step);ptr->setTextValueSuffix(juce::String(f.unit)==":1"?":1":juce::String(f.unit).isEmpty()?"":" "+juce::String(f.unit));ptr->setDoubleClickReturnValue(true,f.initial);
+    void addChoice(int p,EQEditKey k,const juce::StringArray& items){auto c=std::make_unique<HostComboBox>();auto* ptr=c.get();ptr->addItemList(items,1);auto& row=add(p,k,std::move(c));ptr->onChange=[this,&row,ptr]{if(ptr->getSelectedId()>0)edit(row,static_cast<float>(ptr->getSelectedId()-1));};}
+    void addToggle(int p,EQEditKey k){auto c=std::make_unique<HostToggleButton>("On");auto* ptr=c.get();auto& row=add(p,k,std::move(c));ptr->onClick=[this,&row,ptr]{edit(row,ptr->getToggleState()?1.f:0.f);};}
+    void addSlider(int p,EQEditKey k){auto c=std::make_unique<HostSlider>();auto* ptr=c.get();const auto& f=*inspectorSpec(k);ptr->setSliderStyle(juce::Slider::LinearHorizontal);ptr->setTextBoxStyle(juce::Slider::TextBoxRight,false,69,22);ptr->setRange(f.lo,f.hi,f.step);ptr->setTextValueSuffix(juce::String(f.unit)==":1"?":1":juce::String(f.unit).isEmpty()?"":" "+juce::String(f.unit));ptr->setDoubleClickReturnValue(true,f.initial);
         if(k.scope==Scope::band&&k.field==eq::order)ptr->setTooltip("Filter order; notch/band pass use even orders, all pass uses integer orders.");
         if(k.scope==Scope::spectral&&(k.field==eq::spLow||k.field==eq::spHigh))ptr->setTooltip("Region limits are ordered; only the edited boundary is changed.");
         if(k.scope==Scope::spectral&&(k.field==eq::spRadius||k.field==eq::spGuard))ptr->setTooltip("Guard must be less than radius; only the edited field is changed.");

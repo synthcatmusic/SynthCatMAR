@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "../Components/HostParameterControl.h"
 #include "LimiterHistoryPlot.h"
 #include "../../DSP/Metering/MeteringEngine.h"
 #include <array>
@@ -35,8 +36,8 @@ namespace synthcat::gui
         void refreshPreset(bool force=false);
         int lastReflectedPreset=0;
         juce::ToggleButton freeze{"FREEZE"};
-        juce::ToggleButton bypass{"BYPASS"};
-        std::array<juce::Slider,count> knobs;
+        HostToggleButton bypass{"BYPASS"};
+        std::array<HostSlider,count> knobs;
         std::array<juce::Label,count> labels;
         std::unique_ptr<State::ButtonAttachment> bypassAttachment;
         std::array<std::unique_ptr<State::SliderAttachment>,count> attachments;

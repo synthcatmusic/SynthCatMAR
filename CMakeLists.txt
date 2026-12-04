@@ -101,6 +101,11 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
+if(SYNTHCAT_BUILD_VST3)
+    include(cmake/GuardVST3HostMenu.cmake)
+    synthcat_guard_vst3_host_menu()
+endif()
+
 # ------------------------------------------------------------------ formats
 set(SYNTHCAT_FORMATS "")
 if(SYNTHCAT_BUILD_VST3)

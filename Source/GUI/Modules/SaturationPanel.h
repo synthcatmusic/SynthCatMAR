@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "../Components/HostParameterControl.h"
 #include "../../DSP/Saturation/SaturationControls.h"
 #include "../../DSP/Saturation/SaturationReferenceTable.h"
 #include <array>
@@ -26,9 +27,9 @@ namespace synthcat::gui
         static constexpr std::size_t count = 5;
         State& state;
         const std::atomic<unsigned>& activeFactor;
-        juce::ToggleButton bypass { "BYPASS" }, autoGain { "AUTO GAIN" };
-        juce::ComboBox model, factor;
-        std::array<juce::Slider, count> knobs;
+        HostToggleButton bypass { "BYPASS" }, autoGain { "AUTO GAIN" };
+        HostComboBox model, factor;
+        std::array<HostSlider, count> knobs;
         std::array<juce::Label, count> labels;
         juce::Label title, modelLabel, factorLabel, note;
         std::unique_ptr<State::ButtonAttachment> bypassAttachment, autoGainAttachment;

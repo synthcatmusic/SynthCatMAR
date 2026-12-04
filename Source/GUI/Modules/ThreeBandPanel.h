@@ -1,4 +1,5 @@
 #pragma once
+#include "../Components/HostParameterControl.h"
 #include "PluginProcessor.h"
 #include "GUI/Theme/Colours.h"
 #include "ThreeBandDetectorRowLayout.h"
@@ -11,7 +12,7 @@ namespace synthcat::gui {
 class ThreeBandPanel final : public juce::Component, private juce::Timer {
     using State=juce::AudioProcessorValueTreeState;
     struct Control final : juce::Component {
-        juce::Label label; juce::Slider slider;
+        juce::Label label; HostSlider slider;
         std::unique_ptr<State::SliderAttachment> attachment;
         Control(State& s,const char* id,const char* name){
             label.setText(name,juce::dontSendNotification);label.setFont(juce::Font(juce::FontOptions(11.f)));
@@ -24,7 +25,7 @@ class ThreeBandPanel final : public juce::Component, private juce::Timer {
     };
     struct Page final : juce::Component {
         std::array<std::unique_ptr<Control>,8> controls;
-        juce::ComboBox detector,source;juce::ToggleButton solo{"SOLO"},mute{"MUTE"};
+        HostComboBox detector,source;HostToggleButton solo{"SOLO"},mute{"MUTE"};
         std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
         std::unique_ptr<State::ButtonAttachment> soloAttachment,muteAttachment;
         Page(State& s,unsigned k){
@@ -161,9 +162,9 @@ private:
     inline static const std::array<juce::Colour,3> colours{theme::electricBlue,theme::cyan,juce::Colour(0xffffad55)};
     inline static constexpr std::array<const char*,3> names{"LOW","MID","HIGH"};
     SynthCatProcessor& processor;const bool adjustable;
-    std::unique_ptr<Control> mix,low,high;juce::ToggleButton bypass{"BYPASS"};State::ButtonAttachment bypassAttachment;
+    std::unique_ptr<Control> mix,low,high;HostToggleButton bypass{"BYPASS"};State::ButtonAttachment bypassAttachment;
     juce::TextButton historyExpand;bool historyExpanded=false;
-    juce::ComboBox phaseChoice,policyChoice;juce::Label phaseStatus;std::unique_ptr<State::ComboBoxAttachment> phaseAttachment,policyAttachment;
+    HostComboBox phaseChoice;juce::ComboBox policyChoice;juce::Label phaseStatus;std::unique_ptr<State::ComboBoxAttachment> phaseAttachment,policyAttachment;
     std::array<juce::TextButton,3> tabs;std::array<std::unique_ptr<Page>,3> pages;unsigned selected=0;
     Presentation presentation;bool presentationValid=false,pathsDirty=true;std::uint64_t pathBuilds=0;
     bool live=false,seen=false;std::uint64_t lastEnd=0;double lastUpdate=0.;dynamics::ThreeBandHistory::Snapshot history;
