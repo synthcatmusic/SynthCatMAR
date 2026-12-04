@@ -12,6 +12,7 @@
 #include "FineQEffectiveResponse.h"
 #include "EQSpectrumModel.h"
 #include "FineQAnalyzerView.h"
+#include "FineQRenderProfiler.h"
 #include <chrono>
 #include <vector>
 #include "EQInspector.h"
@@ -155,7 +156,7 @@ public:
         setWantsKeyboardFocus(true);refreshNow();
     }
     ~EQPanel() override {stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
-    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     bool hasCurrentCurve() const noexcept {return curve.valid&&validRequest&&curve.revision==revision;}
     bool hasEffectiveResponse() const noexcept {
@@ -185,7 +186,10 @@ public:
         return i<eq::slotCount&&hasCurrentCurve()&&curve.dynamic[i]?&curve.dynamicEndpoint[i]:nullptr;
     }
     bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
+    void enableRenderProfiling(bool enabled) noexcept {renderProfiler.enable(enabled);}
+    fineq::RenderStats renderStatistics() const noexcept {return renderProfiler.stats();}
     void refreshNow(bool pollTelemetry=true){
+        const auto timing=renderProfiler.refreshing();
         processor.setEQProgrammeEnabled(isVisible()&&spectrumChoice.getSelectedId()!=1);
         const auto now=std::chrono::steady_clock::now();const auto epoch=processor.eqProgrammeEpoch(),token=processor.eqProgrammeToken();
         if(!processor.eqStreamActive()||spectrum.epoch!=epoch||spectrum.captureToken!=token||spectrumChoice.getSelectedId()==1||now-lastSpectrum>std::chrono::milliseconds(750))spectrumValid=false;
@@ -305,6 +309,7 @@ public:
         repaint();
     }
     void paint(juce::Graphics& g) override {
+        const auto timing=renderProfiler.painting();
         g.fillAll(theme::panel);g.setColour(theme::text);g.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));g.drawText("EQUALIZER",10,10,110,24,juce::Justification::centredLeft);
         if(fineqLogo.isValid())g.drawImageWithin(fineqLogo,logoBounds.getX(),logoBounds.getY(),logoBounds.getWidth(),logoBounds.getHeight(),juce::RectanglePlacement::centred);
         if(graph.isEmpty())return;
@@ -621,7 +626,7 @@ private:
                     else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
             }safe->presetChooser.reset();});
     }
-    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
+    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;endGestures();hasLive=false;}}
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
@@ -734,6 +739,7 @@ private:
     }
     void drawDynamicArea(juce::Graphics& g,unsigned slot,juce::Colour c,bool selected){
         auto& entry=dynamicPaths[slot];
+        renderProfiler.path(entry.ready);
         if(!entry.ready){
         entry.fill.clear();entry.outline.clear();entry.ready=true;
         const auto& base=curve.bands[slot];const auto& endpoint=curve.dynamicEndpoint[slot];
@@ -760,7 +766,8 @@ private:
     struct GridTick {bool vertical,axis;int position;juce::String label;juce::Rectangle<int> labelBounds;};
     struct BandPaths {juce::Path fill,outline;bool ready=false;};
     void prepareRenderCache(){
-        if(cacheGraph==graph&&cacheRate==rate&&cacheStart==viewport.start()&&cacheSpan==viewport.span()&&cacheVertical==verticalDb)return;
+        const bool hit=cacheGraph==graph&&cacheRate==rate&&cacheStart==viewport.start()&&cacheSpan==viewport.span()&&cacheVertical==verticalDb;
+        renderProfiler.grid(hit);if(hit)return;
         cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
         for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;
         gridTicks.clear();
@@ -781,6 +788,7 @@ private:
     }
     void drawBandArea(juce::Graphics& g,unsigned slot,juce::Colour c,float alpha,bool selected){
         auto& entry=bandPaths[slot];
+        renderProfiler.path(entry.ready);
         if(!entry.ready){
         entry.fill.clear();entry.outline.clear();entry.ready=true;
         const auto data=fineq::visibleCurve(curve.bands[slot],viewport);if(!data.valid||!data.nonzero)return;
@@ -840,6 +848,7 @@ private:
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    fineq::RenderProfiler renderProfiler;
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     juce::Rectangle<float> cacheGraph;
