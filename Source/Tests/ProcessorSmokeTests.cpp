@@ -137,7 +137,7 @@ private:
         Rig rig (48000.0, 512, 2);
 
         expectEquals (rig.proc.getLatencySamples(), kLatency);
-        expectEquals (rig.proc.getParameters().size(), 42); // append-only detector source, sidechain filters, Auto Release and Lookahead
+        expectEquals (rig.proc.getParameters().size(), 43); // append-only detector source, sidechain filters, Auto Release, Lookahead and Style
         expect (rig.proc.getBypassParameter() != nullptr, "host bypass parameter must be exposed");
 
         using Layout = juce::AudioProcessor::BusesLayout;

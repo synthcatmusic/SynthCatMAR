@@ -4,6 +4,7 @@
 #include <array>
 #include "State/RatioText.h"
 #include "DSP/EQ/EQHostParameters.h"
+#include "DSP/Dynamics/CompressorStyle.h"
 
 namespace synthcat::params
 {
@@ -56,6 +57,7 @@ namespace synthcat::params
         inline constexpr const char* compressorScLpHz = "compressor_sc_lp_hz";
         inline constexpr const char* compressorAutoRelease = "compressor_auto_release";
         inline constexpr const char* compressorLookahead = "compressor_lookahead_ms";
+        inline constexpr const char* compressorStyle = "compressor_style";
         inline constexpr const char* transientBypass = "transient_shaper_bypass";
         inline constexpr const char* transientAttack = "transient_shaper_attack";
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
@@ -93,6 +95,7 @@ namespace synthcat::params
     inline constexpr int kParameterVersionCompressorSC = 14; // after FineQ Auto Gain (13)
     inline constexpr int kParameterVersionCompressorAutoRelease = 15;
     inline constexpr int kParameterVersionCompressorLookahead = 16;
+    inline constexpr int kParameterVersionCompressorStyle = 17;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -282,6 +285,10 @@ namespace synthcat::params
         layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::compressorLookahead,kParameterVersionCompressorLookahead},
             "Compressor Lookahead (on prepare)",NormalisableRange<float>(0.f,20.f,.1f),0.f,
             AudioParameterFloatAttributes().withLabel("ms").withAutomatable(false)));
+        StringArray compressorStyles;
+        for(const auto* name:synthcat::dynamics::compressorStyleNames)compressorStyles.add(name);
+        layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::compressorStyle,kParameterVersionCompressorStyle},
+            "Compressor Style",compressorStyles,0,AudioParameterChoiceAttributes().withAutomatable(true)));
         return layout;
     }
 }

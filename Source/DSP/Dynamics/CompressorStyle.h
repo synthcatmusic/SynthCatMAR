@@ -8,6 +8,12 @@ namespace synthcat::dynamics {
 // Original envelope/transfer models inspired by broad compressor categories.
 // No analogue circuit, harmonic saturation or feedback topology is emulated.
 enum class CompressorStyle { Digital, VCA, Opto, FET, VariMu };
+inline constexpr std::array<const char*,5> compressorStyleNames{"Digital","VCA","Opto","FET","Vari-Mu"};
+// APVTS choice index, never cast a nonfinite or unbounded host value.
+inline CompressorStyle compressorStyleFromChoice(double index) noexcept {
+    if(!std::isfinite(index))return CompressorStyle::Digital;
+    return static_cast<CompressorStyle>(static_cast<unsigned>(std::floor(std::clamp(index,0.,4.)+.5)));
+}
 using CompressorStyleWeights=std::array<double,5>;
 inline CompressorStyleWeights styleWeights(CompressorStyle s) noexcept {
     CompressorStyleWeights w{};

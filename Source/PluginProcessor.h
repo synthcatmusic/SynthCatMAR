@@ -13,6 +13,7 @@
 #include "DSP/LockFree.h"
 #include "DSP/Limiter/LimiterHistory.h"
 #include "DSP/Dynamics/CompressorTelemetry.h"
+#include "DSP/Dynamics/CompressorDetectorTelemetry.h"
 #include "DSP/Dynamics/CompressorHistory.h"
 #include "DSP/Dynamics/CompressorLookaheadStatus.h"
 #include "DSP/Dynamics/TransientShaperTelemetry.h"

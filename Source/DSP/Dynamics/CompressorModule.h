@@ -34,6 +34,7 @@ namespace synthcat::dsp
             lpHz=state.getRawParameterValue(id::compressorScLpHz);
             autoRelease=state.getRawParameterValue(id::compressorAutoRelease);
             lookahead=state.getRawParameterValue(id::compressorLookahead);
+            style=state.getRawParameterValue(id::compressorStyle);
         }
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
@@ -108,7 +109,7 @@ namespace synthcat::dsp
         dynamics::CompressorSettings curve() const noexcept
         {
             return { read (threshold, -18), read (ratio, 2), read (knee, 6),
-                     read (attack, 10), read (release, 100),read(autoRelease,0)>=.5f?1.:0. };
+                     read (attack, 10), read (release, 100),read(autoRelease,0)>=.5f?1.:0.,dynamics::compressorStyleFromChoice(read(style,0)) };
         }
         dynamics::CompressorMixSettings mixTargets() const noexcept
         {
@@ -121,7 +122,7 @@ namespace synthcat::dsp
         const std::atomic<float>* knee = nullptr;
         const std::atomic<float>* attack = nullptr;
         const std::atomic<float>* release = nullptr;
-        const std::atomic<float>* autoRelease=nullptr,*lookahead=nullptr;
+        const std::atomic<float>* autoRelease=nullptr,*lookahead=nullptr,*style=nullptr;
         dynamics::CompressorLookaheadPublication activeLookahead;
         const std::atomic<float>* makeup = nullptr;
         const std::atomic<float>* mix = nullptr;

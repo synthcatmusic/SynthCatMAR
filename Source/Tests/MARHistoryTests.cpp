@@ -43,7 +43,8 @@ void runTest() override {
     auto* mode=p->apvts.getParameter(spectralNodeModeId(b));expect(mode&&mode->isAutomatable());
  }
  int automatable=0;for(auto* param:p->getParameters())if(param->isAutomatable())++automatable;
- expectEquals(p->getParameters().size(),933);expectEquals(automatable,930);
+ expectEquals(p->getParameters().size(),934);expectEquals(automatable,931);
+  auto* style=p->apvts.getParameter(synthcat::params::id::compressorStyle);expect(style&&style->isAutomatable());
   auto* lookahead=p->apvts.getParameter(synthcat::params::id::compressorLookahead);expect(lookahead&&!lookahead->isAutomatable());
  auto* latencyPolicy=p->apvts.getParameter(synthcat::params::id::multibandLatencyPolicy);expect(latencyPolicy&&!latencyPolicy->isAutomatable());
  auto* budget=p->apvts.getParameter(hostBudgetId);expect(budget&&!budget->isAutomatable());

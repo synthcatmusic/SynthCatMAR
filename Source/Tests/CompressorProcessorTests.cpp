@@ -87,7 +87,7 @@ public:
             set(p,id::compressorDetector,1.f);set(p,id::compressorMix,37.f);
             set(p,id::compressorScHpEnabled,1.f);set(p,id::compressorScHpHz,123.f);
             set(p,id::compressorScLpEnabled,1.f);set(p,id::compressorScLpHz,8000.f);
-            set(p,id::compressorAutoRelease,1.f);set(p,id::compressorLookahead,7.5f);
+            set(p,id::compressorAutoRelease,1.f);set(p,id::compressorLookahead,7.5f);set(p,id::compressorStyle,4.f);
             expect(p.getChain().requestOrder({"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"}));
             juce::MemoryBlock state;p.getStateInformation(state);
             SynthCatProcessor restored;restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
@@ -99,6 +99,7 @@ public:
             expectEquals(raw(restored,id::compressorScLpEnabled),1.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),8000.f,.01f);
             expectEquals(raw(restored,id::compressorAutoRelease),1.f);
             expectWithinAbsoluteError(raw(restored,id::compressorLookahead),7.5f,.001f);
+            expectEquals(raw(restored,id::compressorStyle),4.f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"});
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             auto* gain=old.createNewChildElement("PARAM");gain->setAttribute("id","input_gain");gain->setAttribute("value",3.0);
@@ -113,6 +114,7 @@ public:
             expectEquals(raw(restored,id::compressorScLpEnabled),0.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),12000.f,.01f);
             expectEquals(raw(restored,id::compressorAutoRelease),0.f);
             expectEquals(raw(restored,id::compressorLookahead),0.f);
+            expectEquals(raw(restored,id::compressorStyle),0.f);
             expectWithinAbsoluteError(raw(restored,id::inputGain),3.f,1e-5f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
         }
@@ -168,6 +170,33 @@ public:
             expectEquals(p.getLatencySamples(),latency);expectEquals(p.compressorLookaheadStatus().samples,0);
             p.releaseResources();
         }
+        begin ("Host Style choice drives actual steady-state compressor attenuation");
+        {
+            auto p=std::make_unique<SynthCatProcessor>();
+            auto* style=dynamic_cast<juce::AudioParameterChoice*>(p->apvts.getParameter(id::compressorStyle));
+            expect(style&&style->isAutomatable());
+            if(style){
+                expectEquals(style->choices.size(),5);
+                for(int i=0;i<style->choices.size()&&i<5;++i)
+                    expectEquals(style->choices[i],juce::String(synthcat::dynamics::compressorStyleNames[std::size_t(i)]));
+            }
+            set(*p,id::compressorBypass,0);set(*p,id::compressorThreshold,-24);set(*p,id::compressorRatio,4);
+            set(*p,id::compressorKnee,0);set(*p,id::compressorAttack,1);set(*p,id::compressorRelease,10);
+            p->prepareToPlay(48000.,480);juce::AudioBuffer<float> audio(2,480);
+            const double a=.75*(20.*std::log10(.5)+24.);
+            for(int i:{0,1,2,3,4,0}){
+                set(*p,id::compressorStyle,float(i));
+                for(int j=0;j<100;++j){fill(audio);p->processBlock(audio,midi);}
+                const double gr=i==2?a*(a+3.)/(a+6.):i==4?a*a/(a+8.):a;
+                synthcat::dynamics::CompressorTelemetry::Snapshot state;
+                expect(p->readCompressorTelemetry(state));
+                expectWithinAbsoluteError(state.leftDb,float(gr),.011f);
+                expectEquals(state.leftDb,state.rightDb);
+                expectWithinAbsoluteError(audio.getSample(0,479),float(.5*std::pow(10.,-gr/20.)),2.e-6f);
+                expectEquals(p->getLatencySamples(),latency);
+            }
+            p->releaseResources();
+        }
         begin ("Auto Release changes sustained recovery, not attack, latency or dry path");
         {
             auto manual=std::make_unique<SynthCatProcessor>(),automatic=std::make_unique<SynthCatProcessor>();
@@ -218,6 +247,7 @@ public:
                 set(p,id::compressorDetector,static_cast<float>(block%2));
                 set(p,id::compressorAutoRelease,static_cast<float>((block/3)%2));
                 set(p,id::compressorLookahead,static_cast<float>(block%21));
+                set(p,id::compressorStyle,static_cast<float>(block%5));
                 set(p,id::compressorMix,static_cast<float>(block*2));
                 set(p,id::compressorStereoLink,100.f-static_cast<float>(block));
                 fill(b);

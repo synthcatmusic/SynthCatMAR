@@ -469,6 +469,29 @@ public:
             lookaheadControl->setValue(0.,juce::sendNotificationSync);comp->refreshNow();
             expect(!proc.compressorLookaheadStatus().pending(0.));
         }
+        begin ("Compressor style is automatable and the requested transfer follows all five choices");
+        auto* styleControl=dynamic_cast<juce::ComboBox*>(comp->findChildWithID(pid::compressorStyle));
+        auto* styleParam=proc.apvts.getParameter(pid::compressorStyle);
+        expect(styleControl&&styleParam);
+        if(styleControl&&styleParam){
+            expect(styleParam->isAutomatable());expectEquals(e->getControlParameterIndex(*styleControl),styleParam->getParameterIndex());
+            expectEquals(styleControl->getNumItems(),5);
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+                e->setSize(size.x,size.y);expect(styleControl->isVisible()&&!styleControl->getBounds().isEmpty()&&comp->getLocalBounds().contains(styleControl->getBounds()));
+                for(const auto* key:{pid::compressorBypass,pid::compressorDetector,pid::compressorDetectorSource,"compressor_preset"})
+                    if(auto* other=comp->findChildWithID(key))expect(!styleControl->getBounds().intersects(other->getBounds()));
+            }
+            const auto latency=proc.getLatencySamples();
+            for(int i=0;i<5;++i){
+                styleControl->setSelectedId(i+1,juce::sendNotificationSync);comp->refreshNow();
+                expectEquals(proc.apvts.getRawParameterValue(pid::compressorStyle)->load(),float(i));
+                const double gr=i==2?7.2:i==4?81./17.:9.;
+                expectWithinAbsoluteError(comp->displayedTransfer(-12.).wetDb,-12.-gr,.001);
+                expectEquals(proc.getLatencySamples(),latency);
+            }
+            styleParam->setValueNotifyingHost(styleParam->convertTo0to1(0.f));comp->refreshNow();
+            expectWithinAbsoluteError(comp->displayedTransfer(-12.).wetDb,-21.,.001);
+        }
         begin ("Compressor transfer follows requested Makeup and Mix without altering audio parameters");
         auto* makeupControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMakeup));
         auto* mixControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMix));
@@ -532,8 +555,9 @@ public:
             auto* autoRelease=dynamic_cast<juce::ToggleButton*>(comp->findChildWithID(pid::compressorAutoRelease));
             expect(autoRelease!=nullptr);if(autoRelease)autoRelease->setToggleState(true,juce::sendNotificationSync);
             expectEquals(proc.apvts.getRawParameterValue(pid::compressorAutoRelease)->load(),1.f);
-            constexpr std::array<const char*,4> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass,pid::compressorAutoRelease};
-            std::array<float,4> before{};
+            if(styleControl)styleControl->setSelectedId(3,juce::sendNotificationSync);
+            constexpr std::array<const char*,5> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass,pid::compressorAutoRelease,pid::compressorStyle};
+            std::array<float,5> before{};
             for(std::size_t j=0;j<before.size();++j)before[j]=proc.apvts.getRawParameterValue(preserved[j])->load();
             for(int id=1;id<=6;++id)
             {
@@ -552,6 +576,7 @@ public:
             proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
             expectEquals(preset->getSelectedId(),6);
             if(autoRelease)autoRelease->setToggleState(false,juce::sendNotificationSync);
+            if(styleControl)styleControl->setSelectedId(1,juce::sendNotificationSync);
         }
         begin ("Compressor history freeze and time scale are display-only");
         auto* freeze=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_freeze"));

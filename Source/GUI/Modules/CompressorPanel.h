@@ -27,6 +27,12 @@ public:
         sourceSelector.addItem("Internal",1); sourceSelector.addItem("Pre",2); sourceSelector.addItem("External",3);
         sourceSelector.setTooltip("Detector: local input, SMT input before gain, or external sidechain. Unavailable samples fall back to local input; enabled silent bus is valid silence.");
         addAndMakeVisible(sourceSelector);
+        styleSelector.setComponentID(params::id::compressorStyle);
+        for(std::size_t i=0;i<dynamics::compressorStyleNames.size();++i)
+            styleSelector.addItem(dynamics::compressorStyleNames[i],static_cast<int>(i+1));
+        styleSelector.setTooltip("Compression style: original dynamic models, not analogue circuit emulations. Ratio and timing are reference settings outside Digital.");
+        addAndMakeVisible(styleSelector);
+        styleAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorStyle,styleSelector);
         addAndMakeVisible(bypass); addAndMakeVisible(detector);
         bypassAttachment=std::make_unique<State::ButtonAttachment>(p.apvts,params::id::compressorBypass,bypass);
         detectorAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorDetector,detector);
@@ -200,6 +206,7 @@ public:
         auto a=getLocalBounds().reduced(12); auto top=a.removeFromTop(28);
         bypass.setBounds(top.removeFromRight(88)); detector.setBounds(top.removeFromRight(84).reduced(2,2));
         sourceSelector.setBounds(top.removeFromRight(100).reduced(2,2));
+        styleSelector.setBounds(top.removeFromRight(juce::jmin(108,top.getWidth()/2)).reduced(2,2));
         titleArea=top; statusArea=a.removeFromTop(24); noteArea=a.removeFromBottom(22);
         presetSelector.setBounds(statusArea.removeFromRight(190).reduced(2,1));
         auto graph=a.removeFromTop(juce::roundToInt(a.getHeight()*(a.getHeight()<400?.40f:.46f)));
@@ -281,9 +288,10 @@ private:
     }
     void refreshCurve(){
         const std::array<double,5> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6),read(ids[3],0),read(ids[6],100)};
-        if(target!=curveTarget){
-            curveTarget=target;
-            transfer.configure({target[0],target[1],target[2],10,100},target[3],target[4]/100.);
+        const auto style=dynamics::compressorStyleFromChoice(read(params::id::compressorStyle,0));
+        if(target!=curveTarget||style!=curveStyle){
+            curveTarget=target;curveStyle=style;
+            transfer.configure({target[0],target[1],target[2],10,100,0.,style},target[3],target[4]/100.);
         }
     }
     inline static constexpr int customPresetId=100;
@@ -317,7 +325,7 @@ private:
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release, Lookahead and bypass.");
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release, Lookahead, Style and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -494,8 +502,9 @@ private:
     juce::ComboBox presetSelector,timeScale;
     int lastReflectedPreset=0;
     std::array<double,5> curveTarget{1.,0.,-1.,0.,0.};
+    dynamics::CompressorStyle curveStyle=dynamics::CompressorStyle::Digital;
     bool showHistory=false;
-    HostToggleButton bypass{"BYPASS"},autoReleaseButton{"AUTO"};HostComboBox detector,sourceSelector;
+    HostToggleButton bypass{"BYPASS"},autoReleaseButton{"AUTO"};HostComboBox detector,sourceSelector,styleSelector;
     std::unique_ptr<State::ButtonAttachment> autoReleaseAttachment;
     HostSlider lookaheadControl;
     std::unique_ptr<State::SliderAttachment> lookaheadAttachment;
@@ -507,7 +516,7 @@ private:
     juce::Rectangle<int> scLabelArea;
     std::array<HostSlider,8> knobs;std::array<juce::Label,8> labels;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
-    std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
+    std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment,styleAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;
     CompressorTransferModel transfer;
     juce::RangedAudioParameter* curveParameter=nullptr;
