@@ -525,7 +525,7 @@ bool SynthCatProcessor::replayParameterEdit(bool redo)
         for(std::size_t i=0;i<target.size();++i){
             if(eqFields[i]||target[i]==expected[i])continue;
             auto* p=dynamic_cast<juce::RangedAudioParameter*>(parameters[int(i)]);if(!p)return false;
-            const auto v=p->convertTo0to1(target[i]);
+            const auto v=synthcat::state::ParameterEditHistory::usesRawSnapshot(*p)?p->convertTo0to1(target[i]):target[i];
             if(!std::isfinite(v)||v<0.f||v>1.f)return false;
             other.push_back({p,v});
         }

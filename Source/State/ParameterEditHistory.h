@@ -9,7 +9,11 @@ namespace synthcat::state {
 // timeline; no history allocation, host notification or lock is added there.
 class ParameterEditHistory final : private juce::AudioProcessorParameter::Listener {
 public:
+    // EQ preset transactions need exact raw values. Other controls use the
+    // host-normalised value, so a legal snapped default and its initial
+    // unsnapped APVTS representation do not invalidate a successful replay.
     using Snapshot=std::vector<float>;
+    static bool usesRawSnapshot(const juce::RangedAudioParameter& p) noexcept {return p.paramID.startsWith("eq_");}
     using Result=ParameterHistoryResult;
     ~ParameterEditHistory(){stopSession();}
     void startSession(juce::AudioProcessor& owner,juce::AudioProcessorValueTreeState& apvts){
@@ -39,7 +43,7 @@ public:
     bool canRedo(){reconcile();return session&&!busy()&&history.canRedo();}
     bool matches(const Snapshot& expected)const noexcept{
         if(expected.size()!=values.size())return false;
-        for(std::size_t i=0;i<values.size();++i)if(values[i]->load()!=expected[i])return false;
+        for(std::size_t i=0;i<values.size();++i)if(snapshotValue(i)!=expected[i])return false;
         return true;
     }
     class Batch {
@@ -78,8 +82,11 @@ private:
         return mm&&mm->isThisTheMessageThread();
     }
     bool busy()const noexcept{return batchDepth!=0||activeCount!=0;}
+    float snapshotValue(std::size_t i)const noexcept{
+        return usesRawSnapshot(*parameters[i])?values[i]->load():parameters[i]->getValue();
+    }
     void capture(Snapshot& s)const noexcept{
-        for(std::size_t i=0;i<values.size();++i)s[i]=values[i]->load();
+        for(std::size_t i=0;i<values.size();++i)s[i]=snapshotValue(i);
     }
     void reconcile(){
         if(busy())return;

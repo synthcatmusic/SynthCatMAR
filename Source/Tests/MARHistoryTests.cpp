@@ -139,8 +139,10 @@ void runTest() override {
         choice->setSelectedId(21,juce::sendNotificationSync);
         for(std::size_t i=0;i<ids.size();++i)after[i]=p->apvts.getParameter(ids[i])->getValue();
         expect(before!=after);expectEquals(p->apvts.getRawParameterValue(pid::compressorStyle)->load(),4.f);
-        expect(e->replayEdit(false));
+        expect(p->parameterHistory.canUndo(),"Preset must be recorded before replay");
+        expect(e->replayEdit(false),"Undo must report success even when default raw APVTS values snap");
         for(std::size_t i=0;i<ids.size();++i)expectEquals(p->apvts.getParameter(ids[i])->getValue(),before[i]);
+        expect(p->parameterHistory.canRedo(),"Successful Undo must retain Redo");
         expect(e->replayEdit(true));
         for(std::size_t i=0;i<ids.size();++i)expectEquals(p->apvts.getParameter(ids[i])->getValue(),after[i]);
         expect(e->replayEdit(false));
