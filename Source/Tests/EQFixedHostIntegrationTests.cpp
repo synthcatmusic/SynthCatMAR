@@ -14,8 +14,8 @@ public:
    auto original=std::make_unique<SynthCatProcessor>(M::disabled,true);
    auto fixed=std::make_unique<SynthCatProcessor>(M::disabled,false,true);
    expectEquals(fixed->getParameters().size(),original->getParameters().size()+int(fixedFieldCount+slotCount*spFieldCount));
-   for(int i=0;i<original->getParameters().size()-4;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(fixed->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
- for(int i=0;i<4;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[original->getParameters().size()-4+i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(fixed->getParameters()[fixed->getParameters().size()-4+i]);expect(a&&b&&a->paramID==b->paramID&&a->getVersionHint()==14&&b->getVersionHint()==14);}
+   for(int i=0;i<original->getParameters().size()-5;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(fixed->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
+ for(int i=0;i<5;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[original->getParameters().size()-5+i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(fixed->getParameters()[fixed->getParameters().size()-5+i]);expect(a&&b&&a->paramID==b->paramID&&a->getVersionHint()==(i==4?15:14)&&b->getVersionHint()==(i==4?15:14));}
    auto set=[&](const juce::String& id,float value){auto* p=fixed->apvts.getParameter(id);expect(p!=nullptr);if(p)p->setValueNotifyingHost(p->convertTo0to1(value));};
    set(hostPhaseId,2);set(fixedFields[spectralEnabled].id,1);set(spectralParameterId(0,spEnabled),1);set(spectralParameterId(0,spSource),2);
    juce::MemoryBlock state;fixed->getStateInformation(state);auto restored=std::make_unique<SynthCatProcessor>(M::disabled,false,true);restored->setStateInformation(state.getData(),int(state.getSize()));

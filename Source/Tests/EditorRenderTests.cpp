@@ -446,7 +446,7 @@ public:
             }
         }
         begin ("Sidechain controls are automatable and remain inside the compressor panel");
-        for(const auto* id:{pid::compressorScHpEnabled,pid::compressorScHpHz,pid::compressorScLpEnabled,pid::compressorScLpHz}){
+        for(const auto* id:{pid::compressorScHpEnabled,pid::compressorScHpHz,pid::compressorScLpEnabled,pid::compressorScLpHz,pid::compressorAutoRelease}){
             auto* control=comp->findChildWithID(id);auto* parameter=proc.apvts.getParameter(id);
             expect(control&&parameter);
             if(control&&parameter){expect(control->isVisible()&&!control->getBounds().isEmpty()&&comp->getLocalBounds().contains(control->getBounds()));expectEquals(e->getControlParameterIndex(*control),parameter->getParameterIndex());expect(parameter->isAutomatable());}
@@ -511,8 +511,11 @@ public:
         if(preset)
         {
             constexpr std::array<const char*,7> response{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorDetector};
-            constexpr std::array<const char*,3> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass};
-            std::array<float,3> before{};
+            auto* autoRelease=dynamic_cast<juce::ToggleButton*>(comp->findChildWithID(pid::compressorAutoRelease));
+            expect(autoRelease!=nullptr);if(autoRelease)autoRelease->setToggleState(true,juce::sendNotificationSync);
+            expectEquals(proc.apvts.getRawParameterValue(pid::compressorAutoRelease)->load(),1.f);
+            constexpr std::array<const char*,4> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass,pid::compressorAutoRelease};
+            std::array<float,4> before{};
             for(std::size_t j=0;j<before.size();++j)before[j]=proc.apvts.getRawParameterValue(preserved[j])->load();
             for(int id=1;id<=6;++id)
             {
@@ -530,6 +533,7 @@ public:
             expectEquals(preset->getText(),juce::String("Custom"));
             proc.setStateInformation(saved.getData(),static_cast<int>(saved.getSize()));e->refreshMetersNow();
             expectEquals(preset->getSelectedId(),6);
+            if(autoRelease)autoRelease->setToggleState(false,juce::sendNotificationSync);
         }
         begin ("Compressor history freeze and time scale are display-only");
         auto* freeze=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_freeze"));

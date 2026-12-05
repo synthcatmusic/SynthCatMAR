@@ -34,10 +34,14 @@ public:
         threshold.set(c.threshold,rampSamples); slope.set(c.slope,rampSamples);
         knee.set(c.knee,rampSamples); attack.set(c.attack,rampSamples);
         release.set(c.release,rampSamples);
+        autoRelease.set(c.autoMix,rampSamples);
+        releaseFast.set(c.adaptive.fast,rampSamples);releaseSlow.set(c.adaptive.slow,rampSamples);
+        memoryCharge=c.adaptive.charge;memoryDischarge=c.adaptive.discharge;
     }
     void reset() noexcept {
         stereo.reset(); makeup.snap(); mix.snap(); link.snap(); mode.snap();
         threshold.snap(); slope.snap(); knee.snap(); attack.snap(); release.snap();
+        autoRelease.snap();releaseFast.snap();releaseSlow.snap();
         updateCurve();
         makeupGain = std::pow(10.0, makeup.value/20.0);
     }
@@ -52,7 +56,7 @@ public:
         const double m = mix.next();
         if (makeup.remaining) makeupGain = std::pow(10.0, makeup.next()/20.0);
         const double k = link.next(), d = mode.next();
-        if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining) updateCurve();
+        if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining || autoRelease.remaining || releaseFast.remaining || releaseSlow.remaining) updateCurve();
         const auto g = stereo.processBlend(keyL,keyR,d,k);
         return {render(l,g.left,makeupGain,m), render(r,g.right,makeupGain,m), g};
     }
@@ -72,7 +76,8 @@ private:
         }
     };
     void updateCurve() noexcept {
-        stereo.setCurve({threshold.next(),slope.next(),knee.next(),attack.next(),release.next()});
+        stereo.setCurve({threshold.next(),slope.next(),knee.next(),attack.next(),release.next(),
+            {releaseFast.next(),releaseSlow.next(),memoryCharge,memoryDischarge},autoRelease.next()});
     }
     static double bounded(double x, double lo, double hi, double fallback) noexcept {
         return std::isfinite(x) ? std::clamp(x,lo,hi) : fallback;
@@ -89,6 +94,7 @@ private:
     double makeupGain = 1.0;
     unsigned rampSamples = 960;
     Ramp makeup, mix{1.0,1.0}, link{1.0,1.0}, mode;
-    Ramp threshold, slope, knee, attack, release;
+    Ramp threshold, slope, knee, attack, release,autoRelease,releaseFast,releaseSlow;
+    double memoryCharge=0.,memoryDischarge=0.;
 };
 } // namespace synthcat::dynamics

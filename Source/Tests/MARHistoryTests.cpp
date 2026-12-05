@@ -43,7 +43,7 @@ void runTest() override {
     auto* mode=p->apvts.getParameter(spectralNodeModeId(b));expect(mode&&mode->isAutomatable());
  }
  int automatable=0;for(auto* param:p->getParameters())if(param->isAutomatable())++automatable;
- expectEquals(p->getParameters().size(),931);expectEquals(automatable,929);
+ expectEquals(p->getParameters().size(),932);expectEquals(automatable,930);
  auto* latencyPolicy=p->apvts.getParameter(synthcat::params::id::multibandLatencyPolicy);expect(latencyPolicy&&!latencyPolicy->isAutomatable());
  auto* budget=p->apvts.getParameter(hostBudgetId);expect(budget&&!budget->isAutomatable());
  expect(panel->createBandAt(.5,.4,Mode::stationary));

@@ -87,6 +87,7 @@ public:
             set(p,id::compressorDetector,1.f);set(p,id::compressorMix,37.f);
             set(p,id::compressorScHpEnabled,1.f);set(p,id::compressorScHpHz,123.f);
             set(p,id::compressorScLpEnabled,1.f);set(p,id::compressorScLpHz,8000.f);
+            set(p,id::compressorAutoRelease,1.f);
             expect(p.getChain().requestOrder({"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"}));
             juce::MemoryBlock state;p.getStateInformation(state);
             SynthCatProcessor restored;restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
@@ -96,6 +97,7 @@ public:
             expectWithinAbsoluteError(raw(restored,id::compressorMix),37.f,1e-5f);
             expectEquals(raw(restored,id::compressorScHpEnabled),1.f);expectWithinAbsoluteError(raw(restored,id::compressorScHpHz),123.f,.01f);
             expectEquals(raw(restored,id::compressorScLpEnabled),1.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),8000.f,.01f);
+            expectEquals(raw(restored,id::compressorAutoRelease),1.f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"});
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             auto* gain=old.createNewChildElement("PARAM");gain->setAttribute("id","input_gain");gain->setAttribute("value",3.0);
@@ -108,8 +110,39 @@ public:
             expectWithinAbsoluteError(raw(restored,id::compressorMix),100.f,1e-5f);
             expectEquals(raw(restored,id::compressorScHpEnabled),0.f);expectWithinAbsoluteError(raw(restored,id::compressorScHpHz),80.f,.01f);
             expectEquals(raw(restored,id::compressorScLpEnabled),0.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),12000.f,.01f);
+            expectEquals(raw(restored,id::compressorAutoRelease),0.f);
             expectWithinAbsoluteError(raw(restored,id::inputGain),3.f,1e-5f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
+        }
+        begin ("Auto Release changes sustained recovery, not attack, latency or dry path");
+        {
+            auto manual=std::make_unique<SynthCatProcessor>(),automatic=std::make_unique<SynthCatProcessor>();
+            for(auto* q:{manual.get(),automatic.get()}){
+                set(*q,id::compressorBypass,0.f);set(*q,id::compressorThreshold,-36.f);
+                set(*q,id::compressorRatio,4.f);set(*q,id::compressorKnee,0.f);
+                set(*q,id::compressorAttack,1.f);set(*q,id::compressorRelease,100.f);
+                set(*q,id::compressorAutoRelease,q==automatic.get()?1.f:0.f);
+                q->prepareToPlay(48000.,480);
+            }
+            juce::AudioBuffer<float> a(2,480),b(2,480);juce::MidiBuffer midi;
+            const auto render=[&](float level,int blocks){
+                for(int j=0;j<blocks;++j){
+                    for(int ch=0;ch<2;++ch)juce::FloatVectorOperations::fill(a.getWritePointer(ch),level,480);
+                    b.makeCopyOf(a);manual->processBlock(a,midi);automatic->processBlock(b,midi);
+                }
+            };
+            synthcat::dynamics::CompressorTelemetry::Snapshot x,y;
+            render(.5f,60);expect(manual->readCompressorTelemetry(x)&&automatic->readCompressorTelemetry(y));
+            expectWithinAbsoluteError(x.leftDb,y.leftDb,.02f);
+            render(.001f,5);expect(manual->readCompressorTelemetry(x)&&automatic->readCompressorTelemetry(y));
+            expect(y.leftDb>x.leftDb+1.f);expectEquals(y.leftDb,y.rightDb);
+            expectEquals(manual->getLatencySamples(),automatic->getLatencySamples());
+            expectEquals(automatic->getLatencySamples(),latency);
+            set(*manual,id::compressorMix,0);set(*automatic,id::compressorMix,0);
+            render(.125f,20);
+            expectWithinAbsoluteError(a.getSample(0,479),.125f,1.e-6f);
+            expectWithinAbsoluteError(b.getSample(0,479),.125f,1.e-6f);
+            manual->releaseResources();automatic->releaseResources();
         }
         begin ("Active mono and stereo processor automation: finite output and tracked allocations");
         if (!synthcat::test::trackingAvailable()) { skip ("allocation tracking is not available on this platform/build"); return; }
@@ -128,6 +161,7 @@ public:
             {
                 set(p,id::compressorThreshold,-10.f-static_cast<float>(block));
                 set(p,id::compressorDetector,static_cast<float>(block%2));
+                set(p,id::compressorAutoRelease,static_cast<float>((block/3)%2));
                 set(p,id::compressorMix,static_cast<float>(block*2));
                 set(p,id::compressorStereoLink,100.f-static_cast<float>(block));
                 fill(b);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include "CompressorAdaptiveRelease.h"
 
 namespace synthcat::dynamics
 {
@@ -13,6 +14,7 @@ struct CompressorSettings
     double kneeDb = 6.0;
     double attackMs = 10.0;
     double releaseMs = 100.0;
+    double autoRelease = 0.0;
 };
 
 class CompressorCore
@@ -20,7 +22,11 @@ class CompressorCore
 public:
     CompressorCore() noexcept { configure(48000.0, {}); }
 
-    struct Curve { double threshold, slope, knee, attack, release; };
+    struct Curve {
+        double threshold, slope, knee, attack, release;
+        CompressorAdaptiveRelease::Coefficients adaptive{};
+        double autoMix=0.;
+    };
 
     static Curve prepareCurve(double sampleRate, CompressorSettings s) noexcept
     {
@@ -29,7 +35,9 @@ public:
                 1.0 / bounded(s.ratio, 1.0, 40.0, 2.0) - 1.0,
                 bounded(s.kneeDb, 0.0, 24.0, 6.0),
                 coefficient(sampleRate, bounded(s.attackMs, 0.01, 1000.0, 10.0)),
-                coefficient(sampleRate, bounded(s.releaseMs, 1.0, 5000.0, 100.0))};
+                coefficient(sampleRate, bounded(s.releaseMs, 1.0, 5000.0, 100.0)),
+                CompressorAdaptiveRelease::prepare(sampleRate,s.releaseMs),
+                bounded(s.autoRelease,0.,1.,0.)};
     }
 
     // Only on the owning thread. Curve must be prepared or interpolated between
@@ -40,7 +48,7 @@ public:
         setCurve(prepareCurve(sampleRate, s));
     }
 
-    void reset() noexcept { reduction = 0.0; }
+    void reset() noexcept { reduction = 0.0; adaptiveRelease.reset(); }
 
     static double detectorDb(double sample) noexcept
     {
@@ -68,7 +76,8 @@ public:
     void advanceLevelDb(double levelDb) noexcept
     {
         const double target = targetGainDb(levelDb);
-        const double a = target < reduction ? curve.attack : curve.release;
+        const double release=adaptiveRelease.tick(target,curve.release,curve.adaptive,curve.autoMix);
+        const double a = target < reduction ? curve.attack : release;
         reduction = std::min(0.0, reduction + a * (target - reduction));
         if (std::abs(reduction) < 1.0e-12) reduction = 0.0;
     }
@@ -85,6 +94,7 @@ private:
         return -std::expm1(-1000.0 / (fs * ms));
     }
     Curve curve{};
+    CompressorAdaptiveRelease adaptiveRelease;
     double reduction = 0.0;
 };
 } // namespace synthcat::dynamics

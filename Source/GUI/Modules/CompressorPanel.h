@@ -57,6 +57,10 @@ public:
             attachments[i]=std::make_unique<State::SliderAttachment>(p.apvts,ids[i],k);
             if(const auto* param=p.apvts.getParameter(ids[i])) k.setDoubleClickReturnValue(true,param->convertFrom0to1(param->getDefaultValue()));
         }
+        autoReleaseButton.setComponentID(params::id::compressorAutoRelease);
+        autoReleaseButton.setTooltip("Auto Release: programme-dependent recovery. Release sets the reference time (0.25x to 4x, bounded 1–5000 ms).");
+        addAndMakeVisible(autoReleaseButton);
+        autoReleaseAttachment=std::make_unique<State::ButtonAttachment>(p.apvts,params::id::compressorAutoRelease,autoReleaseButton);
         historyButton.setComponentID("compressor_history_view");
         addAndMakeVisible(historyButton);
         historyButton.setTooltip("Switch between transfer curve and five-second sample-peak history.");
@@ -205,7 +209,9 @@ public:
             {
                 auto cell=strip.removeFromLeft(strip.getWidth()/(4-col)).reduced(3,1);
                 const auto i=static_cast<std::size_t>(row*4+col);
-                labels[i].setBounds(cell.removeFromTop(17)); knobs[i].setBounds(cell);
+                auto label=cell.removeFromTop(17);
+                if(i==5){autoReleaseButton.setBounds(label.removeFromRight(43));}
+                labels[i].setBounds(label); knobs[i].setBounds(cell);
             }
         }
     }
@@ -291,7 +297,7 @@ private:
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters and bypass.");
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -469,7 +475,8 @@ private:
     int lastReflectedPreset=0;
     std::array<double,5> curveTarget{1.,0.,-1.,0.,0.};
     bool showHistory=false;
-    HostToggleButton bypass{"BYPASS"};HostComboBox detector,sourceSelector;
+    HostToggleButton bypass{"BYPASS"},autoReleaseButton{"AUTO"};HostComboBox detector,sourceSelector;
+    std::unique_ptr<State::ButtonAttachment> autoReleaseAttachment;
     std::array<HostToggleButton,2> scEnable;
     std::array<HostSlider,2> scFrequency;
     std::array<std::unique_ptr<State::ButtonAttachment>,2> scEnableAttachment;

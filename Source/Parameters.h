@@ -54,6 +54,7 @@ namespace synthcat::params
         inline constexpr const char* compressorScLpEnabled = "compressor_sc_lp_enabled";
         inline constexpr const char* compressorScHpHz = "compressor_sc_hp_hz";
         inline constexpr const char* compressorScLpHz = "compressor_sc_lp_hz";
+        inline constexpr const char* compressorAutoRelease = "compressor_auto_release";
         inline constexpr const char* transientBypass = "transient_shaper_bypass";
         inline constexpr const char* transientAttack = "transient_shaper_attack";
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
@@ -89,6 +90,7 @@ namespace synthcat::params
     inline constexpr int kParameterVersionPhase73 = 7;
     inline constexpr int kParameterVersionPhase8 = 8;
     inline constexpr int kParameterVersionCompressorSC = 14; // after FineQ Auto Gain (13)
+    inline constexpr int kParameterVersionCompressorAutoRelease = 15;
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -274,6 +276,7 @@ namespace synthcat::params
         layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::compressorScLpEnabled,kParameterVersionCompressorSC},"Compressor Sidechain LP",false));
         layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::compressorScLpHz,kParameterVersionCompressorSC},
             "Compressor Sidechain LP Frequency",NormalisableRange<float>(10.f,20000.f,1.f),12000.f,AudioParameterFloatAttributes().withLabel("Hz")));
+        layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::compressorAutoRelease,kParameterVersionCompressorAutoRelease},"Compressor Auto Release",false));
         return layout;
     }
 }
