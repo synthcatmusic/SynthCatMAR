@@ -126,6 +126,26 @@ void runTest() override {
         expectEquals(p->getLatencySamples(),latency);
     }
  }
+ e->setCompressorVisible(true);
+ begin("Style-specific compressor preset recall is one Undo/Redo transaction");
+ if(compressor){
+    namespace pid=synthcat::params::id;
+    const std::array<const char*,8> ids{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorDetector,pid::compressorStyle};
+    std::array<float,8> before{},after{};
+    auto* choice=dynamic_cast<juce::ComboBox*>(compressor->findChildWithID("compressor_preset"));
+    expect(choice!=nullptr);
+    if(choice){
+        for(std::size_t i=0;i<ids.size();++i)before[i]=p->apvts.getParameter(ids[i])->getValue();
+        choice->setSelectedId(21,juce::sendNotificationSync);
+        for(std::size_t i=0;i<ids.size();++i)after[i]=p->apvts.getParameter(ids[i])->getValue();
+        expect(before!=after);expectEquals(p->apvts.getRawParameterValue(pid::compressorStyle)->load(),4.f);
+        expect(e->replayEdit(false));
+        for(std::size_t i=0;i<ids.size();++i)expectEquals(p->apvts.getParameter(ids[i])->getValue(),before[i]);
+        expect(e->replayEdit(true));
+        for(std::size_t i=0;i<ids.size();++i)expectEquals(p->apvts.getParameter(ids[i])->getValue(),after[i]);
+        expect(e->replayEdit(false));
+    }
+ }
  e->setEQVisible(true);
  begin("Host parameter mapping follows selection and never maps latency policies or nonparameter controls");
  auto maps=[&](const char* componentID,const juce::String& parameterID){

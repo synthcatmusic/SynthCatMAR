@@ -5,7 +5,7 @@
 #include "../../DSP/Dynamics/CompressorPresets.h"
 #include "CompressorHistoryView.h"
 #include "CompressorPlotCache.h"
-#include "CompressorTransferModel.h"
+#include "CompressorPreviewCache.h"
 #include "CompressorGraphEdit.h"
 #include <array>
 #include <limits>
@@ -84,10 +84,18 @@ public:
         };
         presetSelector.setComponentID("compressor_preset");
         presetSelector.addItem("Custom",customPresetId); presetSelector.setItemEnabled(customPresetId,false);
-        for(std::size_t i=0;i<dynamics::compressorPresets.size();++i)
-            presetSelector.addItem(dynamics::compressorPresets[i].name,static_cast<int>(i+1));
+        int previousStyle=-2;
+        for(std::size_t i=0;i<dynamics::compressorPresets.size();++i){
+            const auto& preset=dynamics::compressorPresets[i];
+            if(preset.style!=previousStyle){
+                presetSelector.addSectionHeading(preset.style<0?"Response (keeps Style)":dynamics::compressorStyleNames[std::size_t(preset.style)]);
+                previousStyle=preset.style;
+            }
+            presetSelector.addItem(preset.name,static_cast<int>(i+1));
+        }
+        presetSelector.setTooltip("Response presets preserve Style; named style presets select their model. All preserve makeup, link, sidechain, Auto Release, Lookahead and bypass.");
         presetSelector.onChange=[this]{applyPreset(presetSelector.getSelectedId());};
-        addAndMakeVisible(presetSelector); refreshPreset(true);
+        addAndMakeVisible(presetSelector); refreshPreset(true);refreshCurve();
         freezeButton.setComponentID("compressor_history_freeze");
         freezeButton.setTooltip("Freeze only the history plot; audio and meters remain live.");
         freezeButton.onClick=[this]{
@@ -119,6 +127,8 @@ public:
     std::uint64_t liveHistoryEnd() const noexcept {return history.end;}
     int historySeconds() const noexcept {return historyView.getSeconds();}
     CompressorTransferModel::Point displayedTransfer(double inputDb) const noexcept {return transfer.at(inputDb);}
+    std::uint64_t curvePreviewRevision() const noexcept {return curveSamples.revision();}
+    std::uint64_t sidechainPreviewRevision() const noexcept {return sidechainPreview.revision();}
     using CurveField=compressorGraph::Field;
     juce::Rectangle<float> curveEditBounds() const noexcept {
         auto a=plotArea.reduced(8);a.removeFromTop(19);
@@ -292,6 +302,7 @@ private:
         if(target!=curveTarget||style!=curveStyle){
             curveTarget=target;curveStyle=style;
             transfer.configure({target[0],target[1],target[2],10,100,0.,style},target[3],target[4]/100.);
+            curveSamples.update(transfer);
         }
     }
     inline static constexpr int customPresetId=100;
@@ -306,12 +317,16 @@ private:
             parameters[i]=processor.apvts.getParameter(presetIds[i]);
             if(!parameters[i]){refreshPreset(true);return;}
         }
+        auto* styleParam=preset->style>=0?processor.apvts.getParameter(params::id::compressorStyle):nullptr;
+        if(preset->style>=0&&!styleParam){refreshPreset(true);return;}
         auto batch=processor.parameterHistory.batch();
-        for(std::size_t i=0;i<parameters.size();++i) {
-            auto* p=parameters[i]; const auto v=p->convertTo0to1(preset->values[i]);
-            if(std::abs(p->getValue()-v)<1.e-7f)continue;
-            p->beginChangeGesture(); p->setValueNotifyingHost(v); p->endChangeGesture();
-        }
+        const auto write=[](juce::RangedAudioParameter* p,float raw){
+            const auto v=p->convertTo0to1(raw);
+            if(std::abs(p->getValue()-v)<1.e-7f)return;
+            p->beginChangeGesture();p->setValueNotifyingHost(v);p->endChangeGesture();
+        };
+        for(std::size_t i=0;i<parameters.size();++i)write(parameters[i],preset->values[i]);
+        if(styleParam)write(styleParam,float(preset->style));
         refreshPreset(true); refreshNow();
     }
     void refreshPreset(bool force)
@@ -321,11 +336,11 @@ private:
         std::array<float,7> values{};
         for(std::size_t i=0;i<values.size();++i)
             values[i]=static_cast<float>(read(presetIds[i],std::numeric_limits<double>::quiet_NaN()));
-        const int matched=dynamics::matchCompressorPreset(values);
+        const auto style=dynamics::compressorStyleFromChoice(read(params::id::compressorStyle,0));
+        const int matched=dynamics::matchCompressorPreset(values,static_cast<int>(style));
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release, Lookahead, Style and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -379,9 +394,9 @@ private:
                 g.drawLine(rmsX,y,rmsX,std::min(y+3.f,graph.getBottom()),1.5f);
         }
         juce::Path wet,mixed;
-        for(int i=0;i<=160;++i)
+        for(int i=0;i<CompressorCurveSamples::count;++i)
         {
-            const double in=-80.+.5*i;const auto point=transfer.at(in);
+            const double in=CompressorCurveSamples::input(i);const auto& point=curveSamples.at(i);
             if(i==0){wet.startNewSubPath(px(in),py(point.wetDb));mixed.startNewSubPath(px(in),py(point.mixedDb));}
             else {wet.lineTo(px(in),py(point.wetDb));mixed.lineTo(px(in),py(point.mixedDb));}
         }
@@ -445,17 +460,12 @@ private:
         auto area=scLabelArea.reduced(2,1);auto label=area.removeFromLeft(33);
         g.setColour(t::textDim);g.drawFittedText("SC EQ",label,juce::Justification::centredLeft,1);
         auto graph=area.toFloat().reduced(1.f);if(graph.isEmpty())return;
-        const double fs=processor.getSampleRate()>0.?std::clamp(processor.getSampleRate(),8000.,384000.):48000.;
         const bool hp=read(params::id::compressorScHpEnabled,0)>=.5,lp=read(params::id::compressorScLpEnabled,0)>=.5;
-        constexpr double pi=3.14159265358979323846;
-        const auto warp=[&](double f){return std::tan(pi*std::clamp(f,10.,fs*.45)/fs);};
-        const auto h=warp(read(params::id::compressorScHpHz,80)),l=warp(read(params::id::compressorScLpHz,12000));
+        sidechainPreview.update(processor.getSampleRate(),hp,lp,read(params::id::compressorScHpHz,80),read(params::id::compressorScLpHz,12000));
         juce::Path path;
-        for(int i=0;i<=48;++i){
-            const auto f=10.*std::pow(std::min(20000.,fs*.45)/10.,double(i)/48.);
-            const auto w=warp(f);
-            const double db=(hp?-10.*std::log10(1.+std::pow(h/w,4.)):0.)+(lp?-10.*std::log10(1.+std::pow(w/l,4.)):0.);
-            const auto x=graph.getX()+graph.getWidth()*float(i)/48.f,y=graph.getY()+graph.getHeight()*float(std::clamp(-db/48.,0.,1.));
+        for(int i=0;i<CompressorSidechainPreview::count;++i){
+            const auto x=graph.getX()+graph.getWidth()*float(i)/float(CompressorSidechainPreview::count-1);
+            const auto y=graph.getY()+graph.getHeight()*sidechainPreview.at(i);
             if(i==0)path.startNewSubPath(x,y);else path.lineTo(x,y);
         }
         g.setColour(t::background);g.fillRoundedRectangle(graph,2.f);
@@ -519,6 +529,8 @@ private:
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment,styleAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;
     CompressorTransferModel transfer;
+    CompressorCurveSamples curveSamples;
+    CompressorSidechainPreview sidechainPreview;
     juce::RangedAudioParameter* curveParameter=nullptr;
     CurveField curveDragField=CurveField::none;
     compressorGraph::Geometry curveDragGeometry;

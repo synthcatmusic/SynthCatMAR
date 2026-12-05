@@ -578,6 +578,37 @@ public:
             if(autoRelease)autoRelease->setToggleState(false,juce::sendNotificationSync);
             if(styleControl)styleControl->setSelectedId(1,juce::sendNotificationSync);
         }
+        begin ("Style-specific factory presets, exact match and preview cache invalidation");
+        if(preset&&styleControl){
+            expectEquals(preset->getNumItems(),int(synthcat::dynamics::compressorPresets.size())+1);
+            constexpr std::array<const char*,7> response{pid::compressorThreshold,pid::compressorRatio,pid::compressorKnee,pid::compressorAttack,pid::compressorRelease,pid::compressorMix,pid::compressorDetector};
+            constexpr std::array<const char*,10> preserved{pid::compressorMakeup,pid::compressorStereoLink,pid::compressorBypass,pid::compressorAutoRelease,pid::compressorDetectorSource,pid::compressorScHpEnabled,pid::compressorScHpHz,pid::compressorScLpEnabled,pid::compressorScLpHz,pid::compressorLookahead};
+            std::array<float,preserved.size()> before{};
+            for(std::size_t j=0;j<before.size();++j)before[j]=proc.apvts.getRawParameterValue(preserved[j])->load();
+            const auto latency=proc.getLatencySamples();
+            for(int id=7;id<=int(synthcat::dynamics::compressorPresets.size());++id){
+                preset->setSelectedId(id,juce::sendNotificationSync);comp->refreshNow();
+                const auto* expected=synthcat::dynamics::compressorPresetForId(id);
+                expectEquals(preset->getSelectedId(),id);expectEquals(styleControl->getSelectedId(),expected->style+1);
+                for(std::size_t j=0;j<response.size();++j)
+                    expectWithinAbsoluteError(proc.apvts.getRawParameterValue(response[j])->load(),expected->values[j],.001f);
+                for(std::size_t j=0;j<before.size();++j)expectEquals(proc.apvts.getRawParameterValue(preserved[j])->load(),before[j]);
+                expectEquals(proc.getLatencySamples(),latency);
+            }
+            juce::MemoryBlock saved;proc.getStateInformation(saved);
+            styleControl->setSelectedId(1,juce::sendNotificationSync);comp->refreshNow();
+            expectEquals(preset->getText(),juce::String("Custom"));
+            proc.setStateInformation(saved.getData(),int(saved.getSize()));comp->refreshNow();
+            expectEquals(preset->getSelectedId(),21);
+            auto first=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            const auto transferRevision=comp->curvePreviewRevision(),scRevision=comp->sidechainPreviewRevision();
+            comp->refreshNow();auto second=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expect(first.isValid()&&second.isValid());
+            expect(comp->curvePreviewRevision()==transferRevision&&comp->sidechainPreviewRevision()==scRevision);
+            styleControl->setSelectedId(1,juce::sendNotificationSync);comp->refreshNow();
+            expect(comp->curvePreviewRevision()==transferRevision+1);
+            preset->setSelectedId(6,juce::sendNotificationSync);comp->refreshNow();
+        }
         begin ("Compressor history freeze and time scale are display-only");
         auto* freeze=dynamic_cast<juce::TextButton*>(comp->findChildWithID("compressor_history_freeze"));
         auto* compScale=dynamic_cast<juce::ComboBox*>(comp->findChildWithID("compressor_history_scale"));
