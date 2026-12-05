@@ -31,7 +31,7 @@ namespace synthcat::dsp
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
         {
-            telemetry.invalidate();
+            invalidateTelemetry();
             static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
             ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
                  && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
@@ -39,7 +39,7 @@ namespace synthcat::dsp
         }
         void reset() noexcept override
         {
-            telemetry.invalidate();
+            invalidateTelemetry();
             if (ready)
             {
                 block.setTargets (curve(), mixTargets());
@@ -53,8 +53,8 @@ namespace synthcat::dsp
             if (!ready || numSamples <= 0) return;
             block.setTargets (curve(), mixTargets());
             if (block.process (channels, numChannels, numSamples))
-                telemetry.publish (block.lastMinimumGain());
-            else telemetry.invalidate();
+                publishTelemetry();
+            else invalidateTelemetry();
         }
 
         bool usesSidechain() const noexcept override { return true; }
@@ -71,15 +71,21 @@ namespace synthcat::dsp
                     [&](){return context.read(SidechainHistory::Source::external,i);});
             };
             if(block.processWithDetector(channels,numChannels,numSamples,key))
-                telemetry.publish(block.lastMinimumGain());
-            else telemetry.invalidate();
+                publishTelemetry();
+            else invalidateTelemetry();
         }
 
         bool readTelemetry(dynamics::CompressorTelemetry::Snapshot& out) const noexcept { return telemetry.read(out); }
+        bool readDetectorTelemetry(dynamics::CompressorDetectorTelemetry::Snapshot& out) const noexcept {return detectorTelemetry.read(out);}
 
         bool readHistory(dynamics::CompressorHistory::Snapshot& out, bool reusePrevious = false) const noexcept { return block.readHistory(out,reusePrevious); }
 
     private:
+        void publishTelemetry() noexcept {
+            detectorTelemetry.publish(block.lastDetectorLevels());
+            telemetry.publish(block.lastMinimumGain());
+        }
+        void invalidateTelemetry() noexcept {telemetry.invalidate();detectorTelemetry.invalidate();}
         static_assert (std::atomic<float>::is_always_lock_free, "APVTS values must be lock-free");
         static float read (const std::atomic<float>* p, float fallback) noexcept
         {
@@ -115,6 +121,7 @@ namespace synthcat::dsp
         }
         dynamics::CompressorBlockCore block;
         dynamics::CompressorTelemetry telemetry;
+        dynamics::CompressorDetectorTelemetry detectorTelemetry;
         bool ready = false;
     };
 }

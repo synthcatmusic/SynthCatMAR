@@ -80,12 +80,21 @@ public:
             };
             const float compressed=.0625f*std::pow(.1f/.5f,.75f);
             expectWithinAbsoluteError(run(.0625f,.5f),aux?compressed:.0625f,2e-6f);
+            synthcat::dynamics::CompressorDetectorTelemetry::Snapshot keyLevels;
+            expect(p->readCompressorDetectorTelemetry(keyLevels));
+            const float keyDb=20.f*std::log10(aux?.5f:.0625f);
+            expectWithinAbsoluteError(keyLevels.peakDb,keyDb,.006f);
+            expectWithinAbsoluteError(keyLevels.rmsDb,keyDb,.02f);
+            const auto sequence=keyLevels.sequence;
             expectWithinAbsoluteError(run(.0625f,0.f),.0625f,2e-6f);
+            expect(p->readCompressorDetectorTelemetry(keyLevels)&&keyLevels.sequence!=sequence);
+            expectWithinAbsoluteError(keyLevels.peakDb,aux?-240.f:20.f*std::log10(.0625f),.006f);
             expectEquals(run(0.f,.5f),0.f);
             set(*p,id::compressorDetectorSource,0);
             expectWithinAbsoluteError(run(.0625f,.5f),.0625f,2e-6f);
             expectEquals(p->getLatencySamples(),2376);
             p->releaseResources();
+            expect(!p->readCompressorDetectorTelemetry(keyLevels)&&keyLevels.sequence==0);
         }
         begin("PRE ignores input gain, internal follows gain; legacy state and source recall");
         {

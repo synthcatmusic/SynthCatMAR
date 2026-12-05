@@ -1,5 +1,6 @@
 #pragma once
 #include "CompressorCore.h"
+#include "CompressorDetectorTelemetry.h"
 #include <array>
 
 namespace synthcat::dynamics {
@@ -20,7 +21,7 @@ public:
         for (auto& lane : lanes) lane.setCurve(c);
     }
     void reset() noexcept {
-        power = {};
+        power = {}; detectorLevels={};
         for (auto& lane : lanes) lane.reset();
     }
     StereoGain process(double left, double right, DetectorMode mode, double link) noexcept {
@@ -37,6 +38,8 @@ public:
         if (link == 1.0) return {leftGain, leftGain};
         return {leftGain, channelGain(1, link, rmsMix)};
     }
+    void beginDetectorSegment() noexcept {detectorLevels={};}
+    CompressorDetectorLevels lastDetectorLevels() const noexcept {return detectorLevels;}
     double rmsMagnitude(unsigned channel) const noexcept {
         return channel < power.size() ? std::sqrt(power[channel]) : 0.0;
     }
@@ -53,7 +56,11 @@ private:
         const double ld = CompressorCore::detectorDb(l), rd = CompressorCore::detectorDb(r);
         lanes[i].advanceLevelDb(ld);
         lanes[i+1].advanceLevelDb(rd);
-        lanes[i+2].advanceLevelDb(std::max(ld,rd));
+        const auto maximum=std::max(ld,rd);
+        lanes[i+2].advanceLevelDb(maximum);
+        // detectorDb already bounds and sanitises; no new per-sample logarithms.
+        auto& observed=i==0?detectorLevels.peakDb:detectorLevels.rmsDb;
+        observed=std::max(observed,maximum);
     }
     double linkedDb(int i, int offset, double link) const noexcept {
         const double common = lanes[offset+2].gainDb();
@@ -66,6 +73,7 @@ private:
             : (1.0-rmsMix)*linkedDb(i, 0, link) + rmsMix*linkedDb(i, 3, link);
         return std::pow(10.0, db / 20.0);
     }
+    CompressorDetectorLevels detectorLevels;
     std::array<CompressorCore,6> lanes{};
     std::array<double,2> power{};
     double rmsAlpha = 1.0;

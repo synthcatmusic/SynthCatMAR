@@ -73,7 +73,19 @@ void run(double fs,int nc) {
     }
     check(b.readHistory(history)&&history.count==0);
     for(int i=0;i<n;++i) { check(std::isfinite(l[i])&&l[i]==refL[i]);if(nc==2) check(std::isfinite(r[i])&&r[i]==refR[i]); }
+    // Detector telemetry observes the real key, not programme samples.
     check(b.prepare(fs,nc,{ -18,1,6,10,100 },30,{0,0,1,DetectorMode::Peak}));
+    std::array<float,2048> programL{},programR{};programL.fill(.125f);programR.fill(.125f);
+    float* program[]{programL.data(),programR.data()};
+    for(int j=0;j<20;++j)check(b.processWithDetector(program,nc,2048,[](int,float,float){return std::array<double,2>{.5,.25};}));
+    const auto levels=b.lastDetectorLevels();
+    check(std::abs(levels.peakDb-20.*std::log10(.5))<1.e-12);
+    check(std::abs(levels.rmsDb-20.*std::log10(.5))<.02);
+    check(programL[0]==.125f);
+    check(b.processWithDetector(program,nc,2048,[](int,float,float){return std::array<double,2>{0.,0.};}));
+    check(b.lastDetectorLevels().peakDb==-240.);
+    check(b.lastDetectorLevels().rmsDb<levels.rmsDb);
+    b.reset();check(b.lastDetectorLevels().peakDb==-240.&&b.lastDetectorLevels().rmsDb==-240.);
     float a=-0.f,c=.75f;float* p[2]{&a,&c};check(b.process(p,nc,1));check(std::signbit(a)&&c==.75f);
 }
 }

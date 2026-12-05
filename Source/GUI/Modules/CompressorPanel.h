@@ -75,10 +75,12 @@ public:
     void visibilityChanged() override
     {
         if(isVisible()) { lastSequence=0; sawAdvance=false; refreshNow(); startTimerHz(30); }
-        else { endCurveEdit();stopTimer(); valid=false; sawAdvance=false; }
+        else { endCurveEdit();stopTimer(); valid=false; detectorValid=false; sawAdvance=false; }
     }
     int refreshIntervalMs() const noexcept {return isTimerRunning()?getTimerInterval():0;}
     bool hasLiveReduction() const noexcept {return valid;}
+    bool hasLiveDetector() const noexcept {return detectorValid;}
+    dynamics::CompressorDetectorTelemetry::Snapshot displayedDetector() const noexcept {return detectorSnapshot;}
     dynamics::CompressorTelemetry::Snapshot displayedReduction() const noexcept {return snapshot;}
     bool isHistoryFrozen() const noexcept {return historyView.isFrozen();}
     std::uint64_t displayedHistoryEnd() const noexcept {return historyView.display(history).end;}
@@ -156,6 +158,10 @@ public:
             snapshot=next;valid=sawAdvance && now-lastUpdate<=500.;
         }
         else {valid=false;lastSequence=0;sawAdvance=false;snapshot={};}
+        // Both mailboxes advance once per segment. Reject mismatched reads if
+        // audio publishes between the two loads; the next refresh can recover.
+        detectorValid=processor.readCompressorDetectorTelemetry(detectorSnapshot)&&valid&&detectorSnapshot.sequence==snapshot.sequence;
+        if(!detectorValid)detectorSnapshot={};
         processor.readCompressorHistory(history,true);
         freezeButton.setEnabled(historyView.isFrozen() || (valid && history.count>0));
         refreshPreset(false);
@@ -200,7 +206,16 @@ public:
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText(showHistory?"IN / OUT: module peaks; GR: internal wet attenuation.":"Drag T / R / K. Static equal-key transfer; mix+gain before bypass.",noteArea,juce::Justification::centredLeft,1);
+        if(showHistory)g.drawFittedText("IN / OUT: module peaks; GR: internal wet attenuation.",noteArea,juce::Justification::centredLeft,1);
+        else {
+            auto note=noteArea;
+            const auto peak=detectorValid?juce::String(detectorSnapshot.peakDb,1):juce::String("--");
+            const auto rms=detectorValid?juce::String(detectorSnapshot.rmsDb,1):juce::String("--");
+            g.setColour(t::textDim);g.drawFittedText("KEY MAX",note.removeFromLeft(57),juce::Justification::centredLeft,1);
+            g.setColour(detectorPeakColour());g.drawFittedText("P "+peak,note.removeFromLeft(66),juce::Justification::centredLeft,1);
+            g.setColour(detectorRmsColour());g.drawFittedText("RMS "+rms,note.removeFromLeft(84),juce::Justification::centredLeft,1);
+            g.setColour(t::textDim);g.drawFittedText("dBFS | Drag T/R/K | Static transfer",note,juce::Justification::centredLeft,1);
+        }
     }
 private:
     using State=juce::AudioProcessorValueTreeState;
@@ -211,6 +226,8 @@ private:
         const auto* p=processor.apvts.getRawParameterValue(id);const double v=p?p->load(std::memory_order_relaxed):fallback;
         return std::isfinite(v)?v:fallback;
     }
+    static juce::Colour detectorPeakColour() noexcept {return juce::Colour(0xffd68af2);}
+    static juce::Colour detectorRmsColour() noexcept {return juce::Colour(0xff82d9a3);}
     static std::size_t curveFieldIndex(CurveField f) noexcept {
         switch(f){case CurveField::threshold:return 0;case CurveField::ratio:return 1;case CurveField::knee:return 2;default:return 3;}
     }
@@ -298,6 +315,18 @@ private:
         g.setColour(t::warning.withAlpha(.08f));
         if(kneeRight>kneeLeft)g.fillRect(juce::Rectangle<float>(kneeLeft,graph.getY(),kneeRight-kneeLeft,graph.getHeight()));
         g.setColour(t::warning.withAlpha(.65f));g.drawVerticalLine(juce::roundToInt(px(threshold)),graph.getY(),graph.getBottom());
+        // These are detector-lane maxima, not points on the output curve.
+        // Values outside the display range are pinned to its edge; footer
+        // retains the actual numerical reading.
+        if(detectorValid&&graph.getWidth()>2.f){
+            const auto peakX=std::clamp(px(detectorSnapshot.peakDb),graph.getX()+1.f,graph.getRight()-1.f);
+            const auto rmsX=std::clamp(px(detectorSnapshot.rmsDb),graph.getX()+1.f,graph.getRight()-1.f);
+            g.setColour(detectorPeakColour().withAlpha(.75f));
+            g.drawVerticalLine(juce::roundToInt(peakX),graph.getY(),graph.getBottom());
+            g.setColour(detectorRmsColour().withAlpha(.85f));
+            for(float y=graph.getY();y<graph.getBottom();y+=7.f)
+                g.drawLine(rmsX,y,rmsX,std::min(y+3.f,graph.getBottom()),1.5f);
+        }
         juce::Path wet,mixed;
         for(int i=0;i<=160;++i)
         {
@@ -415,6 +444,8 @@ private:
     float curveExpected=0.f;
     double curveStart=0.;
     dynamics::CompressorTelemetry::Snapshot snapshot;
+    dynamics::CompressorDetectorTelemetry::Snapshot detectorSnapshot;
+    bool detectorValid=false;
     std::uint32_t lastSequence=0;double lastUpdate=0.;bool valid=false,sawAdvance=false;
     juce::Rectangle<int> titleArea,statusArea,noteArea,plotArea,grArea;
 };

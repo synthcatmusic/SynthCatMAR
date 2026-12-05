@@ -145,6 +145,7 @@ public:
     bool readTransientHistory(synthcat::dynamics::TransientShaperHistory::Snapshot&,bool reusePrevious=false) const noexcept;
     bool readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;
+    bool readCompressorDetectorTelemetry(synthcat::dynamics::CompressorDetectorTelemetry::Snapshot&) const noexcept;
 
     // Phase: -2: module unavailable after preparation; -1: not prepared/absent;
     // 0: Minimum Phase; 1: Linear Phase; 2: transitioning. Policy: -1 inactive, 0 minimum, 1 live.

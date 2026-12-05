@@ -20,6 +20,7 @@ public:
     void reset() noexcept { if (preparedChannels) core.reset(); minimumGain = {1.0,1.0}; history.reset(); }
     bool readHistory(CompressorHistory::Snapshot& out, bool reusePrevious = false) const noexcept { return history.read(out,reusePrevious); }
     StereoGain lastMinimumGain() const noexcept { return minimumGain; }
+    CompressorDetectorLevels lastDetectorLevels() const noexcept {return core.lastDetectorLevels();}
     void setTargets(CompressorSettings settings, CompressorMixSettings mix) noexcept {
         if (!preparedChannels) return;
         core.setDynamicsTargets(settings); core.setTargets(mix);
@@ -38,6 +39,7 @@ public:
         if (count == 0) return true;
         if (!channels || !channels[0] || (channelCount == 2 && (!channels[1] || channels[0] == channels[1]))) return false;
         minimumGain = {1.0,1.0};
+        core.beginDetectorSegment();
         auto* l = channels[0];
         if (channelCount == 1) {
             for (int i=0; i<count; ++i) {

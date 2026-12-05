@@ -422,6 +422,12 @@ public:
         expect(proc.readCompressorTelemetry(actualGr));
         expectEquals(comp->displayedReduction().leftDb,actualGr.leftDb);
         expect(actualGr.leftDb>0.f);
+        expect(comp->hasLiveDetector());
+        synthcat::dynamics::CompressorDetectorTelemetry::Snapshot detectorLevels;
+        expect(proc.readCompressorDetectorTelemetry(detectorLevels));
+        expectEquals(comp->displayedDetector().sequence,detectorLevels.sequence);
+        expectEquals(comp->displayedDetector().peakDb,detectorLevels.peakDb);
+        expectEquals(comp->displayedDetector().rmsDb,detectorLevels.rmsDb);
         for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)})
         {
             e->setSize(size.x,size.y);

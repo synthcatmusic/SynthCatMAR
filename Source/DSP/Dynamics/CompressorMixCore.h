@@ -41,6 +41,8 @@ public:
         updateCurve();
         makeupGain = std::pow(10.0, makeup.value/20.0);
     }
+    void beginDetectorSegment() noexcept {stereo.beginDetectorSegment();}
+    CompressorDetectorLevels lastDetectorLevels() const noexcept {return stereo.lastDetectorLevels();}
     CompressorFrame process(float l, float r) noexcept {
         return process(l,r,finite(l),finite(r));
     }
