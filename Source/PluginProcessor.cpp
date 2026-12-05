@@ -148,6 +148,13 @@ unsigned SynthCatProcessor::limiterOutputStatus() const noexcept
         ?limiterModule->outputStatus():synthcat::dsp::ProcessingModule::Unavailable;
 }
 
+synthcat::dynamics::CompressorLookaheadStatus SynthCatProcessor::compressorLookaheadStatus() const noexcept
+{
+    if (!processingStreamActive.load(std::memory_order_acquire)||!compressorModule)return {};
+    const auto status=compressorModule->lookaheadStatus();
+    return processingStreamActive.load(std::memory_order_acquire)?status:synthcat::dynamics::CompressorLookaheadStatus{};
+}
+
 bool SynthCatProcessor::readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot& out, bool reusePrevious) const noexcept
 {
     if (processingStreamActive.load(std::memory_order_acquire) && compressorModule != nullptr

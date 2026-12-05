@@ -14,6 +14,7 @@
 #include "DSP/Limiter/LimiterHistory.h"
 #include "DSP/Dynamics/CompressorTelemetry.h"
 #include "DSP/Dynamics/CompressorHistory.h"
+#include "DSP/Dynamics/CompressorLookaheadStatus.h"
 #include "DSP/Dynamics/TransientShaperTelemetry.h"
 #include "DSP/Dynamics/TransientShaperHistory.h"
 #include "DSP/Dynamics/ThreeBandHistory.h"
@@ -142,6 +143,7 @@ public:
     unsigned limiterOutputStatus() const noexcept;
     // Opt-in reuse requires an unmodified snapshot from this processor.
     bool readCompressorHistory(synthcat::dynamics::CompressorHistory::Snapshot&, bool reusePrevious = false) const noexcept;
+    synthcat::dynamics::CompressorLookaheadStatus compressorLookaheadStatus() const noexcept;
     bool readTransientHistory(synthcat::dynamics::TransientShaperHistory::Snapshot&,bool reusePrevious=false) const noexcept;
     bool readTransientTelemetry(synthcat::dynamics::TransientShaperTelemetry::Snapshot&) const noexcept;
     bool readCompressorTelemetry(synthcat::dynamics::CompressorTelemetry::Snapshot&) const noexcept;

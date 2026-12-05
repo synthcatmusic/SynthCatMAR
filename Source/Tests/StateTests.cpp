@@ -117,6 +117,7 @@ private:
             { pid::compressorScLpEnabled, true, 0, 1, 0, 14 },
             { pid::compressorScLpHz, false, 10, 20000, 12000, 14 },
             { pid::compressorAutoRelease, true, 0, 1, 0, 15 },
+            { pid::compressorLookahead, false, 0, 20, 0, 16 },
         };
 
         for (auto& e : frozen)

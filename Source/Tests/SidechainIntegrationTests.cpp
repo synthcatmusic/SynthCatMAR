@@ -83,17 +83,20 @@ public:
         }
 
         begin ("Host buffer isolation, delayed PRE/external and unchanged output");
-        for (int main : {1,2}) for (int aux : {0,1,2})
+        for (int lookahead : {0,10}) for (int main : {1,2}) for (int aux : {0,1,2})
         {
             auto p=std::make_unique<SynthCatProcessor>();
             auto l=p->getBusesLayout();
             l.inputBuses.set(0,channels(main)); l.outputBuses.set(0,channels(main)); l.inputBuses.set(1,channels(aux));
             expect(p->setBusesLayout(l));
-            auto probe=std::make_unique<SidechainProbe>(aux,112,112);
+            auto* la=p->apvts.getParameter(synthcat::params::id::compressorLookahead);
+            la->setValueNotifyingHost(la->convertTo0to1(float(lookahead)));
+            const int extra=lookahead*48;
+            auto probe=std::make_unique<SidechainProbe>(aux,112+extra,112+extra);
             auto* observed=probe.get();
             expect(p->getChain().addModule({"sc_probe","Probe",Anchor::None,true},std::move(probe))>=0);
             p->setRateAndBufferSizeDetails(48000,5003); p->prepareToPlay(48000,5003);
-            expectEquals(p->getLatencySamples(),2376);
+            expectEquals(p->getLatencySamples(),2376+extra);
             juce::MidiBuffer midi;
             int clock=0, mismatch=0;
             for (int n : {1,7,5003,64,2048,5003})
@@ -109,7 +112,7 @@ public:
                 p->processBlock(b,midi);
                 for(int i=0;i<n;++i)
                 {
-                    const int t=clock+i-2376;
+                    const int t=clock+i-2376-extra;
                     const float expected=t<0?0.f:signal(t);
                     if(b.getSample(0,i)!=expected)++mismatch;
                     if(main==2&&b.getSample(1,i)!=-expected)++mismatch;
@@ -122,7 +125,7 @@ public:
             expectEquals(observed->errors,0);
             expectEquals(observed->legacyCalls,0);
             expectEquals(observed->clock,clock);
-            expectEquals(observed->lastDelay,112);
+            expectEquals(observed->lastDelay,112+extra);
             p->releaseResources();
         }
 

@@ -96,6 +96,30 @@ public:
             p->releaseResources();
             expect(!p->readCompressorDetectorTelemetry(keyLevels)&&keyLevels.sequence==0);
         }
+        begin("Lookahead advances actual internal, PRE and external keys");
+        for(int source:{0,1,2})for(int nc:{1,2}){
+            auto p=std::make_unique<SynthCatProcessor>();
+            auto layout=p->getBusesLayout();
+            layout.inputBuses.set(0,nc==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
+            layout.outputBuses.set(0,layout.inputBuses[0]);
+            layout.inputBuses.set(1,juce::AudioChannelSet::stereo());expect(p->setBusesLayout(layout));
+            set(*p,id::compressorBypass,0);set(*p,id::compressorThreshold,-24);set(*p,id::compressorRatio,4);
+            set(*p,id::compressorKnee,0);set(*p,id::compressorAttack,5);set(*p,id::compressorRelease,100);
+            set(*p,id::compressorDetectorSource,float(source));set(*p,id::compressorLookahead,10);
+            p->setRateAndBufferSizeDetails(48000,5003);p->prepareToPlay(48000,5003);
+            constexpr int delay=2376+480;
+            expectEquals(p->getLatencySamples(),delay);
+            juce::AudioBuffer<float> b(nc+2,5003);juce::MidiBuffer midi;
+            for(int ch=0;ch<nc+2;++ch)juce::FloatVectorOperations::fill(b.getWritePointer(ch),.5f,5003);
+            p->processBlock(b,midi);
+            const double target=-.75*(20.*std::log10(.5)+24.);
+            const float expected=float(.5*std::pow(10.,target*(1.-std::exp(-481./240.))/20.));
+            expectEquals(b.getMagnitude(0,0,delay),0.f);
+            expectWithinAbsoluteError(b.getSample(0,delay),expected,2e-6f);
+            if(nc==2)expectWithinAbsoluteError(b.getSample(1,delay),expected,2e-6f);
+            bool untouched=true;for(int ch=nc;ch<nc+2;++ch)for(int i=0;i<5003;++i)untouched&=b.getSample(ch,i)==.5f;
+            expect(untouched);p->releaseResources();
+        }
         begin("PRE ignores input gain, internal follows gain; legacy state and source recall");
         {
             auto p=std::make_unique<SynthCatProcessor>();

@@ -451,6 +451,24 @@ public:
             expect(control&&parameter);
             if(control&&parameter){expect(control->isVisible()&&!control->getBounds().isEmpty()&&comp->getLocalBounds().contains(control->getBounds()));expectEquals(e->getControlParameterIndex(*control),parameter->getParameterIndex());expect(parameter->isAutomatable());}
         }
+        begin ("Lookahead request control is visible at all editor sizes and not automatable");
+        auto* lookaheadControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorLookahead));
+        auto* lookaheadParam=proc.apvts.getParameter(pid::compressorLookahead);
+        expect(lookaheadControl&&lookaheadParam);
+        if(lookaheadControl&&lookaheadParam){
+            expect(!lookaheadParam->isAutomatable());expectEquals(e->getControlParameterIndex(*lookaheadControl),-1);
+            const auto initial=proc.compressorLookaheadStatus();const int latency=proc.getLatencySamples();
+            expect(initial.available());expectEquals(initial.samples,0);
+            for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+                e->setSize(size.x,size.y);expect(lookaheadControl->isVisible()&&!lookaheadControl->getBounds().isEmpty()&&comp->getLocalBounds().contains(lookaheadControl->getBounds()));
+                for(auto* key:compIds)if(auto* other=comp->findChildWithID(key))expect(!lookaheadControl->getBounds().intersects(other->getBounds()));
+            }
+            lookaheadControl->setValue(10.,juce::sendNotificationSync);comp->refreshNow();
+            expectWithinAbsoluteError(proc.apvts.getRawParameterValue(pid::compressorLookahead)->load(),10.f,.001f);
+            expect(proc.compressorLookaheadStatus().pending(10.));expectEquals(proc.getLatencySamples(),latency);
+            lookaheadControl->setValue(0.,juce::sendNotificationSync);comp->refreshNow();
+            expect(!proc.compressorLookaheadStatus().pending(0.));
+        }
         begin ("Compressor transfer follows requested Makeup and Mix without altering audio parameters");
         auto* makeupControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMakeup));
         auto* mixControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMix));

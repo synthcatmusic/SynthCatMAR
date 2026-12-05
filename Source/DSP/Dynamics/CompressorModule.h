@@ -5,6 +5,7 @@
 #include "../Chain/ProcessingModule.h"
 #include "../Chain/ModuleChain.h"
 #include "CompressorBlockCore.h"
+#include "CompressorLookaheadStatus.h"
 #include "CompressorTelemetry.h"
 #include "CompressorDetectorSource.h"
 
@@ -32,14 +33,19 @@ namespace synthcat::dsp
             hpHz=state.getRawParameterValue(id::compressorScHpHz);
             lpHz=state.getRawParameterValue(id::compressorScLpHz);
             autoRelease=state.getRawParameterValue(id::compressorAutoRelease);
+            lookahead=state.getRawParameterValue(id::compressorLookahead);
         }
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
         {
             invalidateTelemetry();
             static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
+            activeLookahead.invalidate();
+            const int requested=dynamics::CompressorLookaheadStatus::requestedTenths(read(lookahead,0));
+            const int samples=dynamics::CompressorLookahead::samplesFor(sampleRate,requested*.1);
             ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
-                 && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
+                 && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets(),samples);
+            if(ready)activeLookahead.publish(requested,block.latencySamples());
             sourceBlend.prepare(sampleRate, source(),filterTargets());
         }
         void reset() noexcept override
@@ -52,7 +58,8 @@ namespace synthcat::dsp
                 sourceBlend.setFilterTargets(filterTargets());sourceBlend.reset(source());
             }
         }
-        int getLatencySamples() const noexcept override { return 0; }
+        int getLatencySamples() const noexcept override { return ready?block.latencySamples():0; }
+        dynamics::CompressorLookaheadStatus lookaheadStatus() const noexcept {return activeLookahead.read();}
         void process (float* const* channels, int numChannels, int numSamples) noexcept override
         {
             if (!ready || numSamples <= 0) return;
@@ -114,7 +121,8 @@ namespace synthcat::dsp
         const std::atomic<float>* knee = nullptr;
         const std::atomic<float>* attack = nullptr;
         const std::atomic<float>* release = nullptr;
-        const std::atomic<float>* autoRelease=nullptr;
+        const std::atomic<float>* autoRelease=nullptr,*lookahead=nullptr;
+        dynamics::CompressorLookaheadPublication activeLookahead;
         const std::atomic<float>* makeup = nullptr;
         const std::atomic<float>* mix = nullptr;
         const std::atomic<float>* stereoLink = nullptr;

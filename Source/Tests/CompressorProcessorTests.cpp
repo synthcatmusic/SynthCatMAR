@@ -87,7 +87,7 @@ public:
             set(p,id::compressorDetector,1.f);set(p,id::compressorMix,37.f);
             set(p,id::compressorScHpEnabled,1.f);set(p,id::compressorScHpHz,123.f);
             set(p,id::compressorScLpEnabled,1.f);set(p,id::compressorScLpHz,8000.f);
-            set(p,id::compressorAutoRelease,1.f);
+            set(p,id::compressorAutoRelease,1.f);set(p,id::compressorLookahead,7.5f);
             expect(p.getChain().requestOrder({"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"}));
             juce::MemoryBlock state;p.getStateInformation(state);
             SynthCatProcessor restored;restored.setStateInformation(state.getData(),static_cast<int>(state.getSize()));
@@ -98,6 +98,7 @@ public:
             expectEquals(raw(restored,id::compressorScHpEnabled),1.f);expectWithinAbsoluteError(raw(restored,id::compressorScHpHz),123.f,.01f);
             expectEquals(raw(restored,id::compressorScLpEnabled),1.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),8000.f,.01f);
             expectEquals(raw(restored,id::compressorAutoRelease),1.f);
+            expectWithinAbsoluteError(raw(restored,id::compressorLookahead),7.5f,.001f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"});
             juce::XmlElement old("SYNTHCAT_STATE");old.setAttribute("stateVersion",3);
             auto* gain=old.createNewChildElement("PARAM");gain->setAttribute("id","input_gain");gain->setAttribute("value",3.0);
@@ -111,8 +112,61 @@ public:
             expectEquals(raw(restored,id::compressorScHpEnabled),0.f);expectWithinAbsoluteError(raw(restored,id::compressorScHpHz),80.f,.01f);
             expectEquals(raw(restored,id::compressorScLpEnabled),0.f);expectWithinAbsoluteError(raw(restored,id::compressorScLpHz),12000.f,.01f);
             expectEquals(raw(restored,id::compressorAutoRelease),0.f);
+            expectEquals(raw(restored,id::compressorLookahead),0.f);
             expectWithinAbsoluteError(raw(restored,id::inputGain),3.f,1e-5f);
             expect(restored.getChain().getRequestedOrder()==juce::StringArray{"input_gain","saturation","compressor","transient_shaper","output_gain","limiter"});
+        }
+        begin ("Lookahead prepare-only policy, aligned dry paths and stable host PDC");
+        for(int nc:{1,2}){
+            auto proc=std::make_unique<SynthCatProcessor>();
+            auto& p=*proc;
+            auto layout=p.getBusesLayout();
+            layout.inputBuses.set(0,nc==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
+            layout.outputBuses.set(0,layout.inputBuses[0]);
+            expect(p.setBusesLayout(layout));
+            auto* lookahead=p.apvts.getParameter(id::compressorLookahead);
+            expect(lookahead&&!lookahead->isAutomatable());
+            expect(!p.compressorLookaheadStatus().available());
+            set(p,id::compressorLookahead,10.f);set(p,id::compressorMix,0.f);
+            p.setRateAndBufferSizeDetails(48000.,257);p.prepareToPlay(48000.,257);
+            constexpr int extra=480,total=latency+extra;
+            expectEquals(p.getLatencySamples(),total);
+            auto applied=p.compressorLookaheadStatus();
+            expect(applied.available()&&!applied.pending(10.));expectEquals(applied.samples,extra);
+            const auto value=[](int t){return t<0?0.f:float(t%127+1)/256.f;};
+            int clock=0,errors=0;
+            const auto render=[&](int count){
+                juce::AudioBuffer<float> b(nc,count);
+                for(int i=0;i<count;++i){b.setSample(0,i,value(clock+i));if(nc==2)b.setSample(1,i,-value(clock+i));}
+                p.processBlock(b,midi);
+                for(int i=0;i<count;++i){
+                    const float expected=value(clock+i-total);
+                    // Equal-signal crossfades may round by one float ULP.
+                    if(std::abs(b.getSample(0,i)-expected)>1.e-7f)++errors;
+                    if(nc==2&&std::abs(b.getSample(1,i)+expected)>1.e-7f)++errors;
+                }
+                clock+=count;
+            };
+            render(5003);
+            set(p,id::compressorBypass,0.f);render(5003);
+            set(p,id::globalBypass,1.f);render(5003);
+            set(p,id::compressorLookahead,20.f);render(5003);
+            expectEquals(p.getLatencySamples(),total);
+            applied=p.compressorLookaheadStatus();expectEquals(applied.samples,extra);expect(applied.pending(20.));
+            expect(p.getChain().requestOrder({"input_gain","compressor","saturation","transient_shaper","output_gain","limiter"}));
+            render(10000);expect(!p.getChain().isTransitioning());
+            expectEquals(p.getLatencySamples(),total);
+            set(p,id::globalBypass,0.f);render(10000);
+            expectEquals(errors,0);
+            p.releaseResources();expect(!p.compressorLookaheadStatus().available());
+            p.prepareToPlay(48000.,257);
+            expectEquals(p.getLatencySamples(),latency+960);
+            applied=p.compressorLookaheadStatus();expectEquals(applied.samples,960);expect(!applied.pending(20.));
+            set(p,id::compressorLookahead,0.f);
+            expectEquals(p.getLatencySamples(),latency+960);
+            p.releaseResources();p.prepareToPlay(48000.,257);
+            expectEquals(p.getLatencySamples(),latency);expectEquals(p.compressorLookaheadStatus().samples,0);
+            p.releaseResources();
         }
         begin ("Auto Release changes sustained recovery, not attack, latency or dry path");
         {
@@ -154,6 +208,7 @@ public:
             layout.outputBuses.set(0,nc==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
             expect(p.setBusesLayout(layout));
             set(p,id::compressorBypass,0.f);
+            set(p,id::compressorLookahead,10.f);
             p.setRateAndBufferSizeDetails(48000,257);p.prepareToPlay(48000,257);
             juce::AudioBuffer<float> b(nc,257);
             long allocations=0;bool finite=true;
@@ -162,6 +217,7 @@ public:
                 set(p,id::compressorThreshold,-10.f-static_cast<float>(block));
                 set(p,id::compressorDetector,static_cast<float>(block%2));
                 set(p,id::compressorAutoRelease,static_cast<float>((block/3)%2));
+                set(p,id::compressorLookahead,static_cast<float>(block%21));
                 set(p,id::compressorMix,static_cast<float>(block*2));
                 set(p,id::compressorStereoLink,100.f-static_cast<float>(block));
                 fill(b);
@@ -171,7 +227,7 @@ public:
                 for(int ch=0;ch<nc;++ch)for(int i=0;i<b.getNumSamples();++i)
                     finite=finite&&std::isfinite(b.getSample(ch,i));
             }
-            expect(finite);expectEquals(allocations,0L);expectEquals(p.getLatencySamples(),latency);
+            expect(finite);expectEquals(allocations,0L);expectEquals(p.getLatencySamples(),latency+480);
             p.releaseResources();
         }
     }

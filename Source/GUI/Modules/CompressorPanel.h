@@ -61,6 +61,14 @@ public:
         autoReleaseButton.setTooltip("Auto Release: programme-dependent recovery. Release sets the reference time (0.25x to 4x, bounded 1–5000 ms).");
         addAndMakeVisible(autoReleaseButton);
         autoReleaseAttachment=std::make_unique<State::ButtonAttachment>(p.apvts,params::id::compressorAutoRelease,autoReleaseButton);
+        lookaheadControl.setComponentID(params::id::compressorLookahead);
+        lookaheadControl.setSliderStyle(juce::Slider::LinearHorizontal);
+        lookaheadControl.setTextBoxStyle(juce::Slider::TextBoxRight,false,60,20);
+        lookaheadControl.setTooltip("Lookahead request (0–20 ms). Changes apply only when the host prepares MAR again, e.g. reload the plug-in. Not automatable.");
+        addAndMakeVisible(lookaheadControl);
+        lookaheadAttachment=std::make_unique<State::SliderAttachment>(p.apvts,params::id::compressorLookahead,lookaheadControl);
+        lookaheadControl.setTextValueSuffix(" ms");
+        lookaheadControl.setDoubleClickReturnValue(true,0.);
         historyButton.setComponentID("compressor_history_view");
         addAndMakeVisible(historyButton);
         historyButton.setTooltip("Switch between transfer curve and five-second sample-peak history.");
@@ -202,6 +210,10 @@ public:
         timeScale.setBounds(graphTools.removeFromRight(82));
         auto sc=a.removeFromTop(25);scLabelArea=sc.removeFromLeft(92);
         for(int i=0;i<2;++i){auto cell=sc.removeFromLeft(sc.getWidth()/(2-i)).reduced(2,1);scEnable[std::size_t(i)].setBounds(cell.removeFromLeft(38));scFrequency[std::size_t(i)].setBounds(cell);}
+        auto la=a.removeFromTop(24);
+        lookaheadLabelArea=la.removeFromLeft(78);
+        lookaheadControl.setBounds(la.removeFromLeft(juce::jmin(180,la.getWidth()/2)).reduced(2,1));
+        lookaheadStatusArea=la.reduced(3,0);
         for(int row=0;row<2;++row)
         {
             auto strip=a.removeFromTop(row==0?a.getHeight()/2:a.getHeight());
@@ -225,6 +237,14 @@ public:
         const bool global=read(params::id::globalBypass,0)>=.5, local=read(params::id::compressorBypass,1)>=.5, routing=processor.getChain().isTransitioning();
         g.setColour(global||local||routing?t::warning:t::textDim);g.setFont(juce::Font(juce::FontOptions(11.f)));
         g.drawFittedText(global?"GLOBAL BYPASS REQUESTED":local?"LOCAL BYPASS REQUESTED":routing?"ROUTING TRANSITION":"WET GR / BEFORE MIX",statusArea,juce::Justification::centredLeft,1);
+        const auto lookahead=processor.compressorLookaheadStatus();
+        const auto requested=read(params::id::compressorLookahead,0);
+        const bool pending=lookahead.pending(requested);
+        g.setColour(t::textDim);g.drawFittedText("LOOKAHEAD",lookaheadLabelArea,juce::Justification::centredLeft,1);
+        g.setColour(pending?t::warning:t::textDim);
+        const juce::String status=!lookahead.available()?juce::String("LA: awaiting host prepare"):
+            juce::String("LA ")+juce::String(lookahead.milliseconds(),1)+" ms / "+juce::String(lookahead.samples)+" smp"+(pending?" | REPREPARE":"");
+        g.drawFittedText(status,lookaheadStatusArea,juce::Justification::centredLeft,1);
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));drawSidechainResponse(g);
@@ -297,7 +317,7 @@ private:
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release and bypass.");
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters, Auto Release, Lookahead and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -477,6 +497,9 @@ private:
     bool showHistory=false;
     HostToggleButton bypass{"BYPASS"},autoReleaseButton{"AUTO"};HostComboBox detector,sourceSelector;
     std::unique_ptr<State::ButtonAttachment> autoReleaseAttachment;
+    HostSlider lookaheadControl;
+    std::unique_ptr<State::SliderAttachment> lookaheadAttachment;
+    juce::Rectangle<int> lookaheadLabelArea,lookaheadStatusArea;
     std::array<HostToggleButton,2> scEnable;
     std::array<HostSlider,2> scFrequency;
     std::array<std::unique_ptr<State::ButtonAttachment>,2> scEnableAttachment;

@@ -1,0 +1,19 @@
+# MAR compressor modernization — increment F.2: host Lookahead integration
+
+Baseline c259436. Expose a new append-only compressor_lookahead_ms float (0–20 ms, 0.1 ms step, default zero, version hint 16). Nonautomatable latency policy. The requested duration is canonicalised to integer tenths at module prepare; nearest-sample delay is passed to the already validated CompressorBlockCore. The module reports the actual prepared delay to ModuleChain, which allocates its local/global dry alignment and includes the compressor delay in subsequent sidechain prefix reads. SynthCatProcessor reports total chain latency to the host via the existing prepareToPlay path. No new runtime PDC calls, delay changes or allocations from parameter edits. Reset/order changes keep the prepared delay. The compressor's own PRE/external reads use the preceding prefix only, not its own lookahead. Both dry and wet programme use the same delay.
+
+Publish applied configuration and actual samples as a coherent lock-free 32-bit snapshot, gated by the processor's prepared stream status. UI adds a compact Lookahead request slider and active samples/duration readout below the SC EQ; pending requests show REPREPARE. The milliseconds readout is the applied nominal duration, while sample count is exact (rounding to nearest sample at prepare). Reprepare is host-dependent; stopping/starting transport alone need not trigger it. Reloading the plug-in or another host reinitialization may be needed. No promise of automatic reprepare. Factory compressor response presets preserve Lookahead. Existing IDs and indices within each configuration preserved; absent parameter restores zero through canonicalisation. Conventional host parameter count 42; automatic-EQ/selectable-multiband MAR preview 933 (930 automatable). No new FineQ standalone parameters/pin changes.
+
+## Local verification
+
+CompressorLookaheadPolicyStandalone.cpp: actual GCC C++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -ffp-contract=off, 8,452 assertions passed; same count under ASan/UBSan with leak detection and halt on UB. 1,206 configurations across 6 sample rates, all 201 request steps, preparing/resetting the real block core, immutable applied delay during request edits, availability, validation and 200,000-publication coherent pair stress. This is a standalone policy regression, not a JUCE host test or a formal concurrency proof. Reused the F.1 validated block and delay headers (Git hashes verified: 3586ab776c9d54a13c4bbebe50be699fb7eac1c9 and 658ffe0980466205ae28f68ce7066abef8ec9ab3). Exact new tested blobs: 5e57e684369db9342d5cc6bdba1e8bd0d8a29f1d and 390f57aac555f9b8aa1dc8c47a160fb1939aa291.
+
+Reproduce from repo root:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -pthread -ffp-contract=off -I. tools/reference/CompressorLookaheadPolicyStandalone.cpp -o /tmp/la-policy
+/tmp/la-policy
+```
+
+Added native regressions: default/legacy/state recall, nonautomatable parameter mapping, request vs applied and reprepare, mono/stereo aligned parallel mix/local/global bypass and reorder, allocation tracker with nonzero delay, internal/PRE/external step response against analytical attack, downstream PRE/external probe alignment, auxiliary buffer isolation, three editor sizes, append-only suffix checks. These tests are written but not compiled or executed in the native JUCE environment. Crossfade equivalence uses 1e-7 absolute tolerance to accommodate float arithmetic. Native compile, DAW PDC verification, screenshots, CPU and real listening remain gates. No claim of live automation or lookahead peak limiting.
+
+No Actions run requested, no main merge or release. Next: model design and independent references for differentiated compression styles, then consolidate and validate all accumulated changes with one authorized Windows build.

@@ -16,8 +16,8 @@ public:
    begin("Opt-in parameter suffix, neutral legacy restore, and unchanged latency");
    auto original=std::make_unique<SynthCatProcessor>();auto eqp=std::make_unique<SynthCatProcessor>(SynthCatProcessor::ExperimentalMultiband::disabled,true);
    expectEquals(eqp->getParameters().size(),original->getParameters().size()+int(slotCount*fieldCount+2));
-   for(int i=0;i<original->getParameters().size()-5;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(eqp->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
- for(int i=0;i<5;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[original->getParameters().size()-5+i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(eqp->getParameters()[eqp->getParameters().size()-5+i]);expect(a&&b&&a->paramID==b->paramID&&a->getVersionHint()==(i==4?15:14)&&b->getVersionHint()==(i==4?15:14));}
+   for(int i=0;i<original->getParameters().size()-6;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(eqp->getParameters()[i]);expect(a&&b&&a->paramID==b->paramID);}
+ for(int i=0;i<6;++i){auto* a=dynamic_cast<juce::RangedAudioParameter*>(original->getParameters()[original->getParameters().size()-6+i]);auto* b=dynamic_cast<juce::RangedAudioParameter*>(eqp->getParameters()[eqp->getParameters().size()-6+i]);expect(a&&b&&a->paramID==b->paramID&&a->getVersionHint()==(i==5?16:i==4?15:14)&&b->getVersionHint()==(i==5?16:i==4?15:14));}
    expect(original->getChain().findModule("eq")<0);expect(eqp->getChain().findModule("eq")>=0);
    setParam(*eqp,hostBypassId,0);setParam(*eqp,bandParameterId(0,enabled),1);setParam(*eqp,bandParameterId(0,gain),-12);
    juce::MemoryBlock old;original->getStateInformation(old);eqp->setStateInformation(old.getData(),int(old.getSize()));
