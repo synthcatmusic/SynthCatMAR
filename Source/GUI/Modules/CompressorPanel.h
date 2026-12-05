@@ -55,10 +55,16 @@ public:
         {
             auto& k=knobs[i]; k.setComponentID(ids[i]); k.setName(names[i]); k.setTooltip(names[i]);
             k.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-            k.setTextBoxStyle(juce::Slider::TextBoxBelow,false,78,20);
+            k.setTextBoxStyle(juce::Slider::TextBoxRight,false,60,21);
+            k.setColour(juce::Slider::textBoxTextColourId,theme::text);
+            k.setColour(juce::Slider::textBoxBackgroundColourId,theme::background.withAlpha(.65f));
+            k.setColour(juce::Slider::textBoxOutlineColourId,juce::Colours::transparentBlack);
+            k.setColour(juce::Slider::textBoxHighlightColourId,theme::electricBlue.withAlpha(.45f));
+            k.setColour(juce::Slider::rotarySliderFillColourId,i==0?theme::warning:i==1?theme::electricBlue:theme::cyan);
             k.setRotaryParameters(juce::degreesToRadians(225.f),juce::degreesToRadians(495.f),true);
             auto& l=labels[i]; l.setText(names[i],juce::dontSendNotification);
             l.setJustificationType(juce::Justification::centred); l.setFont(juce::Font(juce::FontOptions(11.f)));
+            l.setColour(juce::Label::textColourId,theme::textDim);
             l.setInterceptsMouseClicks(false,false); addAndMakeVisible(l); addAndMakeVisible(k);
             attachments[i]=std::make_unique<State::SliderAttachment>(p.apvts,ids[i],k);
             if(const auto* param=p.apvts.getParameter(ids[i])) k.setDoubleClickReturnValue(true,param->convertFrom0to1(param->getDefaultValue()));
@@ -231,6 +237,10 @@ public:
         lookaheadLabelArea=la.removeFromLeft(78);
         lookaheadControl.setBounds(la.removeFromLeft(juce::jmin(180,la.getWidth()/2)).reduced(2,1));
         lookaheadStatusArea=la.reduced(3,0);
+        a.removeFromTop(3);
+        // Keep the knob face usable at the minimum editor height. At larger
+        // sizes use the familiar centred vertical layout, with editable values.
+        const bool stacked=a.getHeight()>=184;
         for(int row=0;row<2;++row)
         {
             auto strip=a.removeFromTop(row==0?a.getHeight()/2:a.getHeight());
@@ -238,9 +248,20 @@ public:
             {
                 auto cell=strip.removeFromLeft(strip.getWidth()/(4-col)).reduced(3,1);
                 const auto i=static_cast<std::size_t>(row*4+col);
-                auto label=cell.removeFromTop(17);
-                if(i==5){autoReleaseButton.setBounds(label.removeFromRight(43));}
-                labels[i].setBounds(label); knobs[i].setBounds(cell);
+                controlTiles[i]=cell;
+                cell=cell.reduced(5,2);
+                auto label=cell.removeFromTop(15);
+                if(i==5){
+                    autoReleaseButton.setBounds(label.removeFromRight(35));
+                    label.removeFromRight(2);
+                }
+                labels[i].setBounds(label);
+                auto& knob=knobs[i];
+                const auto position=stacked?juce::Slider::TextBoxBelow:juce::Slider::TextBoxRight;
+                const int valueWidth=stacked?juce::jmin(78,cell.getWidth()):juce::jlimit(44,68,cell.getWidth()/2);
+                if(knob.getTextBoxPosition()!=position||knob.getTextBoxWidth()!=valueWidth||knob.getTextBoxHeight()!=21)
+                    knob.setTextBoxStyle(position,false,valueWidth,21);
+                knob.setBounds(cell);
             }
         }
     }
@@ -264,6 +285,10 @@ public:
         g.drawFittedText(status,lookaheadStatusArea,juce::Justification::centredLeft,1);
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
+        for(const auto& tile:controlTiles){
+            g.setColour(t::backgroundHi);g.fillRoundedRectangle(tile.toFloat(),5.f);
+            g.setColour(t::panelEdge);g.drawRoundedRectangle(tile.toFloat().reduced(.5f),5.f,1.f);
+        }
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));drawSidechainResponse(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
         if(showHistory)g.drawFittedText("IN / OUT: module peaks; GR: internal wet attenuation.",noteArea,juce::Justification::centredLeft,1);
@@ -525,6 +550,7 @@ private:
     std::array<std::unique_ptr<State::SliderAttachment>,2> scFrequencyAttachment;
     juce::Rectangle<int> scLabelArea;
     std::array<HostSlider,8> knobs;std::array<juce::Label,8> labels;
+    std::array<juce::Rectangle<int>,8> controlTiles;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment,styleAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;

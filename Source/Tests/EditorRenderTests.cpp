@@ -433,8 +433,17 @@ public:
             e->setSize(size.x,size.y);
             for(auto* key:compIds)
             {
-                auto* ctrl=comp->findChildWithID(key);
+                auto* ctrl=dynamic_cast<juce::Slider*>(comp->findChildWithID(key));
                 expect(ctrl!=nullptr&&ctrl->isVisible()&&!ctrl->getBounds().isEmpty()&&comp->getLocalBounds().contains(ctrl->getBounds()),juce::String(key));
+                if(ctrl){
+                    const auto layout=ctrl->getLookAndFeel().getSliderLayout(*ctrl);
+                    expect(juce::jmin(layout.sliderBounds.getWidth(),layout.sliderBounds.getHeight())>=30,juce::String(key)+" rotary face");
+                    expect(layout.textBoxBounds.getWidth()>=44&&layout.textBoxBounds.getHeight()>=20,juce::String(key)+" value editor");
+                    expect(ctrl->getLocalBounds().contains(layout.sliderBounds)&&ctrl->getLocalBounds().contains(layout.textBoxBounds));
+                    expect(!layout.sliderBounds.intersects(layout.textBoxBounds));
+                    expectEquals(e->getControlParameterIndex(*ctrl),proc.apvts.getParameter(key)->getParameterIndex());
+                    expectWithinAbsoluteError(ctrl->getValue(),double(proc.apvts.getRawParameterValue(key)->load()),.001);
+                }
             }
             auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
             expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
