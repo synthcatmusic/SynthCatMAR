@@ -31,6 +31,20 @@ public:
         bypassAttachment=std::make_unique<State::ButtonAttachment>(p.apvts,params::id::compressorBypass,bypass);
         detectorAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorDetector,detector);
         sourceAttachment=std::make_unique<State::ComboBoxAttachment>(p.apvts,params::id::compressorDetectorSource,sourceSelector);
+        const std::array<const char*,2> enables{params::id::compressorScHpEnabled,params::id::compressorScLpEnabled};
+        const std::array<const char*,2> frequencies{params::id::compressorScHpHz,params::id::compressorScLpHz};
+        for(std::size_t i=0;i<2;++i){
+            scEnable[i].setComponentID(enables[i]);scEnable[i].setButtonText(i==0?"HP":"LP");
+            scEnable[i].setTooltip(i==0?"Sidechain high-pass, 12 dB/oct":"Sidechain low-pass, 12 dB/oct");
+            scFrequency[i].setComponentID(frequencies[i]);scFrequency[i].setSliderStyle(juce::Slider::LinearHorizontal);
+            scFrequency[i].setTextBoxStyle(juce::Slider::TextBoxRight,false,69,20);
+            scFrequency[i].setTooltip("Detector key only. Effective cutoff limited to 0.45 x sample rate.");
+            addAndMakeVisible(scEnable[i]);addAndMakeVisible(scFrequency[i]);
+            scEnableAttachment[i]=std::make_unique<State::ButtonAttachment>(p.apvts,enables[i],scEnable[i]);
+            scFrequencyAttachment[i]=std::make_unique<State::SliderAttachment>(p.apvts,frequencies[i],scFrequency[i]);
+            scFrequency[i].setSkewFactorFromMidPoint(1000.);
+            scFrequency[i].setTextValueSuffix(" Hz");
+        }
         for(std::size_t i=0;i<ids.size();++i)
         {
             auto& k=knobs[i]; k.setComponentID(ids[i]); k.setName(names[i]); k.setTooltip(names[i]);
@@ -182,6 +196,8 @@ public:
         historyButton.setBounds(graphTools.removeFromRight(62)); graphTools.removeFromRight(3);
         freezeButton.setBounds(graphTools.removeFromRight(63)); graphTools.removeFromRight(3);
         timeScale.setBounds(graphTools.removeFromRight(82));
+        auto sc=a.removeFromTop(25);scLabelArea=sc.removeFromLeft(92);
+        for(int i=0;i<2;++i){auto cell=sc.removeFromLeft(sc.getWidth()/(2-i)).reduced(2,1);scEnable[std::size_t(i)].setBounds(cell.removeFromLeft(38));scFrequency[std::size_t(i)].setBounds(cell);}
         for(int row=0;row<2;++row)
         {
             auto strip=a.removeFromTop(row==0?a.getHeight()/2:a.getHeight());
@@ -205,6 +221,7 @@ public:
         g.drawFittedText(global?"GLOBAL BYPASS REQUESTED":local?"LOCAL BYPASS REQUESTED":routing?"ROUTING TRANSITION":"WET GR / BEFORE MIX",statusArea,juce::Justification::centredLeft,1);
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
+        g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));drawSidechainResponse(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
         if(showHistory)g.drawFittedText("IN / OUT: module peaks; GR: internal wet attenuation.",noteArea,juce::Justification::centredLeft,1);
         else {
@@ -274,7 +291,7 @@ private:
         lastReflectedPreset=matched?matched:customPresetId;
         if(presetSelector.getSelectedId()!=lastReflectedPreset)
             presetSelector.setSelectedId(lastReflectedPreset,juce::dontSendNotification);
-        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source and bypass.");
+        presetSelector.setTooltip("Factory response preset. Preserves makeup gain, stereo link, detector source, sidechain filters and bypass.");
     }
     void timerCallback() override {if(isShowing())refreshNow();}
     void drawCurve(juce::Graphics& g)
@@ -389,6 +406,27 @@ private:
             g.strokePath(path,juce::PathStrokeType(1.3f));
         }
     }
+    void drawSidechainResponse(juce::Graphics& g) {
+        namespace t=synthcat::theme;
+        auto area=scLabelArea.reduced(2,1);auto label=area.removeFromLeft(33);
+        g.setColour(t::textDim);g.drawFittedText("SC EQ",label,juce::Justification::centredLeft,1);
+        auto graph=area.toFloat().reduced(1.f);if(graph.isEmpty())return;
+        const double fs=processor.getSampleRate()>0.?std::clamp(processor.getSampleRate(),8000.,384000.):48000.;
+        const bool hp=read(params::id::compressorScHpEnabled,0)>=.5,lp=read(params::id::compressorScLpEnabled,0)>=.5;
+        constexpr double pi=3.14159265358979323846;
+        const auto warp=[&](double f){return std::tan(pi*std::clamp(f,10.,fs*.45)/fs);};
+        const auto h=warp(read(params::id::compressorScHpHz,80)),l=warp(read(params::id::compressorScLpHz,12000));
+        juce::Path path;
+        for(int i=0;i<=48;++i){
+            const auto f=10.*std::pow(std::min(20000.,fs*.45)/10.,double(i)/48.);
+            const auto w=warp(f);
+            const double db=(hp?-10.*std::log10(1.+std::pow(h/w,4.)):0.)+(lp?-10.*std::log10(1.+std::pow(w/l,4.)):0.);
+            const auto x=graph.getX()+graph.getWidth()*float(i)/48.f,y=graph.getY()+graph.getHeight()*float(std::clamp(-db/48.,0.,1.));
+            if(i==0)path.startNewSubPath(x,y);else path.lineTo(x,y);
+        }
+        g.setColour(t::background);g.fillRoundedRectangle(graph,2.f);
+        g.setColour(hp||lp?t::cyan:t::textDim);g.strokePath(path,juce::PathStrokeType(1.f));
+    }
     void drawReduction(juce::Graphics& g)
     {
         namespace t=synthcat::theme;
@@ -432,6 +470,11 @@ private:
     std::array<double,5> curveTarget{1.,0.,-1.,0.,0.};
     bool showHistory=false;
     HostToggleButton bypass{"BYPASS"};HostComboBox detector,sourceSelector;
+    std::array<HostToggleButton,2> scEnable;
+    std::array<HostSlider,2> scFrequency;
+    std::array<std::unique_ptr<State::ButtonAttachment>,2> scEnableAttachment;
+    std::array<std::unique_ptr<State::SliderAttachment>,2> scFrequencyAttachment;
+    juce::Rectangle<int> scLabelArea;
     std::array<HostSlider,8> knobs;std::array<juce::Label,8> labels;
     std::unique_ptr<State::ButtonAttachment> bypassAttachment;
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;

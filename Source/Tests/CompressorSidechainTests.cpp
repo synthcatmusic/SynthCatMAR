@@ -124,6 +124,50 @@ public:
             expectEquals(restored->apvts.getRawParameterValue(id::compressorDetectorSource)->load(),0.f);
             p->releaseResources();
         }
+        begin("High-pass and low-pass change only the key, for internal, PRE and external");
+        for(int source:{0,1,2})for(int channels:{1,2}){
+            auto p=std::make_unique<SynthCatProcessor>();
+            auto layout=p->getBusesLayout();
+            layout.inputBuses.set(0,channels==1?juce::AudioChannelSet::mono():juce::AudioChannelSet::stereo());
+            layout.outputBuses.set(0,layout.inputBuses[0]);
+            layout.inputBuses.set(1,juce::AudioChannelSet::stereo());
+            expect(p->setBusesLayout(layout));
+            set(*p,id::compressorBypass,0);set(*p,id::compressorThreshold,-30);set(*p,id::compressorRatio,4);
+            set(*p,id::compressorKnee,0);set(*p,id::compressorAttack,1);set(*p,id::compressorRelease,5);
+            set(*p,id::compressorDetectorSource,float(source));
+            set(*p,id::compressorScHpHz,200);set(*p,id::compressorScLpHz,200);
+            p->prepareToPlay(48000,480);juce::MidiBuffer midi;juce::AudioBuffer<float> audio(channels+2,480);
+            auto run=[&](double hz){
+                double power=0.;bool untouched=true;
+                for(int block=0;block<80;++block){
+                    for(int i=0;i<480;++i){
+                        const float x=float(.5*std::sin(6.283185307179586*hz*(block*480+i)/48000.));
+                        for(int ch=0;ch<channels;++ch)audio.setSample(ch,i,source==2?.125f:x);
+                        audio.setSample(channels,i,x);audio.setSample(channels+1,i,-x);
+                    }
+                    p->processBlock(audio,midi);
+                    for(int i=0;i<480;++i){
+                        const float x=float(.5*std::sin(6.283185307179586*hz*(block*480+i)/48000.));
+                        untouched=untouched&&audio.getSample(channels,i)==x&&audio.getSample(channels+1,i)==-x;
+                        if(block>=60){const double y=audio.getSample(0,i);power+=y*y;}
+                    }
+                }
+                expect(untouched);return power;
+            };
+            const auto lowDry=run(20.);set(*p,id::compressorScHpEnabled,1);
+            const auto lowFiltered=run(20.);expect(lowFiltered>lowDry*2.);
+            synthcat::dynamics::CompressorDetectorTelemetry::Snapshot levels;
+            expect(p->readCompressorDetectorTelemetry(levels));expect(levels.peakDb< -35.f);
+            set(*p,id::compressorScHpEnabled,0);
+            const auto highDry=run(4000.);set(*p,id::compressorScLpEnabled,1);
+            const auto highFiltered=run(4000.);expect(highFiltered>highDry*2.);
+            expect(p->readCompressorDetectorTelemetry(levels));expect(levels.peakDb< -40.f);
+            set(*p,id::compressorMix,0);
+            const auto parallelDry=run(4000.);
+            set(*p,id::compressorScLpEnabled,0);
+            expectWithinAbsoluteError(run(4000.),parallelDry,1.e-6);
+            expectEquals(p->getLatencySamples(),2376);p->releaseResources();
+        }
         begin("External detector source automation and callback allocation");
         if(!synthcat::test::trackingAvailable()){skip("allocation tracking unavailable");return;}
         {
@@ -135,6 +179,8 @@ public:
             for(int j=0;j<12;++j)
             {
                 set(*p,id::compressorDetectorSource,float(j%3));
+                set(*p,id::compressorScHpEnabled,float(j%2));set(*p,id::compressorScHpHz,80.f+float(j)*10.f);
+                set(*p,id::compressorScLpEnabled,float((j+1)%2));set(*p,id::compressorScLpHz,12000.f-float(j)*500.f);
                 for(int ch=0;ch<4;++ch)juce::FloatVectorOperations::fill(b.getWritePointer(ch),ch<2?.125f:.5f,5003);
                 synthcat::test::ScopedAllocationCounter counter;
                 p->processBlock(b,midi);allocations+=counter.finish();

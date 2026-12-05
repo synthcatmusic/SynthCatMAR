@@ -112,6 +112,10 @@ private:
             { pid::transientSustain, false, -12, 12, 0, 6 },
             { pid::transientMix, false, 0, 100, 100, 6 },
             { pid::compressorDetectorSource, false, 0, 2, 0, 8 },
+            { pid::compressorScHpEnabled, true, 0, 1, 0, 14 },
+            { pid::compressorScHpHz, false, 10, 20000, 80, 14 },
+            { pid::compressorScLpEnabled, true, 0, 1, 0, 14 },
+            { pid::compressorScLpHz, false, 10, 20000, 12000, 14 },
         };
 
         for (auto& e : frozen)

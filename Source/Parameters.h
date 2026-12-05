@@ -50,6 +50,10 @@ namespace synthcat::params
         inline constexpr const char* compressorStereoLink = "compressor_stereo_link";
         inline constexpr const char* compressorDetector = "compressor_detector";
         inline constexpr const char* compressorDetectorSource = "compressor_detector_source";
+        inline constexpr const char* compressorScHpEnabled = "compressor_sc_hp_enabled";
+        inline constexpr const char* compressorScLpEnabled = "compressor_sc_lp_enabled";
+        inline constexpr const char* compressorScHpHz = "compressor_sc_hp_hz";
+        inline constexpr const char* compressorScLpHz = "compressor_sc_lp_hz";
         inline constexpr const char* transientBypass = "transient_shaper_bypass";
         inline constexpr const char* transientAttack = "transient_shaper_attack";
         inline constexpr const char* transientSustain = "transient_shaper_sustain";
@@ -84,6 +88,7 @@ namespace synthcat::params
     inline constexpr int kParameterVersionPhase72 = 6;
     inline constexpr int kParameterVersionPhase73 = 7;
     inline constexpr int kParameterVersionPhase8 = 8;
+    inline constexpr int kParameterVersionCompressorSC = 14; // after FineQ Auto Gain (13)
     inline constexpr float kGainMinDb        = -24.0f;
     inline constexpr float kGainMaxDb        =  24.0f;
 
@@ -262,6 +267,13 @@ namespace synthcat::params
                 layout.add(std::make_unique<AudioParameterChoice>(ParameterID{id::multibandDetectorSource[k],kParameterVersionPhase8},names[static_cast<int>(k)],StringArray{"Internal","Pre","External"},0));
         }
         if (experimentalEQ || fixedEQ || automaticEQ) synthcat::eq::appendHostParameters(layout, fixedEQ, automaticEQ, defaultEQBudgetChoice);
+        // Append after EQ too: preserve every pre-existing parameter index.
+        layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::compressorScHpEnabled,kParameterVersionCompressorSC},"Compressor Sidechain HP",false));
+        layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::compressorScHpHz,kParameterVersionCompressorSC},
+            "Compressor Sidechain HP Frequency",NormalisableRange<float>(10.f,20000.f,1.f),80.f,AudioParameterFloatAttributes().withLabel("Hz")));
+        layout.add(std::make_unique<AudioParameterBool>(ParameterID{id::compressorScLpEnabled,kParameterVersionCompressorSC},"Compressor Sidechain LP",false));
+        layout.add(std::make_unique<AudioParameterFloat>(ParameterID{id::compressorScLpHz,kParameterVersionCompressorSC},
+            "Compressor Sidechain LP Frequency",NormalisableRange<float>(10.f,20000.f,1.f),12000.f,AudioParameterFloatAttributes().withLabel("Hz")));
         return layout;
     }
 }

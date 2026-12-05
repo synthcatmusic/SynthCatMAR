@@ -445,6 +445,12 @@ public:
                 if(auto stream=std::unique_ptr<juce::FileOutputStream>(file.createOutputStream()))juce::PNGImageFormat().writeImageToStream(im,*stream);
             }
         }
+        begin ("Sidechain controls are automatable and remain inside the compressor panel");
+        for(const auto* id:{pid::compressorScHpEnabled,pid::compressorScHpHz,pid::compressorScLpEnabled,pid::compressorScLpHz}){
+            auto* control=comp->findChildWithID(id);auto* parameter=proc.apvts.getParameter(id);
+            expect(control&&parameter);
+            if(control&&parameter){expect(control->isVisible()&&!control->getBounds().isEmpty()&&comp->getLocalBounds().contains(control->getBounds()));expectEquals(e->getControlParameterIndex(*control),parameter->getParameterIndex());expect(parameter->isAutomatable());}
+        }
         begin ("Compressor transfer follows requested Makeup and Mix without altering audio parameters");
         auto* makeupControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMakeup));
         auto* mixControl=dynamic_cast<juce::Slider*>(comp->findChildWithID(pid::compressorMix));

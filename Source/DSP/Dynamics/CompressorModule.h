@@ -27,6 +27,10 @@ namespace synthcat::dsp
             stereoLink = state.getRawParameterValue (id::compressorStereoLink);
             detector = state.getRawParameterValue (id::compressorDetector);
             detectorSource = state.getRawParameterValue (id::compressorDetectorSource);
+            hpEnabled=state.getRawParameterValue(id::compressorScHpEnabled);
+            lpEnabled=state.getRawParameterValue(id::compressorScLpEnabled);
+            hpHz=state.getRawParameterValue(id::compressorScHpHz);
+            lpHz=state.getRawParameterValue(id::compressorScLpHz);
         }
 
         void prepare (double sampleRate, int maxBlockSize, int channels) override
@@ -35,7 +39,7 @@ namespace synthcat::dsp
             static_assert (ModuleChain::kMaxChunk <= dynamics::CompressorBlockCore::maxBlockSize);
             ready = maxBlockSize > 0 && maxBlockSize <= dynamics::CompressorBlockCore::maxBlockSize
                  && block.prepare (sampleRate, channels, curve(), 30.0, mixTargets());
-            sourceBlend.prepare(sampleRate, source());
+            sourceBlend.prepare(sampleRate, source(),filterTargets());
         }
         void reset() noexcept override
         {
@@ -44,7 +48,7 @@ namespace synthcat::dsp
             {
                 block.setTargets (curve(), mixTargets());
                 block.reset();
-                sourceBlend.reset(source());
+                sourceBlend.setFilterTargets(filterTargets());sourceBlend.reset(source());
             }
         }
         int getLatencySamples() const noexcept override { return 0; }
@@ -52,7 +56,8 @@ namespace synthcat::dsp
         {
             if (!ready || numSamples <= 0) return;
             block.setTargets (curve(), mixTargets());
-            if (block.process (channels, numChannels, numSamples))
+            sourceBlend.setFilterTargets(filterTargets());
+            if (block.processWithDetector(channels,numChannels,numSamples,[&](int,float l,float r) noexcept {return sourceBlend.nextLocal(l,r);}))
                 publishTelemetry();
             else invalidateTelemetry();
         }
@@ -63,7 +68,7 @@ namespace synthcat::dsp
         {
             if(!ready || numSamples<=0) return;
             block.setTargets(curve(),mixTargets());
-            sourceBlend.setTarget(source());
+            sourceBlend.setTarget(source());sourceBlend.setFilterTargets(filterTargets());
             const auto key=[&](int i,float l,float r) noexcept
             {
                 return sourceBlend.next(l,r,numChannels,
@@ -113,6 +118,10 @@ namespace synthcat::dsp
         const std::atomic<float>* stereoLink = nullptr;
         const std::atomic<float>* detector = nullptr;
         const std::atomic<float>* detectorSource = nullptr;
+        const std::atomic<float>* hpEnabled=nullptr,*lpEnabled=nullptr,*hpHz=nullptr,*lpHz=nullptr;
+        dynamics::SidechainFilterSettings filterTargets() const noexcept {
+            return {read(hpEnabled,0)>=.5f,read(lpEnabled,0)>=.5f,read(hpHz,80),read(lpHz,12000)};
+        }
         dynamics::CompressorDetectorSource sourceBlend;
         unsigned source() const noexcept
         {
