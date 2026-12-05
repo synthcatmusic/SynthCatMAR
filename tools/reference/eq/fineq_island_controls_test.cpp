@@ -9,12 +9,18 @@ int main(){
  for(int w=0;w<=1600;w+=11)for(int h=0;h<=900;h+=13)for(bool inspector:{false,true}){
     const auto layout=bandControlLayout(w,h,inspector,true);const auto island=defaultBandIsland(layout.graph);
     if(!layout.bandSelect.empty()||island.empty())continue;
-    for(bool gain:{false,true})for(bool range:{false,true}){
-      const auto l=islandControlsLayout(island,gain,range);
-      const LayoutRect parts[]{l.header,l.band,l.enabled,l.mode,l.shape,l.frequencyLabel,l.gainLabel,l.qLabel,l.rangeLabel,l.frequency,l.gain,l.q,l.range};
-      for(unsigned i=0;i<13;++i){ck(inside(parts[i],island));for(unsigned j=i+1;j<13;++j)ck(!overlap(parts[i],parts[j]));}
+    for(bool gain:{false,true})for(bool range:{false,true})for(bool order:{false,true}){
+      const auto l=islandControlsLayout(island,gain,range,order);
+      const LayoutRect parts[]{l.header,l.band,l.enabled,l.mode,l.shape,l.frequencyLabel,l.gainLabel,l.qLabel,l.rangeLabel,l.orderLabel,l.frequency,l.gain,l.q,l.range,l.order};
+      for(unsigned i=0;i<15;++i){ck(inside(parts[i],island));for(unsigned j=i+1;j<15;++j)ck(!overlap(parts[i],parts[j]));}
       ck(l.gain.empty()==!gain&&l.gainLabel.empty()==!gain);ck(l.range.empty()==!range&&l.rangeLabel.empty()==!range);
-      ck(l.frequency.h==islandHeight-67&&l.q.h==islandHeight-67);ck(l.frequency.w>=70&&l.q.w>=70);
+      ck(l.order.empty()==!order&&l.orderLabel.empty()==!order);
+      ck(l.frequency.h==islandHeight-67&&l.q.h==islandHeight-67);ck(l.frequency.w>=56&&l.q.w>=56);
+      const auto dock=graphFirstLayout(w,h,inspector,true).bandValues;
+      const auto d=dockedBandValuesLayout(dock,gain,range,order);
+      const LayoutRect dockParts[]{d.frequency,d.gain,d.q,d.order,d.range};
+      for(unsigned i=0;i<5;++i){ck(inside(dockParts[i],dock));for(unsigned j=i+1;j<5;++j)ck(!overlap(dockParts[i],dockParts[j]));}
+      ck(d.gain.empty()==!gain);ck(d.range.empty()==!range);ck(d.order.empty()==!order);
       ck(l.band.w>50&&l.enabled.w>50&&l.mode.w>70&&l.shape.w>70);
       ck(l.frequencyLabel.x+2==l.frequency.x&&l.qLabel.x+2==l.q.x);
     }

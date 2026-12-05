@@ -36,10 +36,10 @@ inline float bandIslandOpacity(LayoutRect island,bool bandHeld,float x,float y) 
 }
 struct IslandControlsLayout {
     LayoutRect header,band,enabled,mode,shape;
-    LayoutRect frequencyLabel,gainLabel,qLabel,rangeLabel;
-    LayoutRect frequency,gain,q,range;
+    LayoutRect frequencyLabel,gainLabel,qLabel,rangeLabel,orderLabel;
+    LayoutRect frequency,gain,q,range,order;
 };
-inline IslandControlsLayout islandControlsLayout(LayoutRect island,bool hasGain,bool hasRange) noexcept {
+inline IslandControlsLayout islandControlsLayout(LayoutRect island,bool hasGain,bool hasRange,bool hasOrder=false) noexcept {
     IslandControlsLayout l;
     if(island.empty())return l;
     auto area=island.inset(8,4);
@@ -52,12 +52,31 @@ inline IslandControlsLayout islandControlsLayout(LayoutRect island,bool hasGain,
     l.mode=left(selectors,width*28/100).inset(1,1);
     l.shape=selectors.inset(1,1);
     area.top(3);auto labels=area.top(14);
-    const int count=2+int(hasGain)+int(hasRange),cell=area.w/count;
+    const int count=2+int(hasGain)+int(hasRange)+int(hasOrder),cell=area.w/count;
     auto take=[&](LayoutRect& label,LayoutRect& control,bool last){label=left(labels,last?labels.w:cell);control=left(area,last?area.w:cell).inset(2,1);};
     take(l.frequencyLabel,l.frequency,false);
     if(hasGain)take(l.gainLabel,l.gain,false);
-    take(l.qLabel,l.q,!hasRange);
+    take(l.qLabel,l.q,!hasRange&&!hasOrder);
+    if(hasOrder)take(l.orderLabel,l.order,!hasRange);
     if(hasRange)take(l.rangeLabel,l.range,true);
+    return l;
+}
+// Docked controls use the same context/order, leaving the label strip above.
+struct DockedBandValues {LayoutRect frequency,gain,q,order,range;};
+inline DockedBandValues dockedBandValuesLayout(LayoutRect area,bool hasGain,bool hasRange,bool hasOrder) noexcept {
+    DockedBandValues l;
+    if(area.empty())return l;
+    const int count=2+int(hasGain)+int(hasRange)+int(hasOrder),cell=area.w/count;
+    const auto take=[&](bool last){
+        const int w=last?area.w:cell;
+        LayoutRect r{area.x,area.y,w,area.h};area.x+=w;area.w-=w;
+        return r.inset(2,3);
+    };
+    l.frequency=take(false);
+    if(hasGain)l.gain=take(false);
+    l.q=take(!hasOrder&&!hasRange);
+    if(hasOrder)l.order=take(!hasRange);
+    if(hasRange)l.range=take(true);
     return l;
 }
 // Reserve an unobstructed plot margin. An island that cannot fit docks instead.

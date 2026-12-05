@@ -251,6 +251,18 @@ void runTest() override {
  modeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!contextualRange->isVisible());
  modeChoice->setSelectedId(2,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),30.);
  modeChoice->setSelectedId(3,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),0.);
+ expect(captureEQPreset(p->apvts,before));
+ panel->setFloatingControls(false);expect(contextualRange->isVisible()&&contextualRange->getSliderStyle()==juce::Slider::LinearHorizontal);
+ expectEquals(contextualRange->getMaximum(),0.);expect(!contextualRange->getBounds().isEmpty()&&panel->getLocalBounds().contains(contextualRange->getBounds()));
+ expect(panel->parameterForControl(*contextualRange)==p->apvts.getParameter(bandParameterId(nodeSlot,range)));
+ expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+ modeChoice->setSelectedId(2,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),30.);
+ contextualRange->setValue(4.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),4.f,.001f);
+ modeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!contextualRange->isVisible()&&contextualRange->getBounds().isEmpty());
+ modeChoice->setSelectedId(3,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),0.);
+ contextualRange->setValue(-9.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),-9.f,.001f);
+ expect(captureEQPreset(p->apvts,before));panel->setFloatingControls(true);expect(contextualRange->isVisible()&&contextualRange->getSliderStyle()==juce::Slider::RotaryHorizontalVerticalDrag);
+ expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  panel->clearGraphSelection();expect(!contextualRange->isVisible()&&!hzControl->isVisible());
  expectEquals(p->getLatencySamples(),spectralLatency);
  begin("FineQ selected spectral trace follows completed node telemetry");
@@ -282,7 +294,24 @@ void runTest() override {
  shape->setSelectedId(4,juce::sendNotificationSync);
  expect(!gainControl->isVisible()&&gainControl->getBounds().isEmpty());expectEquals(raw(0,gain),storedGain);
  expect(hzControl->isVisible()&&qControl->isVisible());
- shape->setSelectedId(1,juce::sendNotificationSync);expect(gainControl->isVisible());expectEquals(raw(0,gain),storedGain);
+ begin("Contextual Order knob and docked slider share the selected APVTS parameter");
+ auto* orderKnob=dynamic_cast<juce::Slider*>(panel->findChildWithID("eq_edit_order"));
+ expect(orderKnob&&orderKnob->isVisible());if(!orderKnob)return;
+ const auto originalOrder=raw(0,order);
+ for(bool floating:{true,false}){
+     panel->setFloatingControls(floating);expect(orderKnob->isVisible()&&!orderKnob->getBounds().isEmpty());
+     expect(orderKnob->getSliderStyle()==(floating?juce::Slider::RotaryHorizontalVerticalDrag:juce::Slider::LinearHorizontal));
+     expect(panel->parameterForControl(*orderKnob)==p->apvts.getParameter(bandParameterId(0,order)));
+     expect(!gainControl->isVisible()&&gainControl->getBounds().isEmpty());
+     expect(!orderKnob->getBounds().intersects(qControl->getBounds()));
+     orderKnob->setValue(3.5,juce::sendNotificationSync);expectEquals(raw(0,order),3.5f);
+     shape->setSelectedId(6,juce::sendNotificationSync);expect(orderKnob->isVisible());expectEquals(orderKnob->getInterval(),2.);
+     orderKnob->setValue(5.,juce::sendNotificationSync);expectEquals(raw(0,order),6.f);
+     shape->setSelectedId(4,juce::sendNotificationSync);expectEquals(orderKnob->getInterval(),.5);
+     orderKnob->setValue(originalOrder,juce::sendNotificationSync);expectEquals(raw(0,order),originalOrder);
+ }
+ panel->setFloatingControls(true);
+ shape->setSelectedId(1,juce::sendNotificationSync);expect(gainControl->isVisible());expect(!orderKnob->isVisible()&&orderKnob->getBounds().isEmpty());expectEquals(raw(0,gain),storedGain);
  expectEquals(p->getLatencySamples(),spectralLatency);
  begin("FineQ render cache and profiler stress: full stationary bank");
  EQPresetState stress;expect(captureEQPreset(p->apvts,stress));

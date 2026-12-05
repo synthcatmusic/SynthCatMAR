@@ -88,6 +88,8 @@ void runTest() override {
      maps("eq_edit_gain",bandParameterId(unsigned(slot-1),gain));
      maps("eq_edit_frequency",bandParameterId(unsigned(slot-1),hz));
      maps("eq_edit_q",bandParameterId(unsigned(slot-1),q));
+     maps("eq_edit_order",bandParameterId(unsigned(slot-1),order));
+     maps("eq_float_range",bandParameterId(unsigned(slot-1),range));
  }
  unmapped("eq_budget");unmapped("eq_band_select");unmapped("eq_band_mode");
  panel->setAdvancedInspectorVisible(true);
