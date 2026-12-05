@@ -37,11 +37,20 @@ public:
         autoRelease.set(c.autoMix,rampSamples);
         releaseFast.set(c.adaptive.fast,rampSamples);releaseSlow.set(c.adaptive.slow,rampSamples);
         memoryCharge=c.adaptive.charge;memoryDischarge=c.adaptive.discharge;
+        bool changed=false;
+        for(std::size_t i=0;i<styles.size();++i)changed|=styles[i].target!=c.style[i];
+        if(changed)for(std::size_t i=0;i<styles.size();++i){
+            // Every component shares the same ramp horizon, even if its
+            // destination is unchanged during a mid-transition retarget.
+            auto& w=styles[i];w.target=c.style[i];w.remaining=rampSamples;
+            w.step=(w.target-w.value)/static_cast<double>(rampSamples);
+        }
     }
     void reset() noexcept {
         stereo.reset(); makeup.snap(); mix.snap(); link.snap(); mode.snap();
         threshold.snap(); slope.snap(); knee.snap(); attack.snap(); release.snap();
         autoRelease.snap();releaseFast.snap();releaseSlow.snap();
+        for(auto& style:styles)style.snap();
         updateCurve();
         makeupGain = std::pow(10.0, makeup.value/20.0);
     }
@@ -56,7 +65,7 @@ public:
         const double m = mix.next();
         if (makeup.remaining) makeupGain = std::pow(10.0, makeup.next()/20.0);
         const double k = link.next(), d = mode.next();
-        if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining || autoRelease.remaining || releaseFast.remaining || releaseSlow.remaining) updateCurve();
+        if (threshold.remaining || slope.remaining || knee.remaining || attack.remaining || release.remaining || autoRelease.remaining || releaseFast.remaining || releaseSlow.remaining || styleRamping()) updateCurve();
         const auto g = stereo.processBlend(keyL,keyR,d,k);
         return {render(l,g.left,makeupGain,m), render(r,g.right,makeupGain,m), g};
     }
@@ -75,9 +84,15 @@ private:
             return value;
         }
     };
+    bool styleRamping() const noexcept {
+        for(const auto& style:styles)if(style.remaining)return true;
+        return false;
+    }
     void updateCurve() noexcept {
+        CompressorStyleWeights weights{};
+        for(std::size_t i=0;i<styles.size();++i)weights[i]=std::clamp(styles[i].next(),0.,1.);
         stereo.setCurve({threshold.next(),slope.next(),knee.next(),attack.next(),release.next(),
-            {releaseFast.next(),releaseSlow.next(),memoryCharge,memoryDischarge},autoRelease.next()});
+            {releaseFast.next(),releaseSlow.next(),memoryCharge,memoryDischarge},autoRelease.next(),weights});
     }
     static double bounded(double x, double lo, double hi, double fallback) noexcept {
         return std::isfinite(x) ? std::clamp(x,lo,hi) : fallback;
@@ -95,6 +110,7 @@ private:
     unsigned rampSamples = 960;
     Ramp makeup, mix{1.0,1.0}, link{1.0,1.0}, mode;
     Ramp threshold, slope, knee, attack, release,autoRelease,releaseFast,releaseSlow;
+    std::array<Ramp,5> styles{{Ramp{1.,1.},Ramp{},Ramp{},Ramp{},Ramp{}}};
     double memoryCharge=0.,memoryDischarge=0.;
 };
 } // namespace synthcat::dynamics

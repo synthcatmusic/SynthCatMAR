@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include "CompressorAdaptiveRelease.h"
+#include "CompressorStyle.h"
 
 namespace synthcat::dynamics
 {
@@ -15,6 +16,7 @@ struct CompressorSettings
     double attackMs = 10.0;
     double releaseMs = 100.0;
     double autoRelease = 0.0;
+    CompressorStyle style = CompressorStyle::Digital;
 };
 
 class CompressorCore
@@ -26,6 +28,7 @@ public:
         double threshold, slope, knee, attack, release;
         CompressorAdaptiveRelease::Coefficients adaptive{};
         double autoMix=0.;
+        CompressorStyleWeights style{1.,0.,0.,0.,0.};
     };
 
     static Curve prepareCurve(double sampleRate, CompressorSettings s) noexcept
@@ -37,7 +40,7 @@ public:
                 coefficient(sampleRate, bounded(s.attackMs, 0.01, 1000.0, 10.0)),
                 coefficient(sampleRate, bounded(s.releaseMs, 1.0, 5000.0, 100.0)),
                 CompressorAdaptiveRelease::prepare(sampleRate,s.releaseMs),
-                bounded(s.autoRelease,0.,1.,0.)};
+                bounded(s.autoRelease,0.,1.,0.),styleWeights(s.style)};
     }
 
     // Only on the owning thread. Curve must be prepared or interpolated between
@@ -57,6 +60,10 @@ public:
     }
 
     double targetGainDb(double levelDb) const noexcept
+    { return styledTarget(baseTargetGainDb(levelDb),curve.style); }
+
+private:
+    double baseTargetGainDb(double levelDb) const noexcept
     {
         const double x = bounded(levelDb, -240.0, 120.0, -240.0) - curve.threshold;
         const double w = curve.knee;
@@ -66,6 +73,7 @@ public:
         return curve.slope * z * z / (2.0 * w);
     }
 
+public:
     // Returns a linear gain in [0,1]; no audio output or makeup gain here.
     double processDetector(double sample) noexcept
     {
@@ -77,7 +85,8 @@ public:
     {
         const double target = targetGainDb(levelDb);
         const double release=adaptiveRelease.tick(target,curve.release,curve.adaptive,curve.autoMix);
-        const double a = target < reduction ? curve.attack : release;
+        const bool attacking=target<reduction;
+        const double a=styledCoefficient(attacking?curve.attack:release,attacking,target,adaptiveRelease.programmeMemory(),curve.style);
         reduction = std::min(0.0, reduction + a * (target - reduction));
         if (std::abs(reduction) < 1.0e-12) reduction = 0.0;
     }
