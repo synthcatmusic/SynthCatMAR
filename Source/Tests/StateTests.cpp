@@ -162,6 +162,20 @@ private:
                     expectEquals (p->convertFrom0to1 (p->convertTo0to1 (static_cast<float> (ms))),
                                   static_cast<float> (ms), "release discrete round trip");
             }
+            else if (juce::String(e.id)==pid::compressorScHpHz || juce::String(e.id)==pid::compressorScLpHz)
+            {
+                // A 1 Hz legal value is not always exactly representable after
+                // a float normalised round trip (e.g. 12000 -> 11999.999).
+                expectEquals(range.interval,1.f,"SC cutoff step");
+                expectEquals(p->convertFrom0to1(p->getDefaultValue()),e.def,"SC legal default");
+                const float unsnapped=range.convertFrom0to1(p->getDefaultValue());
+                const float raw=rig.raw(e.id);
+                expect(std::isfinite(raw)&&(raw==unsnapped||raw==e.def),"SC initial raw default");
+                expectWithinAbsoluteError(raw,e.def,4.f*std::numeric_limits<float>::epsilon()*std::abs(e.def));
+                expectEquals(range.snapToLegalValue(raw),e.def,"SC initial raw snaps to legal default");
+                for(float hz:{10.f,80.f,200.f,1000.f,12000.f,20000.f})
+                    expectEquals(p->convertFrom0to1(p->convertTo0to1(hz)),hz,"SC discrete round trip");
+            }
             else if (e.versionHint == 5)
             {
                 // Check legal snapped defaults separately from initial raw float rounding.

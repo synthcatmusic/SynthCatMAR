@@ -26,7 +26,8 @@ set(known_tests
     CompressorLookaheadPolicyStandalone
     CompressorStylesStandalone
     CompressorStyleHostModelStandalone
-    CompressorModernizationHStandalone)
+    CompressorModernizationHStandalone
+    CompressorDetectorSourceAudit)
 set(MAR_COMPRESSOR_TESTS "${known_tests}" CACHE STRING "Semicolon-separated subset of compressor reference tests")
 option(MAR_COMPRESSOR_SANITIZERS "Enable ASan/UBSan (GCC or Clang)" OFF)
 if(MAR_COMPRESSOR_SANITIZERS AND (MSVC OR NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"))
@@ -36,8 +37,12 @@ foreach(name IN LISTS MAR_COMPRESSOR_TESTS)
     if(NOT name IN_LIST known_tests)
         message(FATAL_ERROR "Unknown compressor reference test: ${name}")
     endif()
-    add_executable(${name} "${MAR_ROOT}/tools/reference/${name}.cpp")
-    target_include_directories(${name} PRIVATE "${MAR_ROOT}")
+    if(name STREQUAL "CompressorDetectorSourceAudit")
+        add_executable(${name} "${MAR_ROOT}/tools/reference/sidechain/${name}.cpp")
+    else()
+        add_executable(${name} "${MAR_ROOT}/tools/reference/${name}.cpp")
+    endif()
+    target_include_directories(${name} PRIVATE "${MAR_ROOT}" "${MAR_ROOT}/Source")
     target_link_libraries(${name} PRIVATE Threads::Threads)
     # Keep assert-based tests active in Release, and preserve DSP rounding.
     if(MSVC)

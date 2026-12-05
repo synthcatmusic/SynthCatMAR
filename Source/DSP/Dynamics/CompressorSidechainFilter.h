@@ -15,18 +15,21 @@ public:
     void prepare(double rate,SidechainFilterSettings s={}) noexcept {
         fs=std::isfinite(rate)?std::clamp(rate,8000.,384000.):48000.;
         rampLength=static_cast<unsigned>(std::round(fs*.020));
+        hpHz=lpHz=-1.;
         configure(s);reset();
     }
     void setTargets(SidechainFilterSettings s) noexcept {configure(s);}
     void reset() noexcept {
         for(auto& c:channels)c={};
         hp.snap();lp.snap();hpMix.snap();lpMix.snap();
+        highCoefficients=coefficients(hp.value);lowCoefficients=coefficients(lp.value);
     }
     std::array<double,2> process(double left,double right) noexcept {
-        const auto h=coefficients(hp.next()),l=coefficients(lp.next());
+        if(hp.remaining)highCoefficients=coefficients(hp.next());
+        if(lp.remaining)lowCoefficients=coefficients(lp.next());
         const double hm=hpMix.next(),lm=lpMix.next();
-        return {processChannel(left,channels[0],h,l,hm,lm),
-                processChannel(right,channels[1],h,l,hm,lm)};
+        return {processChannel(left,channels[0],highCoefficients,lowCoefficients,hm,lm),
+                processChannel(right,channels[1],highCoefficients,lowCoefficients,hm,lm)};
     }
     static constexpr int latencySamples() noexcept {return 0;}
 private:
@@ -44,12 +47,13 @@ private:
     struct Channel {State high,low;};
     static constexpr double k=1.4142135623730950488;
     static constexpr double pi=3.14159265358979323846;
-    double prewarp(double hz,double fallback) const noexcept {
-        hz=std::isfinite(hz)?hz:fallback;
-        return std::tan(pi*std::clamp(hz,10.,fs*.45)/fs);
+    double cutoff(double hz,double fallback) const noexcept {
+        return std::clamp(std::isfinite(hz)?hz:fallback,10.,fs*.45);
     }
     void configure(SidechainFilterSettings s) noexcept {
-        hp.set(prewarp(s.highPassHz,80.),rampLength);lp.set(prewarp(s.lowPassHz,12000.),rampLength);
+        const auto h=cutoff(s.highPassHz,80.),l=cutoff(s.lowPassHz,12000.);
+        if(h!=hpHz){hpHz=h;hp.set(std::tan(pi*h/fs),rampLength);}
+        if(l!=lpHz){lpHz=l;lp.set(std::tan(pi*l/fs),rampLength);}
         hpMix.set(s.highPass?1.:0.,rampLength);lpMix.set(s.lowPass?1.:0.,rampLength);
     }
     static Coefficients coefficients(double g) noexcept {
@@ -79,6 +83,8 @@ private:
     }
     double fs=48000.;unsigned rampLength=960;
     Ramp hp,lp,hpMix,lpMix;
+    double hpHz=-1.,lpHz=-1.;
+    Coefficients highCoefficients=coefficients(0.),lowCoefficients=coefficients(0.);
     std::array<Channel,2> channels{};
 };
 }
