@@ -158,6 +158,7 @@ SynthCatEditor::~SynthCatEditor()
 {
     stopTimer();
     if(eqPanel)eqPanel->finishGroupDrag();
+    compressorPanel.endCurveEdit();
     processor.parameterHistory.stopSession();
     processor.setMonitorMode (SynthCatProcessor::MonitorMode::Stereo);
     setLookAndFeel (nullptr);

@@ -6,6 +6,7 @@
 #include "CompressorHistoryView.h"
 #include "CompressorPlotCache.h"
 #include "CompressorTransferModel.h"
+#include "CompressorGraphEdit.h"
 #include <array>
 #include <limits>
 
@@ -46,7 +47,7 @@ public:
         addAndMakeVisible(historyButton);
         historyButton.setTooltip("Switch between transfer curve and five-second sample-peak history.");
         historyButton.onClick=[this]{
-            showHistory=!showHistory; historyButton.setButtonText(showHistory?"CURVE":"HISTORY");
+            endCurveEdit();showHistory=!showHistory; historyButton.setButtonText(showHistory?"CURVE":"HISTORY");
             freezeButton.setVisible(showHistory); timeScale.setVisible(showHistory); repaint(plotArea);
         };
         presetSelector.setComponentID("compressor_preset");
@@ -70,11 +71,11 @@ public:
         addChildComponent(freezeButton); addChildComponent(timeScale);
         setVisible(false);
     }
-    ~CompressorPanel() override {stopTimer();}
+    ~CompressorPanel() override {stopTimer();endCurveEdit();}
     void visibilityChanged() override
     {
         if(isVisible()) { lastSequence=0; sawAdvance=false; refreshNow(); startTimerHz(30); }
-        else { stopTimer(); valid=false; sawAdvance=false; }
+        else { endCurveEdit();stopTimer(); valid=false; sawAdvance=false; }
     }
     int refreshIntervalMs() const noexcept {return isTimerRunning()?getTimerInterval():0;}
     bool hasLiveReduction() const noexcept {return valid;}
@@ -84,6 +85,63 @@ public:
     std::uint64_t liveHistoryEnd() const noexcept {return history.end;}
     int historySeconds() const noexcept {return historyView.getSeconds();}
     CompressorTransferModel::Point displayedTransfer(double inputDb) const noexcept {return transfer.at(inputDb);}
+    using CurveField=compressorGraph::Field;
+    juce::Rectangle<float> curveEditBounds() const noexcept {
+        auto a=plotArea.reduced(8);a.removeFromTop(19);
+        return a.withTrimmedLeft(30).withTrimmedBottom(17).withTrimmedRight(10).toFloat();
+    }
+    bool beginCurveEdit(CurveField field) {
+        endCurveEdit();
+        const auto bounds=curveEditBounds();
+        const compressorGraph::Geometry geometry{bounds.getWidth(),bounds.getHeight()};
+        const auto i=curveFieldIndex(field);
+        if(!isVisible()||showHistory||!geometry.valid()||i>=3)return false;
+        auto* p=processor.apvts.getParameter(ids[i]);if(!p)return false;
+        curveDragField=field;curveDragGeometry=geometry;
+        curveExpected=p->getValue();curveStart=p->convertFrom0to1(curveExpected);
+        curveParameter=p;p->beginChangeGesture();repaint(plotArea);return true;
+    }
+    bool updateCurveEdit(double dx,double dy) {
+        if(!curveParameter)return false;
+        if(!std::isfinite(dx)||!std::isfinite(dy)||curveParameter->getValue()!=curveExpected){endCurveEdit();return false;}
+        const float v=curveParameter->convertTo0to1(float(curveDragGeometry.drag(curveDragField,curveStart,dx,dy)));
+        if(v!=curveExpected){
+            curveParameter->setValueNotifyingHost(v);
+            curveExpected=curveParameter->getValue();
+        }
+        refreshCurve();refreshPreset(false);repaint(plotArea);return true;
+    }
+    void endCurveEdit() {
+        if(!curveParameter)return;
+        auto* p=curveParameter;curveParameter=nullptr;curveDragField=CurveField::none;
+        if(p->getValue()!=curveExpected)processor.parameterHistory.invalidate();
+        p->endChangeGesture();repaint(plotArea);
+    }
+    bool curveEditActive() const noexcept {return curveParameter!=nullptr;}
+    void mouseDown(const juce::MouseEvent& event) override {
+        const auto field=curveHit(event.position);
+        if(event.mods.isPopupMenu()){
+            const auto i=curveFieldIndex(field);if(i<3)showHostParameterMenu(knobs[i]);return;
+        }
+        if(event.mods.isLeftButtonDown()&&beginCurveEdit(field))curveMouseStart=event.position;
+    }
+    void mouseDrag(const juce::MouseEvent& event) override {
+        if(curveParameter){const auto d=event.position-curveMouseStart;updateCurveEdit(d.x,d.y);}
+    }
+    void mouseUp(const juce::MouseEvent&) override {endCurveEdit();}
+    void mouseMove(const juce::MouseEvent& event) override {
+        const auto field=curveHit(event.position);
+        setMouseCursor(field==CurveField::ratio?juce::MouseCursor::UpDownResizeCursor:field==CurveField::none?juce::MouseCursor::NormalCursor:juce::MouseCursor::LeftRightResizeCursor);
+    }
+    void mouseExit(const juce::MouseEvent&) override {setMouseCursor(juce::MouseCursor::NormalCursor);}
+    void mouseDoubleClick(const juce::MouseEvent& event) override {
+        if(event.mods.isPopupMenu())return;
+        const auto field=curveHit(event.position);
+        if(!beginCurveEdit(field))return;
+        curveParameter->setValueNotifyingHost(curveParameter->getDefaultValue());
+        curveExpected=curveParameter->getValue();
+        endCurveEdit();refreshCurve();refreshPreset(false);repaint(plotArea);
+    }
     void refreshNow()
     {
         const auto now=juce::Time::getMillisecondCounterHiRes();
@@ -101,15 +159,12 @@ public:
         processor.readCompressorHistory(history,true);
         freezeButton.setEnabled(historyView.isFrozen() || (valid && history.count>0));
         refreshPreset(false);
-        const std::array<double,5> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6),read(ids[3],0),read(ids[6],100)};
-        if(target!=curveTarget) {
-            curveTarget=target;
-            transfer.configure({target[0],target[1],target[2],10,100},target[3],target[4]/100.);
-        }
-        repaint();
+        if(curveParameter&&curveParameter->getValue()!=curveExpected)endCurveEdit();
+        refreshCurve();repaint();
     }
     void resized() override
     {
+        endCurveEdit();
         auto a=getLocalBounds().reduced(12); auto top=a.removeFromTop(28);
         bypass.setBounds(top.removeFromRight(88)); detector.setBounds(top.removeFromRight(84).reduced(2,2));
         sourceSelector.setBounds(top.removeFromRight(100).reduced(2,2));
@@ -145,7 +200,7 @@ public:
         if(showHistory) drawHistory(g); else drawCurve(g);
         drawReduction(g);
         g.setColour(t::textDim);g.setFont(juce::Font(juce::FontOptions(10.f)));
-        g.drawFittedText(showHistory?"IN / OUT: module peaks; GR: internal wet attenuation.":"Static equal-key transfer: wet before makeup; mix+gain before bypass.",noteArea,juce::Justification::centredLeft,1);
+        g.drawFittedText(showHistory?"IN / OUT: module peaks; GR: internal wet attenuation.":"Drag T / R / K. Static equal-key transfer; mix+gain before bypass.",noteArea,juce::Justification::centredLeft,1);
     }
 private:
     using State=juce::AudioProcessorValueTreeState;
@@ -156,10 +211,26 @@ private:
         const auto* p=processor.apvts.getRawParameterValue(id);const double v=p?p->load(std::memory_order_relaxed):fallback;
         return std::isfinite(v)?v:fallback;
     }
+    static std::size_t curveFieldIndex(CurveField f) noexcept {
+        switch(f){case CurveField::threshold:return 0;case CurveField::ratio:return 1;case CurveField::knee:return 2;default:return 3;}
+    }
+    CurveField curveHit(juce::Point<float> pos) const noexcept {
+        if(showHistory)return CurveField::none;
+        const auto b=curveEditBounds();const compressorGraph::Geometry geometry{b.getWidth(),b.getHeight()};
+        return geometry.hit({pos.x-b.getX(),pos.y-b.getY()},curveTarget[0],curveTarget[1],curveTarget[2]);
+    }
+    void refreshCurve(){
+        const std::array<double,5> target{read(ids[0],-18),read(ids[1],2),read(ids[2],6),read(ids[3],0),read(ids[6],100)};
+        if(target!=curveTarget){
+            curveTarget=target;
+            transfer.configure({target[0],target[1],target[2],10,100},target[3],target[4]/100.);
+        }
+    }
     inline static constexpr int customPresetId=100;
     inline static constexpr std::array<const char*,7> presetIds{params::id::compressorThreshold,params::id::compressorRatio,params::id::compressorKnee,params::id::compressorAttack,params::id::compressorRelease,params::id::compressorMix,params::id::compressorDetector};
     void applyPreset(int id)
     {
+        endCurveEdit();
         const auto* preset=dynamics::compressorPresetForId(id);
         if(!preset){refreshPreset(true);return;}
         std::array<juce::RangedAudioParameter*,7> parameters{};
@@ -201,7 +272,7 @@ private:
         g.setColour(t::electricBlue);g.drawFittedText("WET",wetLegend,juce::Justification::centred,1);
         g.setColour(t::cyan);g.drawFittedText("MIX+GAIN",mixedLegend,juce::Justification::centred,1);
         g.setColour(t::textDim);g.drawFittedText("STATIC / dBFS",title,juce::Justification::centredLeft,1);
-        auto graph=a.withTrimmedLeft(30).withTrimmedBottom(17).withTrimmedRight(10).toFloat();
+        auto graph=curveEditBounds();
         if(graph.isEmpty())return;
         const auto px=[&](double db){return graph.getX()+graph.getWidth()*static_cast<float>((db+80.)/80.);};
         const auto py=[&](double db){return graph.getBottom()-graph.getHeight()*static_cast<float>((db+104.)/128.);};
@@ -236,6 +307,19 @@ private:
         }
         g.setColour(t::electricBlue);g.strokePath(wet,juce::PathStrokeType(2.f));
         g.setColour(t::cyan);g.strokePath(mixed,juce::PathStrokeType(1.5f));
+        const compressorGraph::Geometry geometry{graph.getWidth(),graph.getHeight()};
+        if(geometry.valid()){
+            g.setFont(juce::Font(juce::FontOptions(9.f).withStyle("Bold")));
+            for(auto field:{CurveField::threshold,CurveField::ratio,CurveField::knee}){
+                const auto point=geometry.handle(field,curveTarget[0],curveTarget[1],curveTarget[2]);
+                const juce::Rectangle<float> marker{graph.getX()+float(point.x)-7.f,graph.getY()+float(point.y)-7.f,14.f,14.f};
+                const auto colour=field==CurveField::threshold?t::warning:field==CurveField::ratio?t::electricBlue:t::cyan;
+                g.setColour(field==curveDragField?colour:t::background);g.fillEllipse(marker);
+                g.setColour(colour);g.drawEllipse(marker,1.3f);
+                g.setColour(field==curveDragField?t::background:t::text);
+                g.drawText(field==CurveField::threshold?"T":field==CurveField::ratio?"R":"K",marker.toNearestInt(),juce::Justification::centred);
+            }
+        }
     }
     void drawHistory(juce::Graphics& g)
     {
@@ -324,6 +408,12 @@ private:
     std::unique_ptr<State::ComboBoxAttachment> detectorAttachment,sourceAttachment;
     std::array<std::unique_ptr<State::SliderAttachment>,8> attachments;
     CompressorTransferModel transfer;
+    juce::RangedAudioParameter* curveParameter=nullptr;
+    CurveField curveDragField=CurveField::none;
+    compressorGraph::Geometry curveDragGeometry;
+    juce::Point<float> curveMouseStart;
+    float curveExpected=0.f;
+    double curveStart=0.;
     dynamics::CompressorTelemetry::Snapshot snapshot;
     std::uint32_t lastSequence=0;double lastUpdate=0.;bool valid=false,sawAdvance=false;
     juce::Rectangle<int> titleArea,statusArea,noteArea,plotArea,grArea;

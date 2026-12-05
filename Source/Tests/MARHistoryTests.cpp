@@ -74,6 +74,57 @@ void runTest() override {
  edit(input,2.f);expect(p->parameterHistory.canUndo());
  std::thread worker([&]{input->setValueNotifyingHost(input->convertTo0to1(-2.f));});worker.join();
  expect(!e->replayEdit(false));expectWithinAbsoluteError(input->convertFrom0to1(input->getValue()),-2.f,.001f);
+ begin("Compressor graph edits share host gestures, undo and lifecycle");
+ e->setCompressorVisible(true);
+ auto* compressor=dynamic_cast<synthcat::gui::CompressorPanel*>(e->findChildWithID("compressor_panel"));
+ expect(compressor&&compressor->isVisible());
+ if(compressor){
+    using Field=synthcat::gui::CompressorPanel::CurveField;
+    auto bounds=compressor->curveEditBounds();
+    expect(bounds.getWidth()>=80.f&&bounds.getHeight()>=64.f);
+    auto* threshold=p->apvts.getParameter(synthcat::params::id::compressorThreshold);
+    auto* ratio=p->apvts.getParameter(synthcat::params::id::compressorRatio);
+    auto* knee=p->apvts.getParameter(synthcat::params::id::compressorKnee);
+    expect(threshold&&ratio&&knee);
+    if(threshold&&ratio&&knee){
+        const auto original=threshold->getValue();
+        const auto r0=ratio->getValue(),k0=knee->getValue();
+        const auto latency=p->getLatencySamples();
+        {
+            Probe probe(threshold);
+            expect(compressor->beginCurveEdit(Field::threshold));
+            expect(compressor->updateCurveEdit(-bounds.getWidth()/8.,0.));
+            expect(compressor->updateCurveEdit(-bounds.getWidth()/4.,0.));
+            expect(probe.starts==1&&probe.ends==0&&probe.changes>=2);
+            compressor->endCurveEdit();expect(probe.starts==1&&probe.ends==1);
+        }
+        const auto moved=threshold->getValue();
+        expectWithinAbsoluteError(threshold->convertFrom0to1(moved),-38.f,.11f);
+        expectEquals(ratio->getValue(),r0);expectEquals(knee->getValue(),k0);
+        expect(e->replayEdit(false));expectEquals(threshold->getValue(),original);
+        expect(e->replayEdit(true));expectEquals(threshold->getValue(),moved);
+        expect(e->replayEdit(false));expectEquals(threshold->getValue(),original);
+        expect(compressor->beginCurveEdit(Field::ratio));
+        expect(compressor->updateCurveEdit(0.,(bounds.getHeight()-46.)*std::log(2.)/std::log(40.)));
+        compressor->endCurveEdit();expectWithinAbsoluteError(ratio->convertFrom0to1(ratio->getValue()),4.f,.011f);
+        expect(e->replayEdit(false));expectEquals(ratio->getValue(),r0);
+        expect(compressor->beginCurveEdit(Field::knee));
+        expect(compressor->updateCurveEdit(-bounds.getWidth()/32.,0.));
+        compressor->endCurveEdit();expectWithinAbsoluteError(knee->convertFrom0to1(knee->getValue()),11.f,.11f);
+        expect(e->replayEdit(false));expectEquals(knee->getValue(),k0);
+        expect(compressor->beginCurveEdit(Field::threshold));
+        expect(compressor->updateCurveEdit(-bounds.getWidth()/8.,0.));
+        threshold->setValueNotifyingHost(threshold->convertTo0to1(-30.f));
+        expect(!compressor->updateCurveEdit(0.,0.));expect(!compressor->curveEditActive());
+        expect(!e->replayEdit(false));expectWithinAbsoluteError(threshold->convertFrom0to1(threshold->getValue()),-30.f,.11f);
+        expect(compressor->beginCurveEdit(Field::knee));
+        auto* history=dynamic_cast<juce::TextButton*>(compressor->findChildWithID("compressor_history_view"));
+        expect(history!=nullptr);if(history){history->onClick();expect(!compressor->curveEditActive());expect(!compressor->beginCurveEdit(Field::knee));history->onClick();}
+        expect(compressor->beginCurveEdit(Field::ratio));e->setEQVisible(true);expect(!compressor->curveEditActive());
+        expectEquals(p->getLatencySamples(),latency);
+    }
+ }
+ e->setEQVisible(true);
  begin("Host parameter mapping follows selection and never maps latency policies or nonparameter controls");
  auto maps=[&](const char* componentID,const juce::String& parameterID){
      auto* control=findDescendant(*e,componentID);auto* parameter=p->apvts.getParameter(parameterID);

@@ -258,6 +258,10 @@ void runTest() override {
  expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
  modeChoice->setSelectedId(2,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),30.);
  contextualRange->setValue(4.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),4.f,.001f);
+ // Positive dynamic range is incompatible with attenuation-only spectral mode.
+ expect(!panel->setBandMode(nodeSlot,Mode::spectral));expectEquals(raw(nodeSlot,range),4.f);
+ expectEquals(p->apvts.getRawParameterValue(spectralNodeModeId(nodeSlot))->load(),0.f);
+ contextualRange->setValue(-9.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),-9.f,.001f);
  modeChoice->setSelectedId(1,juce::sendNotificationSync);expect(!contextualRange->isVisible()&&contextualRange->getBounds().isEmpty());
  modeChoice->setSelectedId(3,juce::sendNotificationSync);expect(contextualRange->isVisible());expectEquals(contextualRange->getMaximum(),0.);
  contextualRange->setValue(-9.,juce::sendNotificationSync);expectWithinAbsoluteError(raw(nodeSlot,range),-9.f,.001f);
