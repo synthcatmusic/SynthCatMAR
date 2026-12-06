@@ -258,6 +258,8 @@ public:
     }
     bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
     void enableRenderProfiling(bool enabled) noexcept {renderProfiler.enable(enabled);}
+    // Diagnostic A/B only: message thread, no host parameter or saved state.
+    void useCachedTextForBenchmark(bool enabled) noexcept {benchmarkCachedText=enabled;}
     fineq::RenderStats renderStatistics() const noexcept {return renderProfiler.stats();}
     void refreshNow(bool pollTelemetry=true){
         const auto timing=renderProfiler.refreshing();
@@ -1152,6 +1154,11 @@ private:
     struct NodeDrawGeometry {juce::Point<float> centre;juce::Path arrow;bool visible=false;};
     void drawCachedText(fineq::TextLayoutCache& entry,juce::Graphics& g,const juce::String& text,
                         juce::Rectangle<float> area,juce::Justification align,bool fitted=false){
+        if(!benchmarkCachedText){
+            if(fitted)g.drawFittedText(text,area.getSmallestIntegerContainer(),align,1);
+            else g.drawText(text,area,align);
+            return;
+        }
         if(const auto hit=entry.draw(g,text,area,align,fitted))renderProfiler.textLayout(*hit);
     }
     void drawNodes(juce::Graphics& g,const EQGraphScale& scale){
@@ -1329,6 +1336,7 @@ private:
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
     fineq::RenderProfiler renderProfiler;
+    bool benchmarkCachedText=true;
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     std::array<SpectralPaths,2> spectralPaths;

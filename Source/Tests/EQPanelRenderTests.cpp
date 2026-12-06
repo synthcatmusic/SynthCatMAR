@@ -4,7 +4,54 @@
 #include <chrono>
 #include <thread>
 #include <cstdlib>
+#include <typeinfo>
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+#endif
 namespace {
+// CPU time of the calling thread only (kernel+user); Windows accounting
+// is quantised, so aggregate across pairs instead of inferring individual stalls.
+std::optional<double> fineqThreadCpuMs(){
+#if JUCE_WINDOWS
+    FILETIME creation{},exitTime{},kernel{},user{};
+    if(!::GetThreadTimes(::GetCurrentThread(),&creation,&exitTime,&kernel,&user))return {};
+    const auto ticks=[](const FILETIME& t){
+        return (std::uint64_t(t.dwHighDateTime)<<32)|std::uint64_t(t.dwLowDateTime);
+    };
+    return double(ticks(kernel)+ticks(user))*0.0001;
+#else
+    return {};
+#endif
+}
+struct FineQSnapshotSample{
+    double wallMs=0.,pixelReadMs=0.;
+    std::optional<double> cpuMs;
+    bool valid=false;
+};
+FineQSnapshotSample fineqSnapshot(synthcat::gui::EQPanel& panel,float scale,const juce::ImageType& type,bool cached){
+    panel.useCachedTextForBenchmark(cached);
+    const auto cpuStart=fineqThreadCpuMs();
+    const auto start=std::chrono::steady_clock::now();
+    auto image=panel.createComponentSnapshot(panel.getLocalBounds(),true,scale,type);
+    const auto end=std::chrono::steady_clock::now();
+    const auto cpuEnd=fineqThreadCpuMs();
+    FineQSnapshotSample sample;
+    sample.wallMs=std::chrono::duration<double,std::milli>(end-start).count();
+    if(cpuStart&&cpuEnd&&*cpuEnd>=*cpuStart)sample.cpuMs=*cpuEnd-*cpuStart;
+    sample.valid=image.isValid();
+    if(sample.valid){
+        const auto readStart=std::chrono::steady_clock::now();
+        // One pixel may trigger a native image transfer; this is a readback
+        // probe, not proof of GPU completion or a full image copy benchmark.
+        const auto pixel=image.getPixelAt(image.getWidth()/2,image.getHeight()/2);
+        sample.pixelReadMs=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-readStart).count();
+        juce::ignoreUnused(pixel);
+    }
+    return sample;
+}
 class EQPanelRenderTests final:public synthcat::test::SynthCatTest {
 public:EQPanelRenderTests():SynthCatTest("Phase 8.10a: automatic EQ panel offscreen"){}
 void runTest() override {
@@ -555,6 +602,74 @@ void runTest() override {
             expect(zoomed.nodeGeometryMisses>repeated.nodeGeometryMisses,"viewport change rebuilds node geometry");
             panel->enableRenderProfiling(false);panel->resetFrequencyView();
         }
+        begin("FineQ controlled snapshot backend and text layout A/B");
+        // Preserve the production/default path and fixture dimensions.
+        const auto originalSize=e->getBounds();
+        const auto originalVertical=12.;
+        panel->setVerticalRange(30.);
+        juce::SoftwareImageType software;
+        juce::NativeImageType native;
+        const auto reportContext=[&](const char* name,const juce::ImageType& type){
+            juce::Image image(juce::Image::ARGB,32,32,true,type);
+            expect(image.isValid());
+            if(image.isValid()){
+                juce::Graphics g(image);
+                logMessage("FineQ A/B context "+juce::String(name)+": "+juce::String(typeid(g.getInternalContext()).name()));
+            }
+        };
+        reportContext("software",software);reportContext("native",native);
+        using synthcat::gui::fineq::TimingWindow;
+        constexpr unsigned pairsPerCase=20;
+        for(const auto size:{juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+            e->setSize(size.x,size.y);panel->resetFrequencyView();panel->refreshNow();
+            for(float scale:{1.f,1.25f,2.f}){
+                for(bool nativeTarget:{false,true}){
+                    const juce::ImageType& type=nativeTarget?static_cast<const juce::ImageType&>(native):static_cast<const juce::ImageType&>(software);
+                    const auto label=juce::String(nativeTarget?"native":"software")+" editor="+juce::String(size.x)+"x"+juce::String(size.y)+" panel="+juce::String(panel->getWidth())+"x"+juce::String(panel->getHeight())+" scale="+juce::String(scale,2);
+                    std::array<TimingWindow,2> wall,cpu,readback;
+                    unsigned accepted=0,rejected=0;
+                    // Warm both modes; do not time initial glyph/geometry setup.
+                    for(bool cached:{false,true}){
+                        feedMixed();
+                        expect(fineqSnapshot(*panel,scale,type,cached).valid);
+                    }
+                    for(unsigned pair=0;pair<pairsPerCase;++pair){
+                        feedMixed();
+                        const auto waitLimit=std::chrono::steady_clock::now()+std::chrono::seconds(2);
+                        while(!ready()&&std::chrono::steady_clock::now()<waitLimit){feedMixed();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+                        if(!ready()){++rejected;continue;}
+                        std::array<FineQSnapshotSample,2> samples;
+                        // Counterbalance A/B order. No audio feed, refresh,
+                        // resize or user input between the two snapshots.
+                        const unsigned first=(pair+unsigned(nativeTarget))%2;
+                        samples[first]=fineqSnapshot(*panel,scale,type,first!=0);
+                        samples[1-first]=fineqSnapshot(*panel,scale,type,first==0);
+                        expect(samples[0].valid&&samples[1].valid);
+                        if(!ready()||!samples[0].valid||!samples[1].valid){++rejected;continue;}
+                        ++accepted;
+                        for(unsigned mode=0;mode<2;++mode){
+                            wall[mode].add(samples[mode].wallMs);
+                            readback[mode].add(samples[mode].pixelReadMs);
+                            if(samples[0].cpuMs&&samples[1].cpuMs)cpu[mode].add(*samples[mode].cpuMs);
+                        }
+                    }
+                    expect(accepted+rejected==pairsPerCase);
+                    expect(accepted>0,"A/B requires at least one valid live pair");
+                    logMessage("FineQ A/B "+label+" accepted/rejected: "+juce::String(accepted)+" / "+juce::String(rejected));
+                    for(unsigned mode=0;mode<2;++mode){
+                        const auto w=wall[mode].summary(),c=cpu[mode].summary(),r=readback[mode].summary();
+                        expect(w.count==accepted&&r.count==accepted);
+                        expect(c.count==cpu[1-mode].summary().count);
+                        logMessage("FineQ A/B "+label+(mode?" cached":" JUCE")+" snapshot wall mean/P95/max ms: "+juce::String(w.meanMs,3)+" / "+juce::String(w.p95Ms,3)+" / "+juce::String(w.maxMs,3)+"; over 16.67 ms: "+juce::String(static_cast<int>(w.overBudget))+" / "+juce::String(static_cast<int>(w.count))+"; thread CPU mean ms: "+(c.count?juce::String(c.meanMs,3):juce::String("unavailable"))+"; CPU samples: "+juce::String(static_cast<int>(c.count))+"; pixel read mean/P95 ms: "+juce::String(r.meanMs,3)+" / "+juce::String(r.p95Ms,3));
+                    }
+                }
+            }
+        }
+        panel->useCachedTextForBenchmark(true);
+        e->setSize(originalSize.getWidth(),originalSize.getHeight());
+        panel->setVerticalRange(originalVertical);panel->resetFrequencyView();panel->refreshNow();
+        expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+        expectEquals(p->getLatencySamples(),spectralLatency);
     }
  }
  begin("MAR global parameter history across module views");
