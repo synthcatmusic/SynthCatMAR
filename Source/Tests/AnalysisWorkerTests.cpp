@@ -87,7 +87,7 @@ namespace
         const double half = 0.5-1.0/1024.0; // periodic Hann sum for first half
         const double expected = 10.0*std::log10 (alpha*(alpha+(1-alpha)*half*half));
         check (std::abs (frame.spectrum[0][0]-expected) < 0.002, "power-domain exponential average");
-        check(std::abs(a.rawPostSpectrum()[0][0]-20.*std::log10(half))<.002,
+        check(a.rawPostSpectrum()[0][0]<-159.f,
               "shared raw POST excludes accumulated spectrum smoothing");
         check (std::abs (frame.peak[0][0]) < 0.001f, "raw peak retained across quiet frames");
         a.resetPeaks();

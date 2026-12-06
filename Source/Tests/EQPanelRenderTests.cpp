@@ -108,6 +108,51 @@ void runTest() override {
     if(panel->floatingControlsActive())expect(!island->getBounds().intersects(inspector->getBounds()));else expect(!island->isVisible());
     panel->setFloatingControls(false);expect(!floatButton->getToggleState()&&!island->isVisible());expect(panel->graphBounds()==openGraph);expect(hzControl->getSliderStyle()==juce::Slider::LinearHorizontal);
  }
+ begin("Instance Manager is scoped, view-only and fits supported editor sizes");
+ {
+    using R=synthcat::dsp::InstanceSpectrumRegistry;
+    using V=synthcat::gui::FineQInstancePanel;
+    auto* manager=dynamic_cast<V*>(panel->findChildWithID("eq_instance_panel"));
+    auto* button=dynamic_cast<juce::TextButton*>(panel->findChildWithID("eq_instance_toggle"));
+    expect(manager&&button);if(manager&&button){
+        EQPresetState before,after;expect(captureEQPreset(p->apvts,before));const int latency=p->getLatencySamples();
+        expect(p->requestedInstanceGroup()==0&&!manager->isVisible());
+        panel->setInstanceVisible(true);expect(manager->isVisible()&&button->getToggleState());
+        auto* group=dynamic_cast<juce::ComboBox*>(manager->findChildWithID("eq_instance_group"));
+        expect(group!=nullptr);
+        for(auto size:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+            e->setSize(size.x,size.y);
+            expect(panel->getLocalBounds().contains(manager->getBounds())&&!manager->getBounds().isEmpty());
+            expect(panel->getLocalBounds().contains(button->getBounds())&&!button->getBounds().intersects(manager->getBounds()));
+            for(const auto* id:{"eq_instance_group","eq_instance_peer","eq_instance_overlay","eq_instance_collisions","eq_instance_close"}){
+                const auto* c=manager->findChildWithID(id);expect(c&&c->isVisible()&&!c->getBounds().isEmpty()&&manager->getLocalBounds().contains(c->getBounds()),juce::String(id));
+            }
+            auto im=e->createComponentSnapshot(e->getLocalBounds(),true,1.f);
+            expectEquals(im.getWidth(),size.x);expectEquals(im.getHeight(),size.y);
+            if(const auto* dir=std::getenv("SYNTHCAT_SCREENSHOT_DIR")){juce::File f{juce::String(dir)};f.createDirectory();auto target=f.getChildFile("editor_instances_"+juce::String(size.x)+"x"+juce::String(size.y)+".png");target.deleteFile();if(auto out=target.createOutputStream())juce::PNGImageFormat().writeImageToStream(im,*out);}
+        }
+        auto lease=synthcat::dsp::instanceSpectrumRegistry().join(201);
+        auto other=synthcat::dsp::instanceSpectrumRegistry().join(202);
+        expect(bool(lease)&&bool(other));
+        if(group)group->setSelectedId(202,juce::sendNotificationSync);else manager->setGroup(201);
+        expectEquals(p->requestedInstanceGroup(),201u);
+        const auto until=R::Clock::now()+std::chrono::seconds(5);
+        while(R::Clock::now()<until){manager->poll(true);if(manager->viewModel().membership().member)break;std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+        expect(manager->viewModel().membership().member&&manager->viewModel().membership().peers.count==1);
+        expect(!manager->selectPeer(other.id()));
+        R::Spectrum spectrum;spectrum.sampleRate=48000.;spectrum.fftSize=4096;spectrum.db.fill(-20.f);
+        expect(lease.publish(lease.beginStream(),1,spectrum,R::Clock::now()));
+        expect(manager->selectPeer(lease.id()));expect(manager->viewModel().remoteSpectrum().fresh);
+        manager->setOverlay(true);expect(manager->overlayActive());
+        panel->setInstanceVisible(false);expect(!manager->isVisible()&&!button->getToggleState());expectEquals(p->requestedInstanceGroup(),201u);
+        panel->setInstanceVisible(true);expectEquals(manager->viewModel().selection(),lease.id());
+        panel->setMatchVisible(true);expect(!manager->isVisible());panel->setMatchVisible(false);
+        panel->setInstanceVisible(true);expect(manager->setGroup(202));expect(manager->viewModel().selection()==0);
+        expect(!manager->selectPeer(lease.id()));expect(manager->setGroup(0));expect(!manager->overlayActive());
+        manager->setOverlay(false);panel->setInstanceVisible(false);
+        expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(before),encodeEQPreset(after));expectEquals(p->getLatencySamples(),latency);
+    }
+ }
  begin("FineQ contextual creation writes only the selected free slot");
  using synthcat::gui::fineq::Mode;
  EQPresetState before,after;expect(captureEQPreset(p->apvts,before));const int latency=p->getLatencySamples();
