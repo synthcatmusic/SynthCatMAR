@@ -672,6 +672,36 @@ void runTest() override {
         expectEquals(p->getLatencySamples(),spectralLatency);
     }
  }
+ begin("FineQ live paint monitor is opt-in and does not change processor state");
+ {
+    const auto* perf=panel->findChildWithID("eq_performance_monitor");
+    expect(perf!=nullptr);
+    const auto size=e->getBounds();
+    for(const auto dims:{juce::Point<int>(880,560),juce::Point<int>(1000,580),juce::Point<int>(1400,800)}){
+        e->setSize(dims.x,dims.y);
+        if(perf){
+            expect(!perf->getBounds().isEmpty()&&panel->getLocalBounds().contains(perf->getBounds()));
+            for(const auto* id:{"eq_status","eq_fineq_branding","eq_instance_toggle","eq_match_toggle"}){
+                const auto* c=panel->findChildWithID(id);expect(c!=nullptr);
+                if(c)expect(!perf->getBounds().intersects(c->getBounds()));
+            }
+        }
+    }
+    e->setSize(size.getWidth(),size.getHeight());
+    expect(!panel->performanceCaptureStats().active);
+    const auto latency=p->getLatencySamples();
+    expect(captureEQPreset(p->apvts,before));
+    panel->startPerformanceCapture();expect(panel->performanceCaptureStats().active);
+    expect(panel->performanceCaptureStats().totalPaints==0);
+    if(!panel->isShowing()){
+        expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
+        expect(panel->performanceCaptureStats().totalPaints==0,"unattached snapshot excluded from live capture");
+    }
+    expect(panel->performanceCaptureReport().contains("Not presented FPS"));
+    panel->stopPerformanceCapture();expect(!panel->performanceCaptureStats().active);
+    expect(captureEQPreset(p->apvts,after));expectEquals(encodeEQPreset(after),encodeEQPreset(before));
+    expectEquals(p->getLatencySamples(),latency);
+ }
  begin("MAR global parameter history across module views");
  auto* input=p->apvts.getParameter(synthcat::params::id::inputGain);
  auto* drive=p->apvts.getParameter(synthcat::params::id::limiterDrive);

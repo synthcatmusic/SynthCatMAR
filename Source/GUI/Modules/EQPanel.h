@@ -20,6 +20,7 @@
 #include "FineQInstancePanel.h"
 #include "FineQPreparedGeometry.h"
 #include "FineQRenderProfiler.h"
+#include "FineQLivePaintMonitor.h"
 #include "FineQTextLayoutCache.h"
 #include <chrono>
 #include <vector>
@@ -169,6 +170,9 @@ public:
         instancePanel.onClose=[this]{setInstanceVisible(false);};
         instancePanel.onChanged=[this]{updateInstanceButton();repaint();};
         addAndMakeVisible(instanceButton);addChildComponent(instancePanel);instancePanel.setVisible(false);
+        perfButton.setComponentID("eq_performance_monitor");perfButton.setTitle("FineQ paint diagnostics");
+        perfButton.setTooltip("Start or stop a graph-paint capture; copy the report. Not display FPS.");
+        perfButton.onClick=[this]{showPerformanceMenu();};addAndMakeVisible(perfButton);
         verticalRange.addItemList({juce::String::fromUTF8("\xc2\xb1")+"3 dB",juce::String::fromUTF8("\xc2\xb1")+"6 dB",juce::String::fromUTF8("\xc2\xb1")+"12 dB",juce::String::fromUTF8("\xc2\xb1")+"30 dB"},1);
         verticalRange.setComponentID("eq_vertical_range");verticalRange.setTitle("Graph gain scale");verticalRange.setTooltip("Visual gain range only; stored gains and host latency are unchanged.");
         verticalRange.setSelectedId(4,juce::dontSendNotification);verticalRange.onChange=[this]{const int i=verticalRange.getSelectedId();if(i>=1&&i<=4)setVerticalRange(verticalChoices[unsigned(i-1)]);};addAndMakeVisible(verticalRange);
@@ -203,18 +207,18 @@ public:
         setWantsKeyboardFocus(true);refreshNow();
     }
     ~EQPanel() override {matchPanel.shutdown();processor.stopBandSolo();stopTimer();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);endGestures();}
-    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{setMatchVisible(false);setInstanceVisible(false);stopTimer();renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
+    void visibilityChanged() override {if(isVisible()){refreshNow();telemetryNextTick=false;startTimerHz(60);}else{setMatchVisible(false);setInstanceVisible(false);stopTimer();renderProfiler.breakCadence();livePaint.suspend();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     void parentHierarchyChanged() override {visibilityChanged();}
     void setMatchVisible(bool show){
         matchButton.setToggleState(show,juce::dontSendNotification);
-        if(show){setInstanceVisible(false);endGestures();cancelSketch();cancelSpectrumGrab();processor.stopBandSolo();}
+        if(show){livePaint.suspend();setInstanceVisible(false);endGestures();cancelSketch();cancelSpectrumGrab();processor.stopBandSolo();}
         matchPanel.setOpen(show);
         if(show)matchPanel.toFront(false);
         repaint();
     }
     void setInstanceVisible(bool show){
         instanceButton.setToggleState(show,juce::dontSendNotification);
-        if(show){setMatchVisible(false);endGestures();cancelSketch();cancelSpectrumGrab();processor.stopBandSolo();}
+        if(show){livePaint.suspend();setMatchVisible(false);endGestures();cancelSketch();cancelSpectrumGrab();processor.stopBandSolo();}
         const bool changed=instancePanel.isVisible()!=show;
         instancePanel.setOpen(show);
         sketch.setEnabled(!show);
@@ -258,6 +262,29 @@ public:
     }
     bool hasProgrammeSpectrum() const noexcept {return spectrumValid;}
     void enableRenderProfiling(bool enabled) noexcept {renderProfiler.enable(enabled);}
+    // Development capture only; never saved or exposed as an audio parameter.
+    void startPerformanceCapture(){livePaint.start();lastPerfUpdate=0.;updatePerformanceButton();}
+    void stopPerformanceCapture(){livePaint.stop();updatePerformanceButton();}
+    fineq::LivePaintMonitor::Report performanceCaptureStats() const noexcept {return livePaint.report(perfNow());}
+    juce::String performanceCaptureReport() const {
+        const auto r=performanceCaptureStats();
+        const auto count=[](std::uint64_t v){return juce::String(static_cast<juce::uint64>(v));};
+        const auto timing=[&](const char* name,const fineq::TimingSummary& s){
+            return juce::String(name)+" (last "+count(s.count)+") mean/P95/P99/max ms: "+
+                juce::String(s.meanMs,3)+" / "+juce::String(s.p95Ms,3)+" / "+juce::String(s.p99Ms,3)+" / "+juce::String(s.maxMs,3)+"\n";
+        };
+        juce::String out="FineQ live graph paint diagnostic\n";
+        out+="Panel at report: "+juce::String(getWidth())+"x"+juce::String(getHeight())+" logical px\n";
+        out+="State: "+juce::String(r.active?(r.recent?"capturing":"waiting/paused"):"stopped")+"\n";
+        out+="Paint calls: "+count(r.totalPaints)+"; intervals: "+count(r.totalIntervals)+"\n";
+        out+="Rolling paint calls/s: "+(r.interval.count?juce::String(r.cadence,2):juce::String("unavailable"))+"\n";
+        out+=timing("Paint",r.paint)+timing("Start-to-start interval",r.interval);
+        out+="Session paints >16.67 ms: "+count(r.slowPaints)+" / "+count(r.totalPaints)+"\n";
+        out+="Session intervals >16.67 ms: "+count(r.slowIntervals)+" / "+count(r.totalIntervals)+"\n";
+        out+="Session max paint/interval ms: "+juce::String(r.maxPaintMs,3)+" / "+juce::String(r.maxIntervalMs,3)+"\n";
+        out+="Scope: EQPanel::paint with graph clip intersection while showing; partial paints possible. Not presented FPS, GPU time or child paint. Hidden/overlay gaps excluded.\n";
+        return out;
+    }
     // Diagnostic A/B only: message thread, no host parameter or saved state.
     void useCachedTextForBenchmark(bool enabled) noexcept {benchmarkCachedText=enabled;}
     fineq::RenderStats renderStatistics() const noexcept {return renderProfiler.stats();}
@@ -377,7 +404,9 @@ public:
         auto top=rect(l.header);bypass.setBounds(top.removeFromRight(76));budget.setBounds(top.removeFromRight(std::min(156,top.getWidth()/2)).reduced(2,0));phase.setBounds(top.removeFromRight(std::min(130,top.getWidth()/2)).reduced(2,0));floatControls.setBounds(top.removeFromRight(std::min(60,std::max(0,top.getWidth()-110))).reduced(1,1));
         auto presetRow=rect(l.presets);sketch.setBounds(presetRow.removeFromRight(std::min(66,presetRow.getWidth()/5)).reduced(1,1));grab.setBounds(presetRow.removeFromRight(52).reduced(1,1));solo.setBounds(presetRow.removeFromRight(52).reduced(1,1));openPreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));savePreset.setBounds(presetRow.removeFromRight(54).reduced(1,1));favourite.setBounds(presetRow.removeFromRight(32).reduced(1,1));nextPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));previousPreset.setBounds(presetRow.removeFromRight(25).reduced(1,1));presetSearch.setBounds(presetRow.removeFromLeft(std::min(130,presetRow.getWidth()/3)).reduced(1,1));presetChoice.setBounds(presetRow.reduced(1,1));
         advanced.setBounds(rect(l.advanced).reduced(1,1));auto spectrumRow=rect(l.tools);verticalRange.setBounds(spectrumRow.removeFromRight(std::min(86,spectrumRow.getWidth()/4)).reduced(1,1));spectrumChoice.setBounds(spectrumRow.removeFromLeft(std::min(122,spectrumRow.getWidth()/2)).reduced(1,1));cuts.setBounds(spectrumRow.removeFromLeft(std::min(128,std::max(0,spectrumRow.getWidth()-144))).reduced(1,1));onlyFavourites.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));compareA.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));compareB.setBounds(spectrumRow.removeFromLeft(24).reduced(1,1));copyCompare.setBounds(spectrumRow.removeFromLeft(48).reduced(1,1));
-        auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);matchButton.setBounds(footer.removeFromRight(std::min(86,footer.getWidth()/3)).reduced(2,5));instanceButton.setBounds(footer.removeFromRight(std::min(94,footer.getWidth()/3)).reduced(2,5));logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);status.setBounds(footer.reduced(0,4));
+        auto footer=rect(l.footer);auto mark=footer.removeFromRight(142);matchButton.setBounds(footer.removeFromRight(std::min(86,footer.getWidth()/3)).reduced(2,5));instanceButton.setBounds(footer.removeFromRight(std::min(94,footer.getWidth()/3)).reduced(2,5));logoBounds=mark.removeFromRight(78).reduced(2,1);branding.setBounds(mark);
+        const int perfWidth=std::min(66,std::max(0,footer.getWidth()-64));
+        perfButton.setBounds(footer.removeFromRight(perfWidth>=42?perfWidth:0).reduced(2,5));status.setBounds(footer.reduced(0,4));
         inspector.setBounds(rect(l.inspector));graph=rect(l.graph).toFloat();
         const auto initial=fineq::defaultBandIsland(l.graph);
         const bool nextFloating=floatingRequested&&l.bandSelect.empty()&&!initial.empty();
@@ -400,6 +429,8 @@ public:
     }
     void paint(juce::Graphics& g) override {
         const auto timing=renderProfiler.painting();
+        LivePaintScope liveScope(livePaint,livePaint.running()&&isShowing()&&!graph.isEmpty()&&
+            !matchPanel.isVisible()&&!instancePanel.isVisible()&&g.clipRegionIntersects(graph.getSmallestIntegerContainer()));
         auto phases=renderProfiler.paintPhases();
         g.fillAll(theme::panel);g.setColour(theme::text);g.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));g.drawText("EQUALIZER",10,10,110,24,juce::Justification::centredLeft);
         if(fineqLogo.isValid())g.drawImageWithin(fineqLogo,logoBounds.getX(),logoBounds.getY(),logoBounds.getWidth(),logoBounds.getHeight(),juce::RectanglePlacement::centred);
@@ -992,7 +1023,9 @@ private:
                     else{juce::MemoryBlock bytes;input.readIntoMemoryBlock(bytes,256*1024+1);eq::EQPresetState next;const auto result=bytes.getSize()==0||bytes.getSize()>256*1024?juce::Result::fail("Preset exceeds 256 KiB"):eq::decodeEQPreset(juce::String::fromUTF8(static_cast<const char*>(bytes.getData()),int(bytes.getSize())),next);if(result.wasOk())safe->loadPreset(next);else safe->showPresetMessage(result.getErrorMessage());}}
             }safe->presetChooser.reset();});
     }
-    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);}else{setMatchVisible(false);setInstanceVisible(false);telemetryNextTick=true;renderProfiler.breakCadence();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
+    void timerCallback() override {if(isShowing()){const bool poll=telemetryNextTick;telemetryNextTick=!telemetryNextTick;refreshNow(poll);
+        if(livePaint.running()&&perfNow()-lastPerfUpdate>=500.)updatePerformanceButton();
+    }else{setMatchVisible(false);setInstanceVisible(false);telemetryNextTick=true;renderProfiler.breakCadence();livePaint.suspend();processor.setEQProgrammeEnabled(false);processor.selectEQSpectralDetail(eq::slotCount);spectrumValid=false;cancelSpectrumGrab();endGestures();hasLive=false;}}
     static float read(const std::atomic<float>* p,float fallback) noexcept {const auto v=p?p->load(std::memory_order_relaxed):fallback;return std::isfinite(v)?v:fallback;}
     void readControls() noexcept {
         controls.fixed.base.phase=read(phaseRaw,0);controls.budgetChoice=read(budgetRaw,0);
@@ -1335,6 +1368,41 @@ private:
     std::unique_ptr<APVTS::ComboBoxAttachment> phaseAttach,budgetAttach;std::unique_ptr<APVTS::ButtonAttachment> bypassAttach;
     EQInspector inspector;
     EQSpectrumWorker spectrumWorker;eq::EQProgrammeFrame programmeFrame;EQSpectrumResult spectrum;fineq::AnalyzerDisplay analyzerDisplay;fineq::AnalyzerMotion analyzerMotion;bool spectrumValid=false;std::chrono::steady_clock::time_point lastSpectrum{};
+    static double perfNow() noexcept {
+        return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    }
+    class LivePaintScope {
+    public:
+        LivePaintScope(fineq::LivePaintMonitor& m,bool enabled) noexcept:monitor(enabled&&m.begin(perfNow())?&m:nullptr){}
+        ~LivePaintScope(){if(monitor)monitor->end(perfNow());}
+        LivePaintScope(const LivePaintScope&)=delete;LivePaintScope& operator=(const LivePaintScope&)=delete;
+    private:fineq::LivePaintMonitor* monitor;
+    };
+    void updatePerformanceButton(){
+        lastPerfUpdate=perfNow();
+        const auto r=livePaint.report(lastPerfUpdate);
+        const auto name=r.active?(r.recent&&r.interval.count?"P "+juce::String(r.cadence,0):juce::String("P --")):juce::String("Perf");
+        if(perfButton.getButtonText()!=name)perfButton.setButtonText(name);
+        perfButton.setTooltip(r.active?performanceCaptureReport():juce::String("Start or copy a graph paint diagnostic. Not display FPS."));
+    }
+    void showPerformanceMenu(){
+        juce::PopupMenu menu;
+        const bool active=livePaint.running();
+        menu.addItem(1,active?"Reset capture":"Start capture");
+        menu.addItem(2,"Stop and copy report",active);
+        menu.addItem(3,"Copy current report",active||performanceCaptureStats().totalPaints>0);
+        auto safe=juce::Component::SafePointer<EQPanel>(this);
+        menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(&perfButton),[safe](int result){
+            if(auto* panel=safe.getComponent()){
+                if(result==1)panel->startPerformanceCapture();
+                if(result==2)panel->stopPerformanceCapture();
+                if(result==2||result==3)juce::SystemClipboard::copyTextToClipboard(panel->performanceCaptureReport());
+            }
+        });
+    }
+    fineq::LivePaintMonitor livePaint;
+    double lastPerfUpdate=0.;
+    juce::TextButton perfButton{"Perf"};
     fineq::RenderProfiler renderProfiler;
     bool benchmarkCachedText=true;
     std::vector<GridTick> gridTicks;
