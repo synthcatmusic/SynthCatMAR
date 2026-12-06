@@ -46,6 +46,7 @@ namespace synthcat::dsp
         }
 
         void resetPeaks() noexcept { peakReady = false; }
+        const auto& rawPostSpectrum() const noexcept {return rawPost;}
 
         template <class Publish>
         void push (const AnalysisSample& s, std::uint64_t dropped, Publish publish) noexcept
@@ -69,6 +70,7 @@ namespace synthcat::dsp
                 for (std::size_t k = 0; k < bins.size(); ++k)
                 {
                     const auto raw = static_cast<float> (bins[k]);
+                    if(ch>=2)rawPost[ch-2][k]=raw;
                     frame.peak[ch][k] = peakReady ? std::max (frame.peak[ch][k], raw) : raw;
                     if (frame.smoothed)
                     {
@@ -97,6 +99,7 @@ namespace synthcat::dsp
         std::array<std::array<float, AnalysisFrame::maxFftSize>, 4> samples {};
         std::array<std::array<double, AnalysisFrame::maxBins>, 4> average {};
         AnalysisFrame frame;
+        std::array<std::array<float, AnalysisFrame::maxBins>,2> rawPost{};
         std::size_t filled = 0;
         std::uint64_t next = 0;
         double rate = 0.0, alpha = 0.0;
@@ -161,6 +164,9 @@ namespace synthcat::dsp
         bool instanceSharingRequested() const noexcept {return instancePublication.sharingRequested();}
         InstanceSpectrumRegistry::Id instanceIdentity() const noexcept {return instancePublication.identity();}
         InstanceSpectrumRegistry::Snapshot readInstancePeers(){return instancePublication.peers();}
+        bool requestInstanceGroup(unsigned group) noexcept {return instancePublication.requestGroup(group);}
+        unsigned requestedInstanceGroup() const noexcept {return instancePublication.requestedGroup();}
+        InstanceSpectrumRegistry::GroupView readInstanceGroup(){return instancePublication.groupView();}
         void finish (const float* left, const float* right, std::uint32_t count) noexcept
         { if (ready) capture.finish (left, right, count); }
         bool readSnapshot (AnalysisFrame& frame) noexcept { return mailbox.readWith (frame, copyActiveAnalysisFrame); }
@@ -214,7 +220,7 @@ namespace synthcat::dsp
                     {
                         copyActiveAnalysisFrame (mailbox.beginWrite(), frame); mailbox.publish();
                         if(!frame.valid)instancePublication.gap();
-                        else instancePublication.frame(frame.spectrum[2].data(),frame.spectrum[3].data(),
+                        else instancePublication.frame(assembler.rawPostSpectrum()[0].data(),assembler.rawPostSpectrum()[1].data(),
                             frame.length,frame.sampleRate,frame.endPosition,InstanceSpectrumRegistry::Clock::now());
                     });
                 }

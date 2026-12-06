@@ -87,6 +87,8 @@ namespace
         const double half = 0.5-1.0/1024.0; // periodic Hann sum for first half
         const double expected = 10.0*std::log10 (alpha*(alpha+(1-alpha)*half*half));
         check (std::abs (frame.spectrum[0][0]-expected) < 0.002, "power-domain exponential average");
+        check(std::abs(a.rawPostSpectrum()[0][0]-20.*std::log10(half))<.002,
+              "shared raw POST excludes accumulated spectrum smoothing");
         check (std::abs (frame.peak[0][0]) < 0.001f, "raw peak retained across quiet frames");
         a.resetPeaks();
         for (std::uint64_t i = 2048; i < 2560; ++i) dc (i, 0.0f);
@@ -166,6 +168,15 @@ namespace
         feed(true);check(waitFor([&]{return !freshPeer();}),"offline invalidates previous spectrum");
         check(!freshPeer(),"no offline spectrum");
         feed(false);check(waitFor(freshPeer),"online resume publishes only new frames");
+        const auto oldId=worker.instanceIdentity();
+        check(worker.requestInstanceGroup(19),"switch sharing group");
+        check(waitFor([&]{return worker.instanceIdentity()!=0&&worker.instanceIdentity()!=oldId&&
+            worker.readInstanceGroup().member&&worker.readInstanceGroup().group==19;}),"new group has distinct identity");
+        check(worker.readInstancePeers().count==0&&remote->readInstancePeers().count==0,"different groups do not discover one another");
+        check(!worker.readInstanceGroup().local.fresh,"new group has no previous spectrum");
+        check(remote->requestInstanceGroup(19),"remote joins same explicit group");
+        check(waitFor([&]{return remote->readInstancePeers().count==1;}),"same group discovers worker");
+        feed(false);check(waitFor(freshPeer),"new group receives fresh eligible windows");
         worker.requestInstanceSharing(false);
         check(waitFor([&]{return worker.instanceIdentity()==0&&remote->readInstancePeers().count==0;}),"disable retires registration");
         worker.stop();remote->stop();

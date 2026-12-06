@@ -38,11 +38,22 @@ class InstanceSpectrumPublisher final {
 public:
     explicit InstanceSpectrumPublisher(R& r):registry(r){}
     static_assert(std::atomic<std::uint64_t>::is_always_lock_free,"audio tag must be lock-free");
-    void requestSharing(bool enable) noexcept {
+    // Group 0 disables sharing. A changed group increments the upper 24-bit
+    // generation so queued captures from any previous membership are rejected.
+    bool requestGroup(unsigned group) noexcept {
+        if(group>R::maxGroup)return false;
         auto old=request.load(std::memory_order_relaxed);
-        while(bool(old&1u)!=enable&&!request.compare_exchange_weak(old,old+1u,std::memory_order_release,std::memory_order_relaxed)){}
+        while((old&255u)!=group){
+            const auto next=((old+256u)&0xffffff00u)|group;
+            if(request.compare_exchange_weak(old,next,std::memory_order_release,std::memory_order_relaxed))break;
+        }
+        return true;
     }
-    bool sharingRequested() const noexcept{return (request.load(std::memory_order_acquire)&1u)!=0;}
+    void requestSharing(bool enable) noexcept {
+        requestGroup(enable?(requestedGroup()?requestedGroup():1u):0u);
+    }
+    unsigned requestedGroup() const noexcept{return request.load(std::memory_order_acquire)&255u;}
+    bool sharingRequested() const noexcept{return requestedGroup()!=0;}
     std::uint64_t tagForBlock(bool offline) noexcept {
         const auto q=request.load(std::memory_order_acquire);
         if(offline!=wasOffline){audioEpoch+=2u;wasOffline=offline;}
@@ -51,18 +62,28 @@ public:
         return tag;
     }
     R::Id identity() const noexcept{return publishedId.load(std::memory_order_acquire);}
-    R::Snapshot peers(){const auto id=identity();return sharingRequested()&&id?registry.read(id):R::Snapshot{};}
+    R::GroupView groupView(){
+        const auto q=request.load(std::memory_order_acquire);const auto id=identity();
+        if(!(q&255u)||!id||publishedRequest.load(std::memory_order_acquire)!=q)return {};
+        auto out=registry.readGroup(id,q&255u);
+        if(q!=request.load(std::memory_order_acquire)||id!=identity()||publishedRequest.load(std::memory_order_acquire)!=q)return {};
+        return out;
+    }
+    R::Snapshot peers(){return groupView().peers;}
     // Worker only. Poll also while no audio arrives, to retire disabled leases.
     void service(){
         const auto q=request.load(std::memory_order_acquire);
         const auto tag=latestTag.load(std::memory_order_acquire);
-        if(!(q&1u)){if(lease)stopWorker();return;}
+        if(lease&&q!=activeRequest)stopWorker();
+        const auto group=q&255u;
+        if(!group)return;
         if(!lease){
             const auto now=R::Clock::now();if(now<retryAt)return;
-            lease=registry.join();retryAt=now+std::chrono::milliseconds(250);
+            lease=registry.join(group);retryAt=now+std::chrono::milliseconds(250);
             if(!lease)return;
+            activeRequest=q;activeTag=0;
+            publishedRequest.store(q,std::memory_order_release);
             publishedId.store(lease.id(),std::memory_order_release);
-            activeTag=0;
         }
         const auto eligible=(tag>>32)==q&&(tag&1u)?tag:0;
         if(eligible!=activeTag){activeTag=eligible;invalidate();contiguous=0;}
@@ -87,16 +108,16 @@ public:
     }
     // Call after worker join, or from the worker on disable. The audio tag
     // is not modified here; it is owned exclusively by the audio callback.
-    void stopWorker(){publishedId.store(0,std::memory_order_release);lease.reset();epoch=sequence=activeTag=0;contiguous=0;retryAt={};nextPublication={};}
+    void stopWorker(){publishedId.store(0,std::memory_order_release);publishedRequest.store(0,std::memory_order_release);lease.reset();epoch=sequence=activeTag=0;activeRequest=0;contiguous=0;retryAt={};nextPublication={};}
     // Lifecycle only, after callback and worker have stopped.
     void reset(){stopWorker();audioTag=0;audioEpoch=0;wasOffline=false;latestTag.store(0,std::memory_order_release);}
 private:
     void invalidate(){epoch=lease.beginStream();sequence=0;nextPublication={};}
     R& registry;
-    std::atomic<std::uint32_t> request{0};
+    std::atomic<std::uint32_t> request{0},publishedRequest{0};
     std::atomic<std::uint64_t> latestTag{0},publishedId{0};
     std::uint64_t audioTag=0;std::uint32_t audioEpoch=0;bool wasOffline=false;
     R::Lease lease;std::uint64_t activeTag=0,epoch=0,sequence=0,nextPosition=0;
-    unsigned contiguous=0;R::Time nextPublication{},retryAt{};
+    unsigned contiguous=0;std::uint32_t activeRequest=0;R::Time nextPublication{},retryAt{};
 };
 }

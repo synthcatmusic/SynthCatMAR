@@ -95,6 +95,9 @@ public:
     bool instanceSharingRequested() const noexcept {return analysis->instanceSharingRequested();}
     synthcat::dsp::InstanceSpectrumRegistry::Id instanceIdentity() const noexcept {return analysis->instanceIdentity();}
     synthcat::dsp::InstanceSpectrumRegistry::Snapshot readInstancePeers(){return analysis->readInstancePeers();}
+    bool requestInstanceGroup(unsigned group) noexcept {return analysis->requestInstanceGroup(group);}
+    unsigned requestedInstanceGroup() const noexcept {return analysis->requestedInstanceGroup();}
+    synthcat::dsp::InstanceSpectrumRegistry::GroupView readInstanceGroup(){return analysis->readInstanceGroup();}
     // Transient EQ Match capture, message-thread command and snapshot reader.
     using MatchCapture = synthcat::dsp::AnalysisWorker::MatchCapture;
     std::uint64_t requestMatchCapture(MatchCapture::Slot slot, MatchCapture::Input input, unsigned seconds) noexcept
