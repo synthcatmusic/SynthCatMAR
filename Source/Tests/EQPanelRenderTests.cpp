@@ -38,6 +38,9 @@ void runTest() override {
         }
     }
     juce::Image img(juce::Image::ARGB,200,70,true);juce::Graphics g(img);
+    // JUCE defaults to 14 px: establish a genuinely different initial font.
+    g.setFont(juce::Font(juce::FontOptions(10.f)));
+    expectWithinAbsoluteError(g.getCurrentFont().getHeight(),10.f,.001f);
     const juce::Rectangle<float> a(0.f,0.f,16.f,16.f);
     const auto probe=[&](const char* text,juce::Rectangle<float> area,bool fitted=false){return cache.draw(g,text,area,juce::Justification::centred,fitted);};
     expect(probe("1",a)==std::optional<bool>(false));
@@ -45,8 +48,13 @@ void runTest() override {
     expect(probe("2",a)==std::optional<bool>(false));
     expect(probe("2",a.withWidth(20.f))==std::optional<bool>(false));
     expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(false));
+    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(true),"unchanged fitted layout hits");
+    const auto previousFont=g.getCurrentFont();
     g.setFont(juce::Font(juce::FontOptions(14.f)));
-    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(false));
+    expectWithinAbsoluteError(g.getCurrentFont().getHeight(),14.f,.001f);
+    expect(!(g.getCurrentFont()==previousFont),"font genuinely changed");
+    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(false),"font change invalidates");
+    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(true),"new font layout reused");
     expect(!probe("2",a.translated(500.f,0.f)).has_value());
  }
  begin("Factory default does not expose experimental tab");
