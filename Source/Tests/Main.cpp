@@ -12,6 +12,7 @@
 int runPluginBenchmark(bool transientOnly=false, bool reverse=false, bool multibandOnly=false, bool phaseAudit=false);
 
 int runMultibandRenderBenchmark(bool reverse);
+int runInstanceBenchmark(bool reverse);
 
 namespace
 {
@@ -27,6 +28,11 @@ namespace
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-instances")
+        return runInstanceBenchmark(false);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark-instances-reverse")
+        return runInstanceBenchmark(true);
 
     if (argc == 2 && std::string(argv[1]) == "--benchmark-plugin")
         return runPluginBenchmark();

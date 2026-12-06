@@ -8,6 +8,7 @@ set_property(TARGET SynthCatTests PROPERTY COMPILE_DEFINITIONS "${synthcat_test_
 target_sources(SynthCatTests PRIVATE
     Main.cpp
     PluginBenchmark.cpp
+    InstanceBenchmark.cpp
     AnalysisCoreTests.cpp
     AnalysisCaptureTests.cpp
     AnalysisWorkerTests.cpp
@@ -78,6 +79,10 @@ target_link_libraries(SynthCatTests PRIVATE
     juce::juce_dsp
     juce::juce_recommended_config_flags
     juce::juce_recommended_warning_flags)
+
+if(WIN32)
+    target_link_libraries(SynthCatTests PRIVATE Psapi)
+endif()
 
 # Allocation tracking strategy is selected in AllocationTracker.cpp per platform.
 # Linux/glibc: wrap malloc-family calls at link time (GNU ld).
