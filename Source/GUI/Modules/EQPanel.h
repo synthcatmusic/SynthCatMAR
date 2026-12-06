@@ -8,6 +8,7 @@
 #include "FineQLayout.h"
 #include "FineQCurveGeometry.h"
 #include "FineQSpectralTrace.h"
+#include "FineQSpectralRibbon.h"
 #include "FineQLiveDisplay.h"
 #include "FineQSpectralRange.h"
 #include "FineQEffectiveResponse.h"
@@ -296,7 +297,7 @@ public:
         if(grabFrame&&!grabFrameCurrent())cancelSpectrumGrab();
         pollSketch();
         grab.setEnabled(!instancePanel.isVisible()&&sketchStage==SketchStage::idle&&(grabFrame.has_value()||(spectrumValid&&spectrum.rate==rate&&spectrum.channels==channels)));
-        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;}}
+        EQGraphResult next;if(worker.read(next)&&validRequest&&next.rate==rate&&next.channels==channels&&next.revision<=revision&&next.revision>=curve.revision){if(next.valid||next.revision==revision){curve=std::move(next);invalidateBandGeometry();}}
         // Intermediate visual ticks still accept worker results and host edits.
         // Explicit refreshes retain the complete control synchronisation contract.
         if(pollTelemetry||changed){syncControls();refreshFloating();if(inspector.isVisible())inspector.sync(controls.fixed,selected,channels,graphSelection[selected]);refreshPresetIndicators();}
@@ -1060,46 +1061,61 @@ private:
         }
         fineq::EffectiveResult next;
         if(effectiveWorker.read(next)&&allowed&&next.generation==effectiveGeneration&&next.bankRevision==snapshot.bankRevision)
-            effectiveCurve=std::move(next);
+        {effectiveCurve=std::move(next);effectivePathsReady=false;}
     }
     void drawEffective(juce::Graphics& g){
-        juce::Path left,right;bool different=false;
-        for(unsigned i=0;i<effectiveCurve.count;++i){
-            const auto& p=effectiveCurve.points[i];const auto x=graphX(p.x);
-            const auto yl=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.left,verticalDb));
-            const auto yr=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.right,verticalDb));
-            if(i==0){left.startNewSubPath(x,yl);right.startNewSubPath(x,yr);}
-            else{left.lineTo(x,yl);right.lineTo(x,yr);}
-            different|=std::abs(p.left-p.right)>1.e-4f;
+        const auto timing=renderProfiler.effectiveDrawing();
+        renderProfiler.effectivePath(effectivePathsReady);
+        if(!effectivePathsReady){
+            effectiveLeftPath.clear();effectiveRightPath.clear();effectiveDifferent=false;
+            for(unsigned i=0;i<effectiveCurve.count;++i){
+                const auto& p=effectiveCurve.points[i];const auto x=graphX(p.x);
+                const auto yl=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.left,verticalDb));
+                const auto yr=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(p.right,verticalDb));
+                if(i==0){effectiveLeftPath.startNewSubPath(x,yl);effectiveRightPath.startNewSubPath(x,yr);}
+                else{effectiveLeftPath.lineTo(x,yl);effectiveRightPath.lineTo(x,yr);}
+                effectiveDifferent|=std::abs(p.left-p.right)>1.e-4f;
+            }
+            effectivePathsReady=true;
         }
-        g.setColour(juce::Colour(0xfff0d384));g.strokePath(left,juce::PathStrokeType(2.f));
-        if(effectiveCurve.channels==2&&different){g.setColour(juce::Colour(0xffc7b5ee));g.strokePath(right,juce::PathStrokeType(1.5f));}
+        g.setColour(juce::Colour(0xfff0d384));g.strokePath(effectiveLeftPath,juce::PathStrokeType(2.f));
+        if(effectiveCurve.channels==2&&effectiveDifferent){g.setColour(juce::Colour(0xffc7b5ee));g.strokePath(effectiveRightPath,juce::PathStrokeType(1.5f));}
     }
     void drawSpectralBandTrace(juce::Graphics& g,const std::array<float,eq::SpectralTelemetrySnapshot::maxBins>& cuts,unsigned bins,bool target){
-        juce::Path fill,trace;bool first=true;
-        const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
-        // One quadrilateral per adjacent pair, with identical winding.
-        // Each trace vertex is a real FFT bin, except the viewport edges.
-        float prevX=0.f,prevBase=0.f,prevCut=0.f;
-        const bool ok=fineq::visitSpectralTrace(cuts,bins,rate,curve.bands[selected],viewport,
-            [&](double x,double base,double actual){
-                const float px=graph.getX()+graph.getWidth()*static_cast<float>(x),py=y(base),cy=y(actual);
-                if(first){trace.startNewSubPath(px,cy);first=false;}
-                else{
-                    trace.lineTo(px,cy);
-                    fill.startNewSubPath(prevX,prevBase);fill.lineTo(px,py);fill.lineTo(px,cy);fill.lineTo(prevX,prevCut);fill.closeSubPath();
-                }
-                prevX=px;prevBase=py;prevCut=cy;
-            });
-        if(!ok||first)return;
-        const auto c=colour(selected);g.setColour(c.withAlpha(target?.08f:.25f));g.fillPath(fill);
-        if(target){
-            const float dash[]{4.f,3.f};juce::Path dashed;
-            juce::PathStrokeType(1.f).createDashedStroke(dashed,trace,dash,2);
-            g.setColour(c.withAlpha(.72f));g.fillPath(dashed);
-        }else{g.setColour(c.brighter(.22f));g.strokePath(trace,juce::PathStrokeType(1.5f));}
+        const auto timing=renderProfiler.spectralDrawing();
+        if(bins<2||bins>cuts.size()||selected>=eq::slotCount)return;
+        auto& entry=spectralPaths[target?0u:1u];
+        const bool hit=entry.ready&&entry.slot==selected&&entry.bins==bins&&
+            std::equal(cuts.begin(),cuts.begin()+bins,entry.cuts.begin());
+        renderProfiler.spectralPath(hit);
+        if(!hit){
+            entry.ready=false;entry.fill.clear();entry.trace.clear();
+            fineq::SpectralRibbon<eq::SpectralTelemetrySnapshot::maxBins+2> ribbon;
+            const auto y=[&](double db){return graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(db,verticalDb));};
+            const bool ok=fineq::visitSpectralTrace(cuts,bins,rate,curve.bands[selected],viewport,
+                [&](double x,double base,double actual){
+                    ribbon.append(graph.getX()+graph.getWidth()*static_cast<float>(x),y(base),y(actual));
+                });
+            if(!ok||!ribbon.usable())return;
+            const auto emit=[](juce::Path& path,float x,float y,bool first){
+                if(first)path.startNewSubPath(x,y);else path.lineTo(x,y);
+            };
+            ribbon.visitFill([&](float x,float yy,bool first){emit(entry.fill,x,yy,first);});
+            entry.fill.closeSubPath();
+            juce::Path trace;
+            ribbon.visitTrace([&](float x,float yy,bool first){emit(trace,x,yy,first);});
+            if(target){
+                const float dash[]{4.f,3.f};
+                juce::PathStrokeType(1.f).createDashedStroke(entry.trace,trace,dash,2);
+            }else entry.trace=std::move(trace);
+            std::copy_n(cuts.begin(),bins,entry.cuts.begin());entry.slot=selected;entry.bins=bins;entry.ready=true;
+        }
+        const auto c=colour(selected);g.setColour(c.withAlpha(target?.08f:.25f));g.fillPath(entry.fill);
+        if(target){g.setColour(c.withAlpha(.72f));g.fillPath(entry.trace);}
+        else{g.setColour(c.brighter(.22f));g.strokePath(entry.trace,juce::PathStrokeType(1.5f));}
     }
     void drawDynamicArea(juce::Graphics& g,unsigned slot,juce::Colour c,bool selected){
+        const auto timing=renderProfiler.bandDrawing();
         auto& entry=dynamicPaths[slot];
         renderProfiler.path(entry.ready);
         if(!entry.ready){
@@ -1127,11 +1143,21 @@ private:
     // Message-thread-only vector cache: no raster scaling artefacts on HiDPI.
     struct GridTick {bool vertical,axis;int position;juce::String label;juce::Rectangle<int> labelBounds;};
     struct BandPaths {juce::Path fill,outline;bool ready=false;};
+    struct SpectralPaths {
+        juce::Path fill,trace;
+        std::array<float,eq::SpectralTelemetrySnapshot::maxBins> cuts{};
+        unsigned slot=eq::slotCount,bins=0;bool ready=false;
+    };
+    void invalidateBandGeometry(){
+        for(auto& entry:bandPaths)entry.ready=false;
+        for(auto& entry:dynamicPaths)entry.ready=false;
+        for(auto& entry:spectralPaths)entry.ready=false;
+    }
     void prepareRenderCache(){
         const bool hit=cacheGraph==graph&&cacheRate==rate&&cacheStart==viewport.start()&&cacheSpan==viewport.span()&&cacheVertical==verticalDb;
         renderProfiler.grid(hit);if(hit)return;
         cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
-        for(auto& entry:bandPaths)entry.ready=false;for(auto& entry:dynamicPaths)entry.ready=false;
+        invalidateBandGeometry();effectivePathsReady=false;
         gridTicks.clear();
         const EQGraphScale scale(rate);
         float lastLabel=graph.getX()-100.f;
@@ -1149,6 +1175,7 @@ private:
         }
     }
     void drawBandArea(juce::Graphics& g,unsigned slot,juce::Colour c,float alpha,bool selected){
+        const auto timing=renderProfiler.bandDrawing();
         auto& entry=bandPaths[slot];
         renderProfiler.path(entry.ready);
         if(!entry.ready){
@@ -1178,6 +1205,7 @@ private:
     }
     void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graphX(double(i)/double(v.size()-1)),y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
     void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c,float fillAlpha,float lineAlpha){
+        const auto timing=renderProfiler.spectrumDrawing();
         const auto visible=fineq::visibleCurve(data,viewport);if(!visible.valid||visible.count<2)return;
         juce::Path trace;
         for(std::size_t i=0;i<visible.count;++i){
@@ -1226,6 +1254,9 @@ private:
     fineq::RenderProfiler renderProfiler;
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
+    std::array<SpectralPaths,2> spectralPaths;
+    juce::Path effectiveLeftPath,effectiveRightPath;
+    bool effectivePathsReady=false,effectiveDifferent=false;
     juce::Rectangle<float> cacheGraph;
     double cacheRate=0.,cacheStart=-1.,cacheSpan=0.,cacheVertical=0.;
     Controls controls;EQGraphWorker worker;EQGraphResult curve;eq::EQDisplaySnapshot snapshot;juce::Rectangle<float> graph;

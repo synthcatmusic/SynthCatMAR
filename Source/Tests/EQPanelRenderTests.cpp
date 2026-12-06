@@ -454,7 +454,30 @@ void runTest() override {
         expectEquals(p->getLatencySamples(),spectralLatency);
         logMessage("FineQ mixed offscreen paint mean/P95/P99/max ms: "+juce::String(m.paint.meanMs,3)+" / "+juce::String(m.paint.p95Ms,3)+" / "+juce::String(m.paint.p99Ms,3)+" / "+juce::String(m.paint.maxMs,3));
         logMessage("FineQ mixed refresh mean ms: "+juce::String(m.refresh.meanMs,3));
+        logMessage("FineQ mixed mean per draw call band/spectral/effective/spectrum ms: "+juce::String(m.bandDraw.meanMs,3)+" / "+juce::String(m.spectralDraw.meanMs,3)+" / "+juce::String(m.effectiveDraw.meanMs,3)+" / "+juce::String(m.spectrumDraw.meanMs,3));
+        logMessage("FineQ mixed spectral cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.spectralHits))+" / "+juce::String(static_cast<juce::uint64>(m.spectralMisses)));
+        logMessage("FineQ mixed effective cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.effectiveHits))+" / "+juce::String(static_cast<juce::uint64>(m.effectiveMisses)));
+        expect(m.spectralDraw.count>0&&m.effectiveDraw.count>0&&m.bandDraw.count>0&&m.spectrumDraw.count>0);
         panel->enableRenderProfiling(false);
+        // Freeze the accepted display state, without advancing samples or
+        // consuming another worker frame between the two paints.
+        const auto cachedLimit=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+        while(!ready()&&std::chrono::steady_clock::now()<cachedLimit){feedMixed();std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+        expect(ready(),"cached paint fixture ready");
+        if(ready()){
+            panel->enableRenderProfiling(true);
+            expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
+            const auto first=panel->renderStatistics();
+            expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
+            const auto repeated=panel->renderStatistics();
+            expect(repeated.spectralHits>first.spectralHits&&repeated.spectralMisses==first.spectralMisses,"unchanged spectral paths reused");
+            expect(repeated.effectiveHits>first.effectiveHits&&repeated.effectiveMisses==first.effectiveMisses,"unchanged effective paths reused");
+            expect(panel->zoomFrequencyView(.5,2.));
+            expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
+            const auto zoomed=panel->renderStatistics();
+            expect(zoomed.spectralMisses>repeated.spectralMisses&&zoomed.effectiveMisses>repeated.effectiveMisses,"viewport change rebuilds both path caches");
+            panel->enableRenderProfiling(false);panel->resetFrequencyView();
+        }
     }
  }
  begin("MAR global parameter history across module views");

@@ -3,7 +3,8 @@
 #include <iostream>
 #include <limits>
 using namespace synthcat::gui::fineq;
-void ck(bool b){if(!b)std::abort();}
+unsigned checks=0;
+void ck(bool b){++checks;if(!b)std::abort();}
 int main(){
  TimingWindow w;ck(w.summary().count==0);
  w.add(-1.);w.add(std::numeric_limits<double>::quiet_NaN());ck(w.summary().count==0);
@@ -12,9 +13,18 @@ int main(){
  for(unsigned i=0;i<TimingWindow::capacity;++i)w.add(5.);
  s=w.summary();ck(s.count==240&&s.meanMs==5&&s.p95Ms==5&&s.overBudget==0);
  RenderProfiler p;{auto scope=p.painting();}p.grid(true);ck(p.stats().paint.count==0&&p.stats().gridHits==0);
+ {auto scope=p.spectralDrawing();}p.spectralPath(false);p.effectivePath(true);
+ ck(p.stats().spectralDraw.count==0&&p.stats().spectralMisses==0&&p.stats().effectiveHits==0);
  p.enable(true);{auto scope=p.painting();}{auto scope=p.refreshing();}p.grid(true);p.grid(false);p.path(true);p.path(false);
  auto r=p.stats();ck(r.paint.count==1&&r.refresh.count==1&&r.interval.count==0&&r.gridHits==1&&r.gridMisses==1&&r.pathHits==1&&r.pathMisses==1);
+ {auto scope=p.bandDrawing();}{auto scope=p.spectralDrawing();}{auto scope=p.effectiveDrawing();}{auto scope=p.spectrumDrawing();}
+ p.spectralPath(true);p.spectralPath(false);p.effectivePath(true);p.effectivePath(false);p.effectivePath(true);
+ r=p.stats();ck(r.bandDraw.count==1&&r.spectralDraw.count==1&&r.effectiveDraw.count==1&&r.spectrumDraw.count==1);
+ ck(r.spectralHits==1&&r.spectralMisses==1&&r.effectiveHits==2&&r.effectiveMisses==1);
+ for(unsigned i=0;i<300;++i){auto scope=p.bandDrawing();}
+ ck(p.stats().bandDraw.count==TimingWindow::capacity&&p.stats().spectralDraw.count==1);
  p.breakCadence();{auto scope=p.painting();}ck(p.stats().interval.count==0);
  p.enable(false);ck(p.stats().paint.count==0&&p.stats().pathHits==0);
- std::cout<<"render profiler checks passed\n";
+ r=p.stats();ck(r.bandDraw.count==0&&r.spectralDraw.count==0&&r.effectiveDraw.count==0&&r.spectrumDraw.count==0&&r.spectralHits==0&&r.spectralMisses==0&&r.effectiveHits==0&&r.effectiveMisses==0);
+ std::cout<<checks<<" render profiler checks passed\n";
 }
