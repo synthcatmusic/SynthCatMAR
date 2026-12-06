@@ -167,18 +167,18 @@ elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
     target_compile_options(SynthCatMasteringToolkit PUBLIC $<$<COMPILE_LANGUAGE:CXX>:-ffp-contract=off>)
 endif()
 
-# Embed the checked-out Git revision, or explicitly mark unversioned source archives.
+# Refresh revision at build time (including incremental builds after git pull).
+# Only the editor translation unit consumes the generated header.
 find_package(Git QUIET)
-set(SYNTHCAT_BUILD_REVISION "unknown")
-if(Git_FOUND)
-    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --short=12 HEAD
-        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
-        RESULT_VARIABLE revision_result OUTPUT_VARIABLE revision_text
-        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-    if(revision_result EQUAL 0 AND revision_text MATCHES "^[0-9a-f]+$")
-        set(SYNTHCAT_BUILD_REVISION "${revision_text}")
-    endif()
-endif()
+set(revision_header "${CMAKE_CURRENT_BINARY_DIR}/generated/SynthCatBuildRevision.h")
+add_custom_target(SynthCatBuildRevision
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DOUTPUT_HEADER=${revision_header}" "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildRevision.cmake"
+    BYPRODUCTS "${revision_header}" VERBATIM)
+add_dependencies(SynthCatMasteringToolkit SynthCatBuildRevision)
+target_include_directories(SynthCatMasteringToolkit PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+
 # Visible preview identification only; the VST3 identity and project version stay unchanged.
 set(synthcat_release_suffix "")
 if(SYNTHCAT_EXPERIMENTAL_EQ_AUTO)
@@ -188,8 +188,7 @@ elseif(SYNTHCAT_EXPERIMENTAL_EQ_FIXED)
 elseif(SYNTHCAT_EXPERIMENTAL_EQ)
     set(synthcat_release_suffix "-EQ Legacy Preview")
 endif()
-target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_BUILD_REVISION="${SYNTHCAT_BUILD_REVISION}"
-    SYNTHCAT_RELEASE_SUFFIX="${synthcat_release_suffix}")
+target_compile_definitions(SynthCatMasteringToolkit PRIVATE SYNTHCAT_RELEASE_SUFFIX="${synthcat_release_suffix}")
 
 target_compile_definitions(SynthCatMasteringToolkit PUBLIC
     JUCE_WEB_BROWSER=0

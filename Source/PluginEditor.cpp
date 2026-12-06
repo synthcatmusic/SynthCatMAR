@@ -2,6 +2,7 @@
 #include "GUI/Theme/Colours.h"
 
 #include <BinaryData.h>
+#include "SynthCatBuildRevision.h"
 
 namespace t = synthcat::theme;
 namespace pid = synthcat::params::id;
@@ -525,7 +526,7 @@ void SynthCatEditor::paint (juce::Graphics& g)
     g.drawText ("MASTERING TOOLKIT", logoArea.getRight() + 12, l.header.getY(), 260, l.header.getHeight(),
                 juce::Justification::centredLeft);
 
-    // Build provenance is derived at configure time, not hardcoded to a past commit.
+    // Build provenance is refreshed at build time, including incremental builds.
     auto buildArea = l.header.withTrimmedLeft (logoArea.getRight()+272-l.header.getX()).withTrimmedRight (214).reduced (8, 0);
     g.setColour (t::textDim);
     g.setFont (juce::Font (juce::FontOptions (11.0f)));
