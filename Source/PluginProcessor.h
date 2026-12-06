@@ -89,6 +89,12 @@ public:
     std::uint32_t analysisConfiguration() const noexcept { return analysis->configuration(); }
     void resetAnalysisPeaks() noexcept { analysis->requestPeakReset(); }
     std::uint64_t analysisDroppedSamples() const noexcept { return analysis->droppedSamples(); }
+    // Session-local opt-in, not saved in APVTS or exposed as automation.
+    // The manager UI and project/group isolation are a later increment.
+    void requestInstanceSharing(bool enabled) noexcept {analysis->requestInstanceSharing(enabled);}
+    bool instanceSharingRequested() const noexcept {return analysis->instanceSharingRequested();}
+    synthcat::dsp::InstanceSpectrumRegistry::Id instanceIdentity() const noexcept {return analysis->instanceIdentity();}
+    synthcat::dsp::InstanceSpectrumRegistry::Snapshot readInstancePeers(){return analysis->readInstancePeers();}
     // Transient EQ Match capture, message-thread command and snapshot reader.
     using MatchCapture = synthcat::dsp::AnalysisWorker::MatchCapture;
     std::uint64_t requestMatchCapture(MatchCapture::Slot slot, MatchCapture::Input input, unsigned seconds) noexcept

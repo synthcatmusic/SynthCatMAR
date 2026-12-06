@@ -12,6 +12,7 @@ namespace synthcat::dsp
     {
         std::uint64_t position = 0;
         float preL = 0, preR = 0, postL = 0, postR = 0;
+        std::uint64_t instanceTag = 0;
     };
 
     // SPSC: begin/finish on the audio thread, pop on one analysis consumer.
@@ -34,7 +35,7 @@ namespace synthcat::dsp
 
         // The pointers cover count samples. A null right channel represents mono.
         // If full, drop the newest tail of the block; the next position exposes the gap.
-        bool begin (const float* left, const float* right, std::uint32_t count) noexcept
+        bool begin (const float* left, const float* right, std::uint32_t count, std::uint64_t instanceTag = 0) noexcept
         {
             if (ring.empty() || active || left == nullptr || count == 0) return false;
             start = written.load (std::memory_order_relaxed);
@@ -45,6 +46,7 @@ namespace synthcat::dsp
             {
                 auto& s = ring[(start+i) & mask];
                 s.position = sourcePosition+i;
+                s.instanceTag = instanceTag;
                 s.preL = left[i]; s.preR = mono ? left[i] : right[i];
             }
             sourcePosition += count;

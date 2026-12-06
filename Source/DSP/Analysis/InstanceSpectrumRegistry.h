@@ -24,6 +24,7 @@ public:
     }
     struct Spectrum {
         double sampleRate=0.;
+        unsigned fftSize=0; // 0 = unspecified legacy producer
         std::array<float,points> db{}; // peak-amplitude dBFS, stereo mean power
     };
     struct Entry {

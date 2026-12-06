@@ -317,7 +317,7 @@ void SynthCatProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     if(eqModule)
         eqModule->observeAutoGainTransport(gainCommand,count,capturePlaying&&!isNonRealtime()&&
             !(bypassParameter&&bypassParameter->get())&&!chain.isTransitioning(),capturePosition);
-    analysis->begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
+    analysis->begin (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count, isNonRealtime());
     chain.process (buffer.getArrayOfWritePointers(), numChannels, totalSamples, external);
     analysis->finish (buffer.getReadPointer (0), numChannels == 2 ? buffer.getReadPointer (1) : nullptr, count);
 

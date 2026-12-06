@@ -128,6 +128,47 @@ namespace
         check (frame.valid && frame.window == AnalysisWindow::BlackmanHarris && frame.length == 2048, "window selection reaches snapshot");
         check (std::abs (frame.spectrum[0][0]+6.0206f) < 0.001f, "window change preserves DC calibration");
         worker.stop();
+
+        // No editor or GUI snapshot consumption is required for sharing.
+        auto remote=std::make_unique<AnalysisWorker>();
+        check(worker.requestConfiguration(1024,false)&&worker.prepare(48000),"instance local prepare");
+        check(remote->requestConfiguration(1024,false)&&remote->prepare(48000),"instance remote prepare");
+        check(!worker.instanceSharingRequested()&&!remote->instanceSharingRequested(),"sharing is opt-in");
+        worker.requestInstanceSharing(true);remote->requestInstanceSharing(true);
+        const auto waitFor=[](auto predicate){
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
+            do {if(predicate())return true;std::this_thread::sleep_for(std::chrono::milliseconds(2));}
+            while(std::chrono::steady_clock::now()<deadline);return false;
+        };
+        check(waitFor([&]{return worker.instanceIdentity()!=0&&remote->instanceIdentity()!=0;}),"register two workers");
+        check(worker.instanceIdentity()!=remote->instanceIdentity(),"distinct live IDs");
+        const auto feed=[&](bool offline){
+            for(unsigned i=0;i<1024;++i)x[i]=float(.5*std::sin(2.*SpectrumAnalysis::pi*i/16.));
+            // Multiple complete windows permit asynchronous tag observation.
+            for(int j=0;j<4;++j){worker.begin(x.data(),nullptr,1024,offline);worker.finish(x.data(),nullptr,1024);}
+        };
+        const auto freshPeer=[&]{
+            const auto peers=remote->readInstancePeers();
+            for(unsigned i=0;i<peers.count;++i)
+                if(peers.entries[i].id==worker.instanceIdentity()&&peers.entries[i].fresh)return true;
+            return false;
+        };
+        feed(false);
+        check(waitFor(freshPeer),"closed-editor worker publishes a fresh spectrum");
+        {
+            const auto peers=remote->readInstancePeers();bool calibrated=false;
+            for(unsigned i=0;i<peers.count;++i)if(peers.entries[i].id==worker.instanceIdentity()&&peers.entries[i].fresh){
+                const auto& s=peers.entries[i].spectrum;
+                calibrated=s.sampleRate==48000.&&s.fftSize==1024&&std::abs(*std::max_element(s.db.begin(),s.db.end())+6.0206f)<.2f;
+            }
+            check(calibrated,"shared POST spectrum retains sine calibration");
+        }
+        feed(true);check(waitFor([&]{return !freshPeer();}),"offline invalidates previous spectrum");
+        check(!freshPeer(),"no offline spectrum");
+        feed(false);check(waitFor(freshPeer),"online resume publishes only new frames");
+        worker.requestInstanceSharing(false);
+        check(waitFor([&]{return worker.instanceIdentity()==0&&remote->readInstancePeers().count==0;}),"disable retires registration");
+        worker.stop();remote->stop();
     }
 }
 

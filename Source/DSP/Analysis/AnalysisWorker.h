@@ -3,6 +3,7 @@
 #include "AnalysisCapture.h"
 #include "AnalysisCore.h"
 #include "AnalysisFrame.h"
+#include "InstanceSpectrumPublisher.h"
 #include "../EQ/MatchCaptureBridge.h"
 #include <new>
 #include "../LockFreeSnapshot.h"
@@ -139,6 +140,7 @@ namespace synthcat::dsp
             match.disable();
             running.store (false, std::memory_order_release);
             if (worker.joinable()) worker.join();
+            instancePublication.reset();
             match.reset();
             invalidate();
         }
@@ -152,8 +154,13 @@ namespace synthcat::dsp
         std::uint32_t configuration() const noexcept { return requested.load (std::memory_order_acquire); }
         void requestPeakReset() noexcept { resets.fetch_add (1, std::memory_order_release); }
 
-        void begin (const float* left, const float* right, std::uint32_t count) noexcept
-        { if (ready) capture.begin (left, right, count); }
+        void begin (const float* left, const float* right, std::uint32_t count, bool offline = false) noexcept
+        { if (ready) capture.begin (left, right, count, instancePublication.tagForBlock(offline)); }
+        // Control/message thread only. No editor lifetime dependency.
+        void requestInstanceSharing(bool enable) noexcept {instancePublication.requestSharing(enable);}
+        bool instanceSharingRequested() const noexcept {return instancePublication.sharingRequested();}
+        InstanceSpectrumRegistry::Id instanceIdentity() const noexcept {return instancePublication.identity();}
+        InstanceSpectrumRegistry::Snapshot readInstancePeers(){return instancePublication.peers();}
         void finish (const float* left, const float* right, std::uint32_t count) noexcept
         { if (ready) capture.finish (left, right, count); }
         bool readSnapshot (AnalysisFrame& frame) noexcept { return mailbox.readWith (frame, copyActiveAnalysisFrame); }
@@ -185,11 +192,13 @@ namespace synthcat::dsp
             auto activeReset = resets.load (std::memory_order_acquire);
             while (running.load (std::memory_order_acquire))
             {
+                instancePublication.service();
                 const auto config = configuration();
                 if (config != activeConfig)
                 {
                     assembler.configure (config & 0xffffu, (config & smoothBit) != 0, windowFromConfig (config));
                     activeConfig = config;
+                    instancePublication.gap();
                     invalidate();
                 }
                 const auto reset = resets.load (std::memory_order_acquire);
@@ -199,10 +208,19 @@ namespace synthcat::dsp
                 if (n == 0) { if (!matchBacklog) std::this_thread::sleep_for (std::chrono::milliseconds (4)); continue; }
                 const auto dropped = capture.droppedSamples();
                 for (std::size_t i = 0; i < n; ++i)
+                {
+                    instancePublication.observe(batch[i].instanceTag,batch[i].position);
                     assembler.push (batch[i], dropped, [this](const AnalysisFrame& frame)
-                    { copyActiveAnalysisFrame (mailbox.beginWrite(), frame); mailbox.publish(); });
+                    {
+                        copyActiveAnalysisFrame (mailbox.beginWrite(), frame); mailbox.publish();
+                        if(!frame.valid)instancePublication.gap();
+                        else instancePublication.frame(frame.spectrum[2].data(),frame.spectrum[3].data(),
+                            frame.length,frame.sampleRate,frame.endPosition,InstanceSpectrumRegistry::Clock::now());
+                    });
+                }
             }
         }
+        InstanceSpectrumPublisher instancePublication{instanceSpectrumRegistry()};
         AnalysisCapture capture;
         MatchCapture match;
         AnalysisAssembler assembler;
