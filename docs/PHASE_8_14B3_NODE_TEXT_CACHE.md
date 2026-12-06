@@ -1,0 +1,23 @@
+# Phase 8.14b.3 — node geometry and exact text layout reuse
+
+## Measured baseline
+User supplied tests-log(3).txt: 278 groups, 498,706 passed, 0 failures, 1 allowed EBU corpus skip, exit 0. Mixed 24-band paint mean/P95/P99/max 12.567/19.924/23.138/47.101 ms; 11/120 over 16.67 ms; effective/spectral/programme 120/120. Original mean 17.963 ms and 74/120 over budget. Warmed stationary 1.540/2.458/2.578/5.095 ms; original short stationary with zoom 2.366/3.773/3.773 ms. Mixed phase mean/P95 (ms): header/grid .360/.585; programme .488/.730; curves 1.594/2.596; nodes/overlays 6.978/14.967; labels 3.147/11.116. Nodes and labels account for about 80.6% of measured mean paint time. Phase timings include submission and possible deferred renderer/scheduling work, not isolated GPU cost; cannot conclude all measured time is caused by text or ellipses. No 60 FPS guarantee.
+
+## Changes
+ExactRenderCache is a single-entry bounded message-thread helper. Node geometry is cached independently per occupied slot using exact frequency/gain/shape, invalidated on plot bounds, rate, frequency viewport or vertical range change. Uses existing node() and viewport containment, same arrow coordinates; graph hit testing unchanged. Occupancy, selection, enabled flags and colours still evaluated per paint; live spectral availability checked once per node pass, rather than individually per spectral node. Ellipse fill/stroke calls and their ordering are unchanged. Cache is not a raster layer; no pixel-grid snapping or reduced point resolution.
+
+TextLayoutCache uses JUCE 8.0.8's same curtailed/justified or single-line fitted GlyphArrangement construction and translated draw. Key includes current Font, exact text, width/height, justification flags and fitted mode; position/colour are deliberately not keys, since arrangement stays at local origin and draw uses original translation/current brush. Same clipping test as standard Graphics calls for these inputs. Scope: fixed 24 node entries, six right-axis labels, two legends, five dock labels. Number strings built once. JUCE already has a global LRU with try-lock and return-by-value; this bounded per-editor cache avoids repeated global layout lookups/copies on hits. GlyphArrangement::draw still executes native glyph drawing and temporary glyph/position vectors; no claim of eliminating all text allocations. Font and layout keys avoid stale fitting after width/height/font/text changes. Existing legend contents/freshness rules unchanged. No DSP, parameters, PDC, state or version changes.
+
+New opt-in profiler windows measure per-call node geometry/shape draw (including arrow call separately) and node number text; counters track node geometry and all cached text hits/misses. Retain prior whole-frame phase statistics and same stress fixtures; per-call windows hold last 240 observations, not totals or GPU timing. Native EQPanelRenderTests adds direct pixel comparisons of original and cached text at scale 1, 1.25, 2, both ordinary/fitted layouts and three widths, plus exact cache key changes and clipping; stress tests verify node reuse and viewport invalidation. Native tests and real performance gain remain unverified until Windows run.
+
+## Actual independent verification
+GCC C++17 -O2 -Wall -Wextra -Wpedantic -Werror: 300,007 exact-cache assertions and 34 profiler assertions, both PASS; repeated both under ASan/UBSan with leak detection, halt on UB, all PASS. The exact-cache test covers 100,000 deterministic key transitions, independent entries, invalidation, no builder on hit and NaN miss. Profiler covers disabled, reset and new node/text counters and timers. Locally tested Git hashes: FineQExactCache.h 0bf343a42ed830af46c12d38a81837e86856a65c; fineq_exact_cache_test.cpp ec8da8b04e42e0a2160cbcc245adf8178377ef01; FineQRenderProfiler.h 2c047f008dabe3326015d5fb0887dd74596ccd5b; fineq_render_profiler_test.cpp cd23675010eae3c8c4090fad12a17dfd3f850cae. JUCE integration not compiled in container (JUCE headers/toolchain absent).
+
+Reproduce independent tests from repository root:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/eq/fineq_exact_cache_test.cpp -o cache-test
+./cache-test
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -I. tools/reference/eq/fineq_render_profiler_test.cpp -o profiler-test
+./profiler-test
+```
+Next Windows run: check pixel equivalence, repeated state/zoom cache assertions, timing distribution including node/label phases and warmed stationary. If still over budget, distinguish backend submission/synchronization and OS load before more rendering changes. No Actions requested, no standalone FineQ pin change, no main merge.

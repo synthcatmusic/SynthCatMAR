@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "SynthCatTest.h"
+#include "GUI/Modules/FineQTextLayoutCache.h"
 #include <chrono>
 #include <thread>
 #include <cstdlib>
@@ -8,6 +9,46 @@ class EQPanelRenderTests final:public synthcat::test::SynthCatTest {
 public:EQPanelRenderTests():SynthCatTest("Phase 8.10a: automatic EQ panel offscreen"){}
 void runTest() override {
  using namespace synthcat::eq;using M=SynthCatProcessor::ExperimentalMultiband;
+ begin("Cached text layouts preserve native glyph rendering and invalidate exact keys");
+ {
+    synthcat::gui::fineq::TextLayoutCache cache;
+    for(float scale:{1.f,1.25f,2.f}){
+        for(bool fitted:{false,true}){
+            const auto text=fitted?juce::String("Effective estimate L gold / R lavender | row power"):juce::String("24");
+            for(int width:{16,96,230}){
+                const juce::Rectangle<int> r(12,9,width,16);
+                const auto a=r.toFloat();
+                const auto align=juce::Justification(fitted?juce::Justification::centredLeft:juce::Justification::centred);
+                juce::Image expected(juce::Image::ARGB,540,80,true),actual(juce::Image::ARGB,540,80,true);
+                {
+                    juce::Graphics g(expected);g.addTransform(juce::AffineTransform::scale(scale));
+                    g.setFont(juce::Font(juce::FontOptions(10.f)));g.setColour(juce::Colours::white);
+                    if(fitted)g.drawFittedText(text,r,align,1);else g.drawText(text,a,align);
+                }
+                {
+                    juce::Graphics g(actual);g.addTransform(juce::AffineTransform::scale(scale));
+                    g.setFont(juce::Font(juce::FontOptions(10.f)));g.setColour(juce::Colours::white);
+                    const auto hit=cache.draw(g,text,a,align,fitted);expect(hit.has_value());
+                }
+                bool identical=true;
+                for(int y=0;y<actual.getHeight()&&identical;++y)for(int x=0;x<actual.getWidth();++x)
+                    if(actual.getPixelAt(x,y)!=expected.getPixelAt(x,y)){identical=false;break;}
+                expect(identical,"cached and standard glyph pixels match");
+            }
+        }
+    }
+    juce::Image img(juce::Image::ARGB,200,70,true);juce::Graphics g(img);
+    const juce::Rectangle<float> a(0.f,0.f,16.f,16.f);
+    const auto probe=[&](const char* text,juce::Rectangle<float> area,bool fitted=false){return cache.draw(g,text,area,juce::Justification::centred,fitted);};
+    expect(probe("1",a)==std::optional<bool>(false));
+    expect(probe("1",a.translated(.25f,1.f))==std::optional<bool>(true));
+    expect(probe("2",a)==std::optional<bool>(false));
+    expect(probe("2",a.withWidth(20.f))==std::optional<bool>(false));
+    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(false));
+    g.setFont(juce::Font(juce::FontOptions(14.f)));
+    expect(probe("2",a.withWidth(20.f),true)==std::optional<bool>(false));
+    expect(!probe("2",a.translated(500.f,0.f)).has_value());
+ }
  begin("Factory default does not expose experimental tab");
  {auto p=std::make_unique<SynthCatProcessor>();auto e=std::unique_ptr<juce::AudioProcessorEditor>(p->createEditor());expect(e&&e->findChildWithID("eq_panel")==nullptr);}
  begin("Automatic EQ controls edit the selected APVTS band");
@@ -478,6 +519,10 @@ void runTest() override {
             logMessage("FineQ mixed phase "+juce::String(phaseNames[phase])+" mean/P95 ms: "+juce::String(timing.meanMs,3)+" / "+juce::String(timing.p95Ms,3));
         }
         logMessage("FineQ mixed ordinary curve cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.curveHits))+" / "+juce::String(static_cast<juce::uint64>(m.curveMisses)));
+        logMessage("FineQ mixed node shape/text per call mean/P95 ms: "+juce::String(m.nodeShapeDraw.meanMs,3)+" / "+juce::String(m.nodeShapeDraw.p95Ms,3)+" ; "+juce::String(m.nodeTextDraw.meanMs,3)+" / "+juce::String(m.nodeTextDraw.p95Ms,3));
+        logMessage("FineQ mixed node geometry hit/miss: "+juce::String(static_cast<juce::uint64>(m.nodeGeometryHits))+" / "+juce::String(static_cast<juce::uint64>(m.nodeGeometryMisses)));
+        logMessage("FineQ mixed text layout hit/miss: "+juce::String(static_cast<juce::uint64>(m.textHits))+" / "+juce::String(static_cast<juce::uint64>(m.textMisses)));
+        expect(m.nodeShapeDraw.count>0&&m.nodeTextDraw.count>0&&m.nodeGeometryHits>0&&m.textHits>0);
         panel->enableRenderProfiling(false);
         // Freeze the accepted display state, without advancing samples or
         // consuming another worker frame between the two paints.
@@ -493,11 +538,13 @@ void runTest() override {
             expect(repeated.spectralHits>first.spectralHits&&repeated.spectralMisses==first.spectralMisses,"unchanged spectral paths reused");
             expect(repeated.effectiveHits>first.effectiveHits&&repeated.effectiveMisses==first.effectiveMisses,"unchanged effective paths reused");
             expect(repeated.curveHits>first.curveHits&&repeated.curveMisses==first.curveMisses,"unchanged ordinary paths reused");
+            expect(repeated.nodeGeometryHits>first.nodeGeometryHits&&repeated.nodeGeometryMisses==first.nodeGeometryMisses,"unchanged node geometry reused");
             expect(panel->zoomFrequencyView(.5,2.));
             expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
             const auto zoomed=panel->renderStatistics();
             expect(zoomed.spectralMisses>repeated.spectralMisses&&zoomed.effectiveMisses>repeated.effectiveMisses,"viewport change rebuilds both path caches");
             expect(zoomed.curveMisses>repeated.curveMisses,"viewport change rebuilds ordinary paths");
+            expect(zoomed.nodeGeometryMisses>repeated.nodeGeometryMisses,"viewport change rebuilds node geometry");
             panel->enableRenderProfiling(false);panel->resetFrequencyView();
         }
     }

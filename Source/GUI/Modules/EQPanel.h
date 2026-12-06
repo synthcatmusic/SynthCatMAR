@@ -20,6 +20,7 @@
 #include "FineQInstancePanel.h"
 #include "FineQPreparedGeometry.h"
 #include "FineQRenderProfiler.h"
+#include "FineQTextLayoutCache.h"
 #include <chrono>
 #include <vector>
 #include "EQInspector.h"
@@ -80,7 +81,8 @@ public:
         auto& state=p.apvts;
         phaseRaw=state.getRawParameterValue(eq::hostPhaseId);budgetRaw=state.getRawParameterValue(eq::hostBudgetId);
         for(unsigned b=0;b<eq::slotCount;++b){
-            band.addItem("Band "+juce::String(b+1),static_cast<int>(b+1));
+            nodeNumbers[b]=juce::String(b+1);
+            band.addItem("Band "+nodeNumbers[b],static_cast<int>(b+1));
             for(unsigned f=0;f<eq::fieldCount;++f){auto id=eq::bandParameterId(b,f);raw[b][f]=state.getRawParameterValue(id);params[b][f]=state.getParameter(id);}
             for(unsigned f=0;f<eq::spFieldCount;++f)spRaw[b][f]=state.getRawParameterValue(eq::spectralParameterId(b,f));
             nodeRaw[b]=state.getRawParameterValue(eq::spectralNodeModeId(b));
@@ -445,13 +447,7 @@ public:
             if(effective)drawEffective(g);
          }
          phases.next(fineq::PaintPhase::nodes);
-         for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)&&viewport.contains(scale.x(controls.fixed.base.bands[i][eq::hz]))){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);
-            if(controls.fixed.nodeModes[i]!=0.f){const bool active=hasLiveSpectralDisplay()&&snapshot.spectralNodeActive[i]&&on;g.setColour(juce::Colours::orange.withAlpha(active?1.f:.55f));g.drawEllipse(pt.x-11,pt.y-11,22,22,active?2.f:1.f);}
-            g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);
-            const auto& b=controls.fixed.base.bands[i];if(fineq::hasGain(b[eq::shape])&&std::abs(b[eq::gain])>verticalDb){
-                const float sign=b[eq::gain]>0.f?1.f:-1.f;
-                juce::Path arrow;arrow.addTriangle(pt.x,pt.y+sign*10.f,pt.x-4.f,pt.y+sign*17.f,pt.x+4.f,pt.y+sign*17.f);g.setColour(c);g.fillPath(arrow);
-            }}
+         drawNodes(g,scale);
          if(grabFrame){
              const auto& peaks=grabOutput?grabFrame->outputPeaks:grabFrame->inputPeaks;
              for(std::size_t i=0;i<peaks.count;++i){
@@ -475,18 +471,18 @@ public:
           if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
         phases.next(fineq::PaintPhase::labels);
-        if(sharedOverlay||spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
+        if(sharedOverlay||spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);drawCachedText(axisText[static_cast<unsigned>((db+100)/20)],g,juce::String(db),juce::Rectangle<int>(static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14).toFloat(),juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String(hasEffectiveResponse()?"Base dim | Effective estimate L gold / R lavender | row power":hasCurrentCurve()?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid&&hasLiveDisplay())legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLiveSpectralDisplay()&&snapshot.spectralNodeActive[selected]&&controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
         if(const auto* range=selectedSpectralRange())
             legend+=range->hasCut?" | Depth limit -"+juce::String(range->depth,1)+" dB (target)":" | Spectral target neutral";
         if(hasSelectedSpectralDetail())legend+=" | Selected spectral cuts (max ch)";
         if(viewport.span()<1.)legend+=" | Zoom "+juce::String(1./viewport.span(),1)+"x";
-        g.drawFittedText(legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0),juce::Justification::centredLeft,1);
+        drawCachedText(legendText[0],g,legend,graph.getSmallestIntegerContainer().withHeight(16).reduced(4,0).toFloat(),juce::Justification::centredLeft,true);
         if(sharedOverlay){
-            g.setColour(theme::textDim);g.drawFittedText("Shared full-chain POST (dBFS): local cyan / remote violet | potential overlap orange",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);
-        }else if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);g.drawFittedText(grabFrame?(grabOutput?"Frozen output | Click a marked peak":"Frozen input | Click a marked peak"):spectrumValid?(hasSelectedSpectralDetail()?"Pre grey / Wet post cyan (dBFS) | Selected cut in band colour":"Pre grey / Wet post cyan (dBFS) | Combined cuts orange"):"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0),juce::Justification::centredLeft,1);}
-        if(!floatingActive){g.setColour(theme::textDim);const auto label=[&](const juce::Slider& s,const char* name){if(s.isVisible()&&!s.getBounds().isEmpty())g.drawText(name,s.getX(),s.getY()-12,s.getWidth(),12,juce::Justification::centred);};label(frequency,"Frequency");label(gain,"Gain");label(quality,"Q");label(orderControl,"Order");label(rangeControl,controls.fixed.nodeModes[selected]!=0.f?"Depth":"Range");}
+            g.setColour(theme::textDim);drawCachedText(legendText[1],g,"Shared full-chain POST (dBFS): local cyan / remote violet | potential overlap orange",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0).toFloat(),juce::Justification::centredLeft,true);
+        }else if(spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);drawCachedText(legendText[1],g,grabFrame?(grabOutput?"Frozen output | Click a marked peak":"Frozen input | Click a marked peak"):spectrumValid?(hasSelectedSpectralDetail()?"Pre grey / Wet post cyan (dBFS) | Selected cut in band colour":"Pre grey / Wet post cyan (dBFS) | Combined cuts orange"):"Waiting for programme spectrum (dBFS)",graph.getSmallestIntegerContainer().withTrimmedTop(16).withHeight(14).reduced(4,0).toFloat(),juce::Justification::centredLeft,true);}
+        if(!floatingActive){g.setColour(theme::textDim);const auto label=[&](unsigned slot,const juce::Slider& s,const char* name){if(s.isVisible()&&!s.getBounds().isEmpty())drawCachedText(dockText[slot],g,name,juce::Rectangle<int>(s.getX(),s.getY()-12,s.getWidth(),12).toFloat(),juce::Justification::centred);};label(0,frequency,"Frequency");label(1,gain,"Gain");label(2,quality,"Q");label(3,orderControl,"Order");label(4,rangeControl,controls.fixed.nodeModes[selected]!=0.f?"Depth":"Range");}
     }
     // View-only controls; do not write APVTS or request a new DSP topology.
     const fineq::Viewport& frequencyViewport() const noexcept{return viewport;}
@@ -1153,6 +1149,59 @@ private:
         std::array<float,EQGraphResult::points> values{};
         bool ready=false;
     };
+    struct NodeDrawGeometry {juce::Point<float> centre;juce::Path arrow;bool visible=false;};
+    void drawCachedText(fineq::TextLayoutCache& entry,juce::Graphics& g,const juce::String& text,
+                        juce::Rectangle<float> area,juce::Justification align,bool fitted=false){
+        if(const auto hit=entry.draw(g,text,area,align,fitted))renderProfiler.textLayout(*hit);
+    }
+    void drawNodes(juce::Graphics& g,const EQGraphScale& scale){
+        // Take one live spectral visibility decision per node pass. The
+        // geometry keys exclude colour/selection/live attenuation; those are
+        // still read for each draw, never cached in the shape.
+        const bool liveSpectral=hasLiveSpectralDisplay();
+        for(unsigned i=0;i<eq::slotCount;++i){
+            if(!bandOccupied(controls.fixed,i))continue;
+            const auto& b=controls.fixed.base.bands[i];
+            auto& cache=nodeGeometry[i];
+            const NodeDrawGeometry* geometry=nullptr;
+            const bool on=b[eq::enabled]!=0.f;
+            const auto c=colour(i);
+            {
+                const auto timing=renderProfiler.nodeShapes();
+                const std::array<float,3> key{b[eq::hz],b[eq::gain],b[eq::shape]};
+                const bool hit=cache.update(key,[&]{
+                    NodeDrawGeometry result;result.visible=viewport.contains(scale.x(b[eq::hz]));
+                    if(!result.visible)return result;
+                    result.centre=node(i);
+                    if(fineq::hasGain(b[eq::shape])&&std::abs(b[eq::gain])>verticalDb){
+                        const auto pt=result.centre;const float sign=b[eq::gain]>0.f?1.f:-1.f;
+                        result.arrow.addTriangle(pt.x,pt.y+sign*10.f,pt.x-4.f,pt.y+sign*17.f,pt.x+4.f,pt.y+sign*17.f);
+                    }
+                    return result;
+                });
+                renderProfiler.nodeGeometryPath(hit);
+                geometry=&cache.get();
+                if(!geometry->visible)continue;
+                const auto pt=geometry->centre;
+                g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);
+                g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);
+                if(controls.fixed.nodeModes[i]!=0.f){
+                    const bool active=liveSpectral&&snapshot.spectralNodeActive[i]&&on;
+                    g.setColour(juce::Colours::orange.withAlpha(active?1.f:.55f));
+                    g.drawEllipse(pt.x-11,pt.y-11,22,22,active?2.f:1.f);
+                }
+            }
+            {
+                const auto timing=renderProfiler.nodeText();
+                const auto pt=geometry->centre;g.setColour(theme::text);
+                drawCachedText(nodeText[i],g,nodeNumbers[i],juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);
+            }
+            if(!geometry->arrow.isEmpty()){
+                const auto timing=renderProfiler.nodeShapes();
+                g.setColour(c);g.fillPath(geometry->arrow);
+            }
+        }
+    }
     struct BandPaths {juce::Path fill,outline;bool ready=false;};
     struct SpectralPaths {
         juce::Path fill,trace;
@@ -1170,6 +1219,7 @@ private:
         cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
         invalidateBandGeometry();effectivePathsReady=false;
         for(auto& entry:curvePaths)entry.ready=false;
+        for(auto& entry:nodeGeometry)entry.invalidate();
         gridTicks.clear();
         const EQGraphScale scale(rate);
         float lastLabel=graph.getX()-100.f;
@@ -1283,6 +1333,12 @@ private:
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     std::array<SpectralPaths,2> spectralPaths;
     std::array<CurvePath,static_cast<unsigned>(CurveRole::count)> curvePaths;
+    std::array<fineq::ExactRenderCache<std::array<float,3>,NodeDrawGeometry>,eq::slotCount> nodeGeometry;
+    std::array<juce::String,eq::slotCount> nodeNumbers;
+    std::array<fineq::TextLayoutCache,eq::slotCount> nodeText;
+    std::array<fineq::TextLayoutCache,6> axisText;
+    std::array<fineq::TextLayoutCache,2> legendText;
+    std::array<fineq::TextLayoutCache,5> dockText;
     juce::Path effectiveLeftPath,effectiveRightPath;
     bool effectivePathsReady=false,effectiveDifferent=false;
     juce::Rectangle<float> cacheGraph;

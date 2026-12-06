@@ -40,5 +40,14 @@ int main(){
  p.enable(true);{auto scope=p.paintPhases();}
  r=p.stats();ck(r.phases[0].count==1);
  for(unsigned i=1;i<paintPhaseCount;++i)ck(r.phases[i].count==1&&r.phases[i].meanMs==0.);
+ p.enable(false);
+ {auto scope=p.nodeShapes();}{auto scope=p.nodeText();}p.nodeGeometryPath(true);p.textLayout(false);
+ r=p.stats();ck(r.nodeShapeDraw.count==0&&r.nodeTextDraw.count==0&&r.nodeGeometryHits==0&&r.textMisses==0);
+ p.enable(true);
+ {auto scope=p.nodeShapes();}{auto scope=p.nodeText();}
+ p.nodeGeometryPath(true);p.nodeGeometryPath(false);p.textLayout(true);p.textLayout(true);p.textLayout(false);
+ r=p.stats();ck(r.nodeShapeDraw.count==1&&r.nodeTextDraw.count==1);
+ ck(r.nodeGeometryHits==1&&r.nodeGeometryMisses==1&&r.textHits==2&&r.textMisses==1);
+ p.enable(false);r=p.stats();ck(r.nodeShapeDraw.count==0&&r.nodeTextDraw.count==0&&r.nodeGeometryHits==0&&r.nodeGeometryMisses==0&&r.textHits==0&&r.textMisses==0);
  std::cout<<checks<<" render profiler checks passed\n";
 }

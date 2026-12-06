@@ -32,9 +32,10 @@ private:
 enum class PaintPhase : unsigned { headerGrid, programme, curves, nodes, labels, count };
 inline constexpr auto paintPhaseCount=static_cast<unsigned>(PaintPhase::count);
 struct RenderStats {
-    TimingSummary paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw;
+    TimingSummary paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw,nodeShapeDraw,nodeTextDraw;
     std::array<TimingSummary,paintPhaseCount> phases{};
     std::uint64_t curveHits=0,curveMisses=0;
+    std::uint64_t nodeGeometryHits=0,nodeGeometryMisses=0,textHits=0,textMisses=0;
     double paintCallsPerSecond=0.;
     std::uint64_t gridHits=0,gridMisses=0,pathHits=0,pathMisses=0;
     std::uint64_t spectralHits=0,spectralMisses=0,effectiveHits=0,effectiveMisses=0;
@@ -78,6 +79,10 @@ public:
     };
     PhaseScope paintPhases() noexcept {return PhaseScope(enabled?&phaseWindows:nullptr);}
     void curvePath(bool hit) noexcept {if(enabled)++(hit?curveHits:curveMisses);}
+    Scope nodeShapes() noexcept {return Scope(enabled?&nodeShapeDraw:nullptr);}
+    Scope nodeText() noexcept {return Scope(enabled?&nodeTextDraw:nullptr);}
+    void nodeGeometryPath(bool hit) noexcept {if(enabled)++(hit?nodeGeometryHits:nodeGeometryMisses);}
+    void textLayout(bool hit) noexcept {if(enabled)++(hit?textHits:textMisses);}
     void enable(bool on) noexcept {if(on!=enabled){*this=RenderProfiler{};enabled=on;}}
     void breakCadence() noexcept {hasPrevious=false;}
     Scope painting() noexcept {
@@ -100,14 +105,17 @@ public:
         s.bandDraw=bandDraw.summary();s.spectralDraw=spectralDraw.summary();s.effectiveDraw=effectiveDraw.summary();s.spectrumDraw=spectrumDraw.summary();
         s.spectralHits=spectralHits;s.spectralMisses=spectralMisses;s.effectiveHits=effectiveHits;s.effectiveMisses=effectiveMisses;
         s.curveHits=curveHits;s.curveMisses=curveMisses;
+        s.nodeGeometryHits=nodeGeometryHits;s.nodeGeometryMisses=nodeGeometryMisses;s.textHits=textHits;s.textMisses=textMisses;
+        s.nodeShapeDraw=nodeShapeDraw.summary();s.nodeTextDraw=nodeTextDraw.summary();
         for(unsigned i=0;i<paintPhaseCount;++i)s.phases[i]=phaseWindows[i].summary();
         return s;
     }
 private:
     bool enabled=false,hasPrevious=false;Clock::time_point previous{};
-    TimingWindow paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw;
+    TimingWindow paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw,nodeShapeDraw,nodeTextDraw;
     std::array<TimingWindow,paintPhaseCount> phaseWindows{};
     std::uint64_t curveHits=0,curveMisses=0;
+    std::uint64_t nodeGeometryHits=0,nodeGeometryMisses=0,textHits=0,textMisses=0;
     std::uint64_t gridHits=0,gridMisses=0,pathHits=0,pathMisses=0;
     std::uint64_t spectralHits=0,spectralMisses=0,effectiveHits=0,effectiveMisses=0;
 };
