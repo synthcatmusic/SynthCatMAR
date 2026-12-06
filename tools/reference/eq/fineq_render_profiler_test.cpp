@@ -26,5 +26,19 @@ int main(){
  p.breakCadence();{auto scope=p.painting();}ck(p.stats().interval.count==0);
  p.enable(false);ck(p.stats().paint.count==0&&p.stats().pathHits==0);
  r=p.stats();ck(r.bandDraw.count==0&&r.spectralDraw.count==0&&r.effectiveDraw.count==0&&r.spectrumDraw.count==0&&r.spectralHits==0&&r.spectralMisses==0&&r.effectiveHits==0&&r.effectiveMisses==0);
+ p.enable(true);
+ {auto scope=p.paintPhases();scope.next(PaintPhase::programme);scope.next(PaintPhase::curves);
+  scope.next(PaintPhase::nodes);scope.next(PaintPhase::labels);}
+ {auto scope=p.paintPhases();scope.next(PaintPhase::labels);scope.next(PaintPhase::programme);}
+ {auto scope=p.paintPhases();}
+ p.curvePath(true);p.curvePath(false);p.curvePath(true);
+ r=p.stats();ck(r.curveHits==2&&r.curveMisses==1);
+ for(const auto& phase:r.phases)ck(phase.count==3&&phase.meanMs>=0.&&std::isfinite(phase.meanMs));
+ p.enable(false);{auto scope=p.paintPhases();scope.next(PaintPhase::labels);}p.curvePath(true);
+ r=p.stats();ck(r.curveHits==0&&r.curveMisses==0);
+ for(const auto& phase:r.phases)ck(phase.count==0);
+ p.enable(true);{auto scope=p.paintPhases();}
+ r=p.stats();ck(r.phases[0].count==1);
+ for(unsigned i=1;i<paintPhaseCount;++i)ck(r.phases[i].count==1&&r.phases[i].meanMs==0.);
  std::cout<<checks<<" render profiler checks passed\n";
 }

@@ -29,8 +29,12 @@ public:
 private:
     std::array<double,capacity> samples{};std::size_t next=0,count=0;
 };
+enum class PaintPhase : unsigned { headerGrid, programme, curves, nodes, labels, count };
+inline constexpr auto paintPhaseCount=static_cast<unsigned>(PaintPhase::count);
 struct RenderStats {
     TimingSummary paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw;
+    std::array<TimingSummary,paintPhaseCount> phases{};
+    std::uint64_t curveHits=0,curveMisses=0;
     double paintCallsPerSecond=0.;
     std::uint64_t gridHits=0,gridMisses=0,pathHits=0,pathMisses=0;
     std::uint64_t spectralHits=0,spectralMisses=0,effectiveHits=0,effectiveMisses=0;
@@ -44,6 +48,36 @@ public:
         ~Scope(){if(window)window->add(std::chrono::duration<double,std::milli>(Clock::now()-start).count());}
         Scope(const Scope&)=delete;Scope& operator=(const Scope&)=delete;
     };
+    // Each phase contributes exactly one sample per paint, including zero
+    // for phases skipped on an early return. Message-thread only.
+    class PhaseScope {
+    public:
+        explicit PhaseScope(std::array<TimingWindow,paintPhaseCount>* w) noexcept:windows(w){
+            if(windows)start=Clock::now();
+        }
+        void next(PaintPhase phase) noexcept {
+            const auto index=static_cast<unsigned>(phase);
+            if(!windows||index<=current||index>=paintPhaseCount)return;
+            close();current=index;
+        }
+        ~PhaseScope(){
+            if(!windows)return;
+            close();
+            for(unsigned i=0;i<paintPhaseCount;++i)(*windows)[i].add(elapsed[i]);
+        }
+        PhaseScope(const PhaseScope&)=delete;PhaseScope& operator=(const PhaseScope&)=delete;
+    private:
+        void close() noexcept {
+            const auto now=Clock::now();
+            elapsed[current]+=std::chrono::duration<double,std::milli>(now-start).count();
+            start=now;
+        }
+        std::array<TimingWindow,paintPhaseCount>* windows;
+        std::array<double,paintPhaseCount> elapsed{};
+        unsigned current=0;Clock::time_point start{};
+    };
+    PhaseScope paintPhases() noexcept {return PhaseScope(enabled?&phaseWindows:nullptr);}
+    void curvePath(bool hit) noexcept {if(enabled)++(hit?curveHits:curveMisses);}
     void enable(bool on) noexcept {if(on!=enabled){*this=RenderProfiler{};enabled=on;}}
     void breakCadence() noexcept {hasPrevious=false;}
     Scope painting() noexcept {
@@ -64,11 +98,16 @@ public:
         if(s.interval.meanMs>0.)s.paintCallsPerSecond=1000./s.interval.meanMs;
         s.gridHits=gridHits;s.gridMisses=gridMisses;s.pathHits=pathHits;s.pathMisses=pathMisses;
         s.bandDraw=bandDraw.summary();s.spectralDraw=spectralDraw.summary();s.effectiveDraw=effectiveDraw.summary();s.spectrumDraw=spectrumDraw.summary();
-        s.spectralHits=spectralHits;s.spectralMisses=spectralMisses;s.effectiveHits=effectiveHits;s.effectiveMisses=effectiveMisses;return s;
+        s.spectralHits=spectralHits;s.spectralMisses=spectralMisses;s.effectiveHits=effectiveHits;s.effectiveMisses=effectiveMisses;
+        s.curveHits=curveHits;s.curveMisses=curveMisses;
+        for(unsigned i=0;i<paintPhaseCount;++i)s.phases[i]=phaseWindows[i].summary();
+        return s;
     }
 private:
     bool enabled=false,hasPrevious=false;Clock::time_point previous{};
     TimingWindow paint,refresh,interval,bandDraw,spectralDraw,effectiveDraw,spectrumDraw;
+    std::array<TimingWindow,paintPhaseCount> phaseWindows{};
+    std::uint64_t curveHits=0,curveMisses=0;
     std::uint64_t gridHits=0,gridMisses=0,pathHits=0,pathMisses=0;
     std::uint64_t spectralHits=0,spectralMisses=0,effectiveHits=0,effectiveMisses=0;
 };

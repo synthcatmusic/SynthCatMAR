@@ -396,6 +396,7 @@ public:
     }
     void paint(juce::Graphics& g) override {
         const auto timing=renderProfiler.painting();
+        auto phases=renderProfiler.paintPhases();
         g.fillAll(theme::panel);g.setColour(theme::text);g.setFont(juce::Font(juce::FontOptions(15.f).withStyle("Bold")));g.drawText("EQUALIZER",10,10,110,24,juce::Justification::centredLeft);
         if(fineqLogo.isValid())g.drawImageWithin(fineqLogo,logoBounds.getX(),logoBounds.getY(),logoBounds.getWidth(),logoBounds.getHeight(),juce::RectanglePlacement::centred);
         if(graph.isEmpty()||instancePanel.isVisible())return;
@@ -406,6 +407,7 @@ public:
         for(const auto& tick:gridTicks){g.setColour(tick.axis?theme::textDim:theme::panelEdge);if(tick.vertical)g.drawVerticalLine(tick.position,graph.getY(),graph.getBottom());else g.drawHorizontalLine(tick.position,graph.getX(),graph.getRight());
             if(tick.label.isNotEmpty()){g.setColour(theme::textDim);g.drawText(tick.label,tick.labelBounds,tick.vertical?juce::Justification::centred:juce::Justification::centredRight);}}
         {juce::Graphics::ScopedSaveState clipped(g);g.reduceClipRegion(graph.getSmallestIntegerContainer());
+         phases.next(fineq::PaintPhase::programme);
          if(grabFrame){
              const auto& data=grabOutput?grabFrame->output:grabFrame->input;
              drawSpectrum(g,data,grabOutput?theme::cyan:theme::textDim,.17f,.85f);
@@ -419,7 +421,8 @@ public:
             if(view.input)drawSpectrum(g,analyzerMotion.result.input,theme::textDim,.17f,.65f);
             if(view.output)drawSpectrum(g,analyzerMotion.result.output,theme::cyan,.13f,.8f);
          }
-         if(cuts.getToggleState()&&!hasSelectedSpectralDetail()&&hasLiveSpectralDisplay()){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
+         if(cuts.getToggleState()&&!hasSelectedSpectralDetail()&&hasLiveSpectralDisplay()){std::array<float,EQGraphResult::points> cut{};for(unsigned i=0;i<cut.size();++i){const double f=scale.frequency(double(i)/(cut.size()-1));const auto k=std::min(snapshot.spectral.bins-1,static_cast<unsigned>(std::lround(f*2.*(snapshot.spectral.bins-1)/rate)));float a=0.f;for(unsigned c=0;c<snapshot.spectral.channels;++c)a=std::max(a,snapshot.spectral.attenuation[c][k]);cut[i]=-a;}drawCurve(g,CurveRole::combinedCut,cut,juce::Colours::orange.withAlpha(.8f),1.2f);}
+         phases.next(fineq::PaintPhase::curves);
          if(curve.valid&&validRequest&&curve.rate==rate&&curve.channels==channels){const auto alpha=curve.revision==revision?1.f:.35f;
             // Each fill is the actual requested stationary band response.
             // Draw unselected bands first, selected bands above them.
@@ -432,15 +435,16 @@ public:
                 if(const auto* endpoint=dynamicRangeCurve(i);endpoint&&graphSelection[i]==(pass==1))
                     drawDynamicArea(g,i,colour(i),pass==1);
             if(liveDynamicValid&&hasLiveDisplay()&&graphSelection[selected]&&hasCurrentCurve())
-                drawCurve(g,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
+                drawCurve(g,CurveRole::liveDynamic,liveDynamicCurve,colour(selected).brighter(.25f),2.f);
             if(const auto* range=selectedSpectralRange();range&&range->hasCut)
                 drawSpectralBandTrace(g,range->cuts,range->bins,true);
             if(hasSelectedSpectralDetail())drawSpectralBandTrace(g,snapshot.spectralDetail,snapshot.spectral.bins,false);
             const bool effective=hasEffectiveResponse();
-            drawCurve(g,curve.left,theme::text.withAlpha(alpha*(effective?.45f:1.f)),effective?1.f:2.f);
-            if(channels==2&&curve.right!=curve.left)drawCurve(g,curve.right,theme::cyan.withAlpha(alpha*(effective?.40f:1.f)),1.5f);
+            drawCurve(g,CurveRole::baseLeft,curve.left,theme::text.withAlpha(alpha*(effective?.45f:1.f)),effective?1.f:2.f);
+            if(channels==2&&curve.right!=curve.left)drawCurve(g,CurveRole::baseRight,curve.right,theme::cyan.withAlpha(alpha*(effective?.40f:1.f)),1.5f);
             if(effective)drawEffective(g);
          }
+         phases.next(fineq::PaintPhase::nodes);
          for(unsigned i=0;i<eq::slotCount;++i)if(bandOccupied(controls.fixed,i)&&viewport.contains(scale.x(controls.fixed.base.bands[i][eq::hz]))){auto pt=node(i);const bool on=controls.fixed.base.bands[i][eq::enabled]!=0;auto c=colour(i);g.setColour(on?c:theme::track);g.fillEllipse(pt.x-8,pt.y-8,16,16);g.setColour(graphSelection[i]?theme::text:c);g.drawEllipse(pt.x-8,pt.y-8,16,16,graphSelection[i]?2.f:1.f);
             if(controls.fixed.nodeModes[i]!=0.f){const bool active=hasLiveSpectralDisplay()&&snapshot.spectralNodeActive[i]&&on;g.setColour(juce::Colours::orange.withAlpha(active?1.f:.55f));g.drawEllipse(pt.x-11,pt.y-11,22,22,active?2.f:1.f);}
             g.setColour(theme::text);g.drawText(juce::String(i+1),juce::Rectangle<float>(pt.x-8,pt.y-8,16,16),juce::Justification::centred);
@@ -470,6 +474,7 @@ public:
           }
           if(rectangleActive){auto rect=juce::Rectangle<float>::leftTopRightBottom(std::min(clickPosition.x,rectangleEnd.x),std::min(clickPosition.y,rectangleEnd.y),std::max(clickPosition.x,rectangleEnd.x),std::max(clickPosition.y,rectangleEnd.y));g.setColour(theme::cyan.withAlpha(.12f));g.fillRect(rect);g.setColour(theme::cyan.withAlpha(.8f));g.drawRect(rect,1.f);}
         }
+        phases.next(fineq::PaintPhase::labels);
         if(sharedOverlay||spectrumChoice.getSelectedId()!=1){g.setColour(theme::textDim);for(int db=-100;db<=0;db+=20){const auto y=graph.getY()+graph.getHeight()*static_cast<float>(-db/100.);g.drawText(juce::String(db),static_cast<int>(graph.getRight())+2,static_cast<int>(y)-7,28,14,juce::Justification::centredLeft);}}
         g.setColour(theme::textDim);auto legend=juce::String(hasEffectiveResponse()?"Base dim | Effective estimate L gold / R lavender | row power":hasCurrentCurve()?"Requested base response | L / R power":"Base response updating | L / R power");if(graphSelection[selected]&&dynamicRangeCurve(selected)){legend+=" | Dynamic range";if(liveDynamicValid&&hasLiveDisplay())legend+=" | Applied "+juce::String(liveDynamicDb,1)+" dB (preview)";}
         if(controls.fixed.nodeModes[selected]!=0.f){legend+=" | Spectral";if(hasLiveSpectralDisplay()&&snapshot.spectralNodeActive[selected]&&controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" -"+juce::String(snapshot.spectralNodePeak[selected],1)+" dB";else if(controls.fixed.base.bands[selected][eq::enabled]!=0.f)legend+=" (requested)";else legend+=" (disabled)";}
@@ -1142,6 +1147,12 @@ private:
     }
     // Message-thread-only vector cache: no raster scaling artefacts on HiDPI.
     struct GridTick {bool vertical,axis;int position;juce::String label;juce::Rectangle<int> labelBounds;};
+    enum class CurveRole : unsigned {combinedCut,liveDynamic,baseLeft,baseRight,count};
+    struct CurvePath {
+        juce::Path path;
+        std::array<float,EQGraphResult::points> values{};
+        bool ready=false;
+    };
     struct BandPaths {juce::Path fill,outline;bool ready=false;};
     struct SpectralPaths {
         juce::Path fill,trace;
@@ -1158,6 +1169,7 @@ private:
         renderProfiler.grid(hit);if(hit)return;
         cacheGraph=graph;cacheRate=rate;cacheStart=viewport.start();cacheSpan=viewport.span();cacheVertical=verticalDb;
         invalidateBandGeometry();effectivePathsReady=false;
+        for(auto& entry:curvePaths)entry.ready=false;
         gridTicks.clear();
         const EQGraphScale scale(rate);
         float lastLabel=graph.getX()-100.f;
@@ -1203,7 +1215,22 @@ private:
         g.setColour(c.withAlpha(alpha*(selected?.24f:.12f)));g.fillPath(entry.fill);
         g.setColour(c.withAlpha(alpha*(selected?.95f:.48f)));g.strokePath(entry.outline,juce::PathStrokeType(selected?1.7f:1.f));
     }
-    void drawCurve(juce::Graphics& g,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){juce::Path p;for(unsigned i=0;i<v.size();++i){const auto x=graphX(double(i)/double(v.size()-1)),y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));if(i==0)p.startNewSubPath(x,y);else p.lineTo(x,y);}g.setColour(c);g.strokePath(p,juce::PathStrokeType(width));}
+    void drawCurve(juce::Graphics& g,CurveRole role,const std::array<float,EQGraphResult::points>& v,juce::Colour c,float width){
+        auto& entry=curvePaths[static_cast<unsigned>(role)];
+        const bool hit=entry.ready&&entry.values==v;
+        renderProfiler.curvePath(hit);
+        if(!hit){
+            entry.path.clear();
+            for(unsigned i=0;i<v.size();++i){
+                const auto x=graphX(double(i)/double(v.size()-1));
+                const auto y=graph.getY()+graph.getHeight()*static_cast<float>(fineq::VerticalRange::y(v[i],verticalDb));
+                if(i==0)entry.path.startNewSubPath(x,y);else entry.path.lineTo(x,y);
+            }
+            entry.values=v;entry.ready=true;
+        }
+        // Keep backend-dependent stroking unchanged (including HiDPI).
+        g.setColour(c);g.strokePath(entry.path,juce::PathStrokeType(width));
+    }
     void drawSpectrum(juce::Graphics& g,const std::array<float,EQSpectrumResult::points>& data,juce::Colour c,float fillAlpha,float lineAlpha){
         const auto timing=renderProfiler.spectrumDrawing();
         const auto visible=fineq::visibleCurve(data,viewport);if(!visible.valid||visible.count<2)return;
@@ -1255,6 +1282,7 @@ private:
     std::vector<GridTick> gridTicks;
     std::array<BandPaths,eq::slotCount> bandPaths,dynamicPaths;
     std::array<SpectralPaths,2> spectralPaths;
+    std::array<CurvePath,static_cast<unsigned>(CurveRole::count)> curvePaths;
     juce::Path effectiveLeftPath,effectiveRightPath;
     bool effectivePathsReady=false,effectiveDifferent=false;
     juce::Rectangle<float> cacheGraph;

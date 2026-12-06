@@ -383,6 +383,7 @@ void runTest() override {
     expect(metrics.paint.count>=12&&metrics.refresh.count>=12);
     expect(metrics.gridHits>0&&metrics.pathHits>0);
     const auto misses=metrics.gridMisses;
+    expect(metrics.curveHits>0,"stationary response path reused");
     expect(captureEQPreset(p->apvts,before));
     for(double db:{3.,6.,12.,30.}){
         expect(panel->setVerticalRange(db));expect(panel->zoomFrequencyView(.5,2.));
@@ -395,6 +396,18 @@ void runTest() override {
     logMessage("FineQ offscreen paint mean/P95/P99 ms: "+juce::String(metrics.paint.meanMs,3)+" / "+juce::String(metrics.paint.p95Ms,3)+" / "+juce::String(metrics.paint.p99Ms,3));
     logMessage("FineQ refresh mean ms: "+juce::String(metrics.refresh.meanMs,3));
     panel->enableRenderProfiling(false);expect(panel->renderStatistics().paint.count==0);
+    // Keep the original mixed zoom benchmark above. Also measure a longer
+    // warmed stationary run separately, without zoom or telemetry refresh.
+    panel->resetFrequencyView();panel->setVerticalRange(30.);
+    auto warmImage=panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f);
+    expect(warmImage.isValid());
+    panel->enableRenderProfiling(true);
+    for(int frame=0;frame<120;++frame)
+        expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
+    const auto steady=panel->renderStatistics();
+    expect(steady.paint.count==120&&steady.curveHits>=120&&steady.curveMisses==0);
+    logMessage("FineQ warmed stationary paint mean/P95/P99/max ms: "+juce::String(steady.paint.meanMs,3)+" / "+juce::String(steady.paint.p95Ms,3)+" / "+juce::String(steady.paint.p99Ms,3)+" / "+juce::String(steady.paint.maxMs,3));
+    panel->enableRenderProfiling(false);
  }
  begin("FineQ mixed 24-band native stress with live programme and effective response");
  // Independent fixture: earlier inspector tests intentionally leave routing
@@ -458,6 +471,13 @@ void runTest() override {
         logMessage("FineQ mixed spectral cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.spectralHits))+" / "+juce::String(static_cast<juce::uint64>(m.spectralMisses)));
         logMessage("FineQ mixed effective cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.effectiveHits))+" / "+juce::String(static_cast<juce::uint64>(m.effectiveMisses)));
         expect(m.spectralDraw.count>0&&m.effectiveDraw.count>0&&m.bandDraw.count>0&&m.spectrumDraw.count>0);
+        const char* phaseNames[]{"header/grid","programme","curves","nodes/overlays","labels"};
+        for(unsigned phase=0;phase<synthcat::gui::fineq::paintPhaseCount;++phase){
+            const auto& timing=m.phases[phase];
+            expect(timing.count==m.paint.count);
+            logMessage("FineQ mixed phase "+juce::String(phaseNames[phase])+" mean/P95 ms: "+juce::String(timing.meanMs,3)+" / "+juce::String(timing.p95Ms,3));
+        }
+        logMessage("FineQ mixed ordinary curve cache hit/miss: "+juce::String(static_cast<juce::uint64>(m.curveHits))+" / "+juce::String(static_cast<juce::uint64>(m.curveMisses)));
         panel->enableRenderProfiling(false);
         // Freeze the accepted display state, without advancing samples or
         // consuming another worker frame between the two paints.
@@ -472,10 +492,12 @@ void runTest() override {
             const auto repeated=panel->renderStatistics();
             expect(repeated.spectralHits>first.spectralHits&&repeated.spectralMisses==first.spectralMisses,"unchanged spectral paths reused");
             expect(repeated.effectiveHits>first.effectiveHits&&repeated.effectiveMisses==first.effectiveMisses,"unchanged effective paths reused");
+            expect(repeated.curveHits>first.curveHits&&repeated.curveMisses==first.curveMisses,"unchanged ordinary paths reused");
             expect(panel->zoomFrequencyView(.5,2.));
             expect(panel->createComponentSnapshot(panel->getLocalBounds(),true,1.f).isValid());
             const auto zoomed=panel->renderStatistics();
             expect(zoomed.spectralMisses>repeated.spectralMisses&&zoomed.effectiveMisses>repeated.effectiveMisses,"viewport change rebuilds both path caches");
+            expect(zoomed.curveMisses>repeated.curveMisses,"viewport change rebuilds ordinary paths");
             panel->enableRenderProfiling(false);panel->resetFrequencyView();
         }
     }
